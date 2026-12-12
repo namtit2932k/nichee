@@ -1,4 +1,9 @@
 # Changelog
+## v0.5.1 (2026-12-12)
+- Lọc trùng danh sách định dạng mixer USB DAC trên Android 14+ (ưu tiên `channelMask` chuẩn thay vì trùng lặp với channel index mask, rút gọn từ 36 dòng xuống 18 dòng rõ ràng trên `EPZ TP35 Pro`).
+- Tự động mở lại `AudioTrack` ngay khi bật/tắt công tắc `Bit-perfect USB DAC (Android 14+)` trong `PlaybackService` (vẫn giữ nguyên gapless khi chuyển bài cùng tần số).
+- Hoàn tất nghiệm thu thực tế **T-13 & T-14** trên Xiaomi 17T Pro + USB DAC `EPZ TP35 Pro` + `Truthear Pure` qua Wi-Fi ADB: xác nhận `AudioFlinger` chuyển luồng USB HAL chuẩn theo tần số gốc `44.1 kHz / 16-bit`, `96 kHz / 24-bit` và `192 kHz / 24-bit` không resample 48 kHz.
+
 ## v0.5.0 (2026-12-12)
 - Hoàn thiện kiến trúc đường ra âm thanh M5 (T-13, T-14): thêm `UsbMixerFormatSelector` (+ unit test) chọn tối ưu định dạng mixer USB DAC theo tần số lấy mẫu & bit depth, tự động căn chỉnh `DefaultAudioSink` giữa float PCM và integer PCM khi USB DAC dùng `MIXER_BEHAVIOR_BIT_PERFECT` PCM nguyên, và hỗ trợ khớp tần số gốc (`HIFI_NATIVE_RATE`) trên cổng `hifi_playback` có `mixerBehaviors: 0` như Xiaomi 17T Pro.
 - Phân biệt trung thực 3 trạng thái trên màn Thông tin đường ra âm thanh: Bit-perfect USB, Hi-Res USB Mixer (khớp tần số gốc), và Mixer hệ thống (float PCM).

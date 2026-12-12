@@ -48,6 +48,7 @@ class PlaybackService : MediaSessionService() {
     private var currentActualOutput = ActualOutputFormat()
     private var currentReplayGainMode = ReplayGainMode.OFF
     private var currentBitPerfect = false
+    private var lastAppliedUsbMixerKey = ""
 
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
@@ -89,10 +90,11 @@ class PlaybackService : MediaSessionService() {
             combine(prefs.replayGainMode, prefs.bitPerfectEnabled) { rgMode, bitPerfect ->
                 rgMode to bitPerfect
             }.collect { (rgMode, bitPerfect) ->
+                val bitPerfectChanged = currentBitPerfect != bitPerfect
                 currentReplayGainMode = rgMode
                 currentBitPerfect = bitPerfect
                 applyCurrentTrackReplayGain()
-                refreshAudioOutputAndAlignSink()
+                refreshAudioOutputAndAlignSink(recreateOnMixerChange = bitPerfectChanged)
             }
         }
 
@@ -147,10 +149,13 @@ class PlaybackService : MediaSessionService() {
      * and integer PCM for Android 14+ USB DAC bit-perfect playback, preserving queue and position.
      */
     @OptIn(UnstableApi::class)
-    private fun recreatePlayerWithFloatMode(enableFloatOutput: Boolean) {
+    private fun recreatePlayerWithFloatMode(
+        enableFloatOutput: Boolean,
+        forceRecreate: Boolean = false,
+    ) {
         val oldPlayer = player ?: return
         val session = mediaSession ?: return
-        if (activeFloatOutputEnabled == enableFloatOutput) return
+        if (!forceRecreate && activeFloatOutputEnabled == enableFloatOutput) return
 
         val items = (0 until oldPlayer.mediaItemCount).map { oldPlayer.getMediaItemAt(it) }
         val currentIndex = oldPlayer.currentMediaItemIndex.coerceAtLeast(0)
@@ -231,7 +236,7 @@ class PlaybackService : MediaSessionService() {
         activePlayer.volume = volume
     }
 
-    private fun refreshAudioOutputAndAlignSink() {
+    private fun refreshAudioOutputAndAlignSink(recreateOnMixerChange: Boolean = false) {
         val info = audioOutputInspector.inspect(
             actualOutput = currentActualOutput,
             bitPerfectRequested = currentBitPerfect,
@@ -240,9 +245,18 @@ class PlaybackService : MediaSessionService() {
         )
         PlaybackDiagnosticsStore.update(info)
 
+        val mixerKey = "${info.usbMixerMode}:${info.appliedUsbSampleRateHz}:${info.requiresIntegerPcmForUsb}"
+        val mixerChanged = mixerKey != lastAppliedUsbMixerKey
+        lastAppliedUsbMixerKey = mixerKey
+
         val desiredFloatOutput = !info.requiresIntegerPcmForUsb
-        if (desiredFloatOutput != activeFloatOutputEnabled) {
-            recreatePlayerWithFloatMode(enableFloatOutput = desiredFloatOutput)
+        val needFloatModeSwitch = desiredFloatOutput != activeFloatOutputEnabled
+        val needReopenForMixer = recreateOnMixerChange && mixerChanged && (player?.mediaItemCount ?: 0) > 0
+        if (needFloatModeSwitch || needReopenForMixer) {
+            recreatePlayerWithFloatMode(
+                enableFloatOutput = desiredFloatOutput,
+                forceRecreate = needReopenForMixer,
+            )
         }
     }
 

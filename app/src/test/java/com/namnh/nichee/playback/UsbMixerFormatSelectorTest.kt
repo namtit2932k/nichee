@@ -60,6 +60,25 @@ class UsbMixerFormatSelectorTest {
     }
 
     @Test
+    fun fallsBackToHifiNativeRate44100HzFor16BitFlacOnMixerOnlyUsbDac() {
+        // Mirrors EPZ TP35 Pro on Xiaomi 17T Pro (16/24/32-bit x 44.1..192 kHz, mixer-only).
+        val candidates = listOf(
+            UsbMixerCandidate(0, UsbMixerFormatSelector.ENC_PCM_16BIT, "PCM 16-bit", 44_100, false, false),
+            UsbMixerCandidate(1, UsbMixerFormatSelector.ENC_PCM_16BIT, "PCM 16-bit", 48_000, false, false),
+            UsbMixerCandidate(2, UsbMixerFormatSelector.ENC_PCM_24BIT_PACKED, "PCM 24-bit", 44_100, false, false),
+            UsbMixerCandidate(3, UsbMixerFormatSelector.ENC_PCM_32BIT, "PCM 32-bit", 192_000, false, false),
+        )
+
+        val picked = UsbMixerFormatSelector.selectBest(candidates, targetSampleRateHz = 44_100, targetBitDepth = 16)
+        assertNotNull(picked)
+        picked!!
+        assertEquals(UsbMixerMode.HIFI_NATIVE_RATE, picked.mode)
+        assertEquals(0, picked.candidate.index)
+        assertEquals(44_100, picked.candidate.sampleRateHz)
+        assertFalse(picked.requiresIntegerPcm)
+    }
+
+    @Test
     fun returnsNullWhenEmptyOrNoMatchingDynamicRate() {
         assertNull(UsbMixerFormatSelector.selectBest(emptyList(), 96_000, 24))
 

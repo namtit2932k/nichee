@@ -39,6 +39,7 @@ data class AudioOutputInfo(
     val bitPerfectSupportedByDevice: Boolean = false,
     val bitPerfectActive: Boolean = false,
     val usbMixerMode: UsbMixerMode = UsbMixerMode.SYSTEM_DEFAULT,
+    val appliedUsbSampleRateHz: Int = 0,
     val requiresIntegerPcmForUsb: Boolean = false,
     val supportedUsbMixerFormats: List<SupportedMixerFormat> = emptyList(),
 )
@@ -75,6 +76,7 @@ class AudioOutputInspector(
         var bitPerfectDeviceSupported = false
         var bitPerfectActive = false
         var usbMixerMode = UsbMixerMode.SYSTEM_DEFAULT
+        var appliedUsbSampleRateHz = 0
         var requiresIntegerPcm = false
 
         if (apiSupported && activeDevice != null && routeType == AudioRouteType.USB_DAC) {
@@ -88,6 +90,7 @@ class AudioOutputInspector(
             bitPerfectDeviceSupported = result.hasBitPerfectOption
             bitPerfectActive = result.appliedMode == UsbMixerMode.BIT_PERFECT
             usbMixerMode = result.appliedMode
+            appliedUsbSampleRateHz = result.appliedSampleRateHz
             requiresIntegerPcm = result.requiresIntegerPcm
         }
 
@@ -99,6 +102,7 @@ class AudioOutputInspector(
             bitPerfectSupportedByDevice = bitPerfectDeviceSupported,
             bitPerfectActive = bitPerfectActive,
             usbMixerMode = usbMixerMode,
+            appliedUsbSampleRateHz = appliedUsbSampleRateHz,
             requiresIntegerPcmForUsb = requiresIntegerPcm,
             supportedUsbMixerFormats = supportedFormats,
         )
@@ -149,6 +153,7 @@ class AudioOutputInspector(
         val supportedFormats: List<SupportedMixerFormat>,
         val hasBitPerfectOption: Boolean,
         val appliedMode: UsbMixerMode,
+        val appliedSampleRateHz: Int,
         val requiresIntegerPcm: Boolean,
     )
 
@@ -161,16 +166,31 @@ class AudioOutputInspector(
     ): UsbMixerResult {
         return try {
             val attrsList = audioManager.getSupportedMixerAttributes(device)
-            val candidates = attrsList.mapIndexed { idx, attr ->
-                val enc = attr.format.encoding
-                UsbMixerCandidate(
-                    index = idx,
-                    encodingId = enc,
-                    encodingLabel = formatEncodingLabel(enc),
-                    sampleRateHz = attr.format.sampleRate,
-                    isBitPerfect = attr.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT,
-                    isFloatPcm = enc == AudioFormat.ENCODING_PCM_FLOAT,
-                )
+            // Prefer standard channel position mask (e.g. CHANNEL_OUT_STEREO) over channel index mask
+            // and deduplicate identical (encoding, sampleRate, behavior) pairs reported by Android HAL.
+            val seenKeys = LinkedHashSet<Triple<Int, Int, Boolean>>()
+            val orderedIndices = attrsList.indices.sortedByDescending { idx ->
+                attrsList[idx].format.channelMask != 0
+            }
+            val candidates = buildList {
+                for (idx in orderedIndices) {
+                    val attr = attrsList[idx]
+                    val enc = attr.format.encoding
+                    val rate = attr.format.sampleRate
+                    val isBp = attr.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
+                    if (seenKeys.add(Triple(enc, rate, isBp))) {
+                        add(
+                            UsbMixerCandidate(
+                                index = idx,
+                                encodingId = enc,
+                                encodingLabel = formatEncodingLabel(enc),
+                                sampleRateHz = rate,
+                                isBitPerfect = isBp,
+                                isFloatPcm = enc == AudioFormat.ENCODING_PCM_FLOAT,
+                            ),
+                        )
+                    }
+                }
             }
             val formats = candidates.map {
                 SupportedMixerFormat(
@@ -181,7 +201,7 @@ class AudioOutputInspector(
             }
             Log.i(
                 TAG,
-                "USB DAC '${device.productName}' mixer formats (${formats.size}): " +
+                "USB DAC '${device.productName}' mixer formats (${formats.size} unique / ${attrsList.size} raw): " +
                     formats.joinToString { "${it.encodingLabel}@${it.sampleRateHz}Hz(bitPerfect=${it.isBitPerfect})" },
             )
 
@@ -192,6 +212,7 @@ class AudioOutputInspector(
                     supportedFormats = formats,
                     hasBitPerfectOption = hasBitPerfect,
                     appliedMode = UsbMixerMode.SYSTEM_DEFAULT,
+                    appliedSampleRateHz = 0,
                     requiresIntegerPcm = false,
                 )
             }
@@ -207,6 +228,7 @@ class AudioOutputInspector(
                     supportedFormats = formats,
                     hasBitPerfectOption = hasBitPerfect,
                     appliedMode = UsbMixerMode.SYSTEM_DEFAULT,
+                    appliedSampleRateHz = 0,
                     requiresIntegerPcm = false,
                 )
             }
@@ -221,6 +243,7 @@ class AudioOutputInspector(
                 supportedFormats = formats,
                 hasBitPerfectOption = hasBitPerfect,
                 appliedMode = if (applied) selection.mode else UsbMixerMode.SYSTEM_DEFAULT,
+                appliedSampleRateHz = if (applied) selection.candidate.sampleRateHz else 0,
                 requiresIntegerPcm = applied && selection.requiresIntegerPcm,
             )
         } catch (e: Exception) {
@@ -229,6 +252,7 @@ class AudioOutputInspector(
                 supportedFormats = emptyList(),
                 hasBitPerfectOption = false,
                 appliedMode = UsbMixerMode.SYSTEM_DEFAULT,
+                appliedSampleRateHz = 0,
                 requiresIntegerPcm = false,
             )
         }
