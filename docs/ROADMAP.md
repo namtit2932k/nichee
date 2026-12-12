@@ -15,12 +15,12 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 
 ## M3: Giao diện (v0.3.x)
 - [x] T-06 REVIEW Header ảnh bìa + chip, danh sách, bottom bar. (CHƯA TEST TRÊN MÁY THẬT; pass lint & build.)
-- [ ] T-07 DOING Mini player, Now Playing, dòng thông tin kỹ thuật.
+- [x] T-07 REVIEW Mini player, Now Playing, dòng thông tin kỹ thuật. (CHƯA TEST TRÊN MÁY THẬT; pass lint & build.)
 
 ## M4: Hoàn thiện v1 (v0.4.x)
-- [ ] T-08 DOING Queue, shuffle, repeat, nhớ vị trí.
-- [ ] T-09 TODO Tìm kiếm.
-- [ ] T-10 TODO ReplayGain (track/album).
+- [x] T-08 REVIEW Queue, shuffle, repeat, nhớ vị trí. (CHƯA TEST TRÊN MÁY THẬT; pass lint & build.)
+- [ ] T-09 DOING Tìm kiếm.
+- [ ] T-10 DOING ReplayGain (track/album).
 - [ ] T-11 TODO Kiểm tra gapless và đường ra audio trên máy thật, ghi kết quả.
 - [ ] T-12 TODO Hiệu năng với thư viện lớn.
 
