@@ -30,12 +30,14 @@ import kotlinx.coroutines.launch
 /**
  * Foreground media playback service powered by Media3 MediaSessionService.
  * Keeps foreground alive briefly when paused (~10 min per Android 17 guidance),
- * applies ReplayGain via player volume, and tracks actual audio output routing.
+ * applies ReplayGain via player volume, and aligns AudioSink float/integer PCM mode
+ * with Android 14+ USB DAC bit-perfect mixer attributes when enabled.
  */
 class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var player: ExoPlayer? = null
+    private var activeFloatOutputEnabled = true
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pauseTimeoutJob: Job? = null
@@ -49,12 +51,12 @@ class PlaybackService : MediaSessionService() {
 
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
-            // Never auto-play on plug-in; only refresh output route info.
-            refreshAudioOutput()
+            // Never auto-play on plug-in; refresh output route and sink mode safely.
+            refreshAudioOutputAndAlignSink()
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
-            refreshAudioOutput()
+            refreshAudioOutputAndAlignSink()
         }
     }
 
@@ -65,11 +67,7 @@ class PlaybackService : MediaSessionService() {
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, Handler(Looper.getMainLooper()))
 
-        val exoPlayer = PlayerFactory.create(this) { actualFormat ->
-            currentActualOutput = actualFormat
-            refreshAudioOutput()
-        }
-        exoPlayer.addListener(playerListener)
+        val exoPlayer = buildConfiguredPlayer(enableFloatOutput = true)
         player = exoPlayer
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
@@ -94,11 +92,11 @@ class PlaybackService : MediaSessionService() {
                 currentReplayGainMode = rgMode
                 currentBitPerfect = bitPerfect
                 applyCurrentTrackReplayGain()
-                refreshAudioOutput()
+                refreshAudioOutputAndAlignSink()
             }
         }
 
-        refreshAudioOutput()
+        refreshAudioOutputAndAlignSink()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -125,6 +123,57 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
+    private fun buildConfiguredPlayer(enableFloatOutput: Boolean): ExoPlayer {
+        activeFloatOutputEnabled = enableFloatOutput
+        return PlayerFactory.create(
+            context = this,
+            enableFloatOutput = enableFloatOutput,
+        ) { actualFormat ->
+            currentActualOutput = actualFormat
+            val info = audioOutputInspector.inspect(
+                actualOutput = currentActualOutput,
+                bitPerfectRequested = currentBitPerfect,
+                targetSampleRateHz = currentTrackSampleRate(),
+                targetBitDepth = currentTrackBitDepth(),
+            )
+            PlaybackDiagnosticsStore.update(info)
+        }.apply {
+            addListener(playerListener)
+        }
+    }
+
+    /**
+     * Rebuilds ExoPlayer and swaps it into MediaSession when switching between float PCM
+     * and integer PCM for Android 14+ USB DAC bit-perfect playback, preserving queue and position.
+     */
+    @OptIn(UnstableApi::class)
+    private fun recreatePlayerWithFloatMode(enableFloatOutput: Boolean) {
+        val oldPlayer = player ?: return
+        val session = mediaSession ?: return
+        if (activeFloatOutputEnabled == enableFloatOutput) return
+
+        val items = (0 until oldPlayer.mediaItemCount).map { oldPlayer.getMediaItemAt(it) }
+        val currentIndex = oldPlayer.currentMediaItemIndex.coerceAtLeast(0)
+        val positionMs = oldPlayer.currentPosition.coerceAtLeast(0L)
+        val playWhenReady = oldPlayer.playWhenReady
+        val shuffleEnabled = oldPlayer.shuffleModeEnabled
+        val repeatMode = oldPlayer.repeatMode
+
+        oldPlayer.removeListener(playerListener)
+        val newPlayer = buildConfiguredPlayer(enableFloatOutput = enableFloatOutput)
+        newPlayer.shuffleModeEnabled = shuffleEnabled
+        newPlayer.repeatMode = repeatMode
+        if (items.isNotEmpty()) {
+            newPlayer.setMediaItems(items, currentIndex.coerceIn(0, items.lastIndex), positionMs)
+            newPlayer.prepare()
+            newPlayer.playWhenReady = playWhenReady
+        }
+        player = newPlayer
+        session.player = newPlayer
+        applyCurrentTrackReplayGain()
+        oldPlayer.release()
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
@@ -138,7 +187,7 @@ class PlaybackService : MediaSessionService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             applyCurrentTrackReplayGain()
-            refreshAudioOutput()
+            refreshAudioOutputAndAlignSink()
             persistPlaybackSnapshot()
         }
 
@@ -182,18 +231,26 @@ class PlaybackService : MediaSessionService() {
         activePlayer.volume = volume
     }
 
-    private fun refreshAudioOutput() {
-        val extras = player?.currentMediaItem?.mediaMetadata?.extras
-        val sampleRate = extras?.getInt(EXTRA_SAMPLE_RATE, 0) ?: 0
-        val bitDepth = extras?.getInt(EXTRA_BIT_DEPTH, 0) ?: 0
+    private fun refreshAudioOutputAndAlignSink() {
         val info = audioOutputInspector.inspect(
             actualOutput = currentActualOutput,
             bitPerfectRequested = currentBitPerfect,
-            targetSampleRateHz = sampleRate,
-            targetBitDepth = bitDepth,
+            targetSampleRateHz = currentTrackSampleRate(),
+            targetBitDepth = currentTrackBitDepth(),
         )
         PlaybackDiagnosticsStore.update(info)
+
+        val desiredFloatOutput = !info.requiresIntegerPcmForUsb
+        if (desiredFloatOutput != activeFloatOutputEnabled) {
+            recreatePlayerWithFloatMode(enableFloatOutput = desiredFloatOutput)
+        }
     }
+
+    private fun currentTrackSampleRate(): Int =
+        player?.currentMediaItem?.mediaMetadata?.extras?.getInt(EXTRA_SAMPLE_RATE, 0) ?: 0
+
+    private fun currentTrackBitDepth(): Int =
+        player?.currentMediaItem?.mediaMetadata?.extras?.getInt(EXTRA_BIT_DEPTH, 0) ?: 0
 
     private fun persistPlaybackSnapshot() {
         val p = player ?: return

@@ -89,6 +89,7 @@
     <string name="output_bit_perfect_title">Bit-perfect USB DAC (Android 14+)</string>
     <string name="output_bit_perfect_subtitle">Yêu cầu mixer hệ thống truyền thẳng khớp sample rate &amp; bit depth. Tắt ReplayGain khi bật.</string>
     <string name="output_bit_perfect_active">Đang bật Bit-perfect cho USB DAC</string>
+    <string name="output_hifi_native_rate_active">Đang khớp tần số gốc qua Hi-Res USB Mixer (HAL không báo Bit-perfect)</string>
     <string name="output_bit_perfect_supported">USB DAC hỗ trợ Bit-perfect (đang tắt)</string>
     <string name="output_bit_perfect_unsupported">Thiết bị / đường ra hiện tại không báo hỗ trợ Bit-perfect — đang phát qua mixer hệ thống (float PCM).</string>
     <string name="output_bit_perfect_old_api">Chỉ hỗ trợ từ Android 14 (API 34) trở lên.</string>

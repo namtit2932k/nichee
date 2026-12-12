@@ -25,9 +25,9 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 - [x] T-12 DONE Hiệu năng với thư viện lớn. (Mở lạnh lần 2 từ Room 3.537 bài trên Xiaomi 17T Pro đạt **684 ms** < 1 giây; benchmark 10.000 bài pass.)
 
 ## M5: Đường ra âm thanh (v0.5.x)
-- [ ] T-13 TODO Spike: in ra định dạng USB DAC và điện thoại hỗ trợ trên máy thật. NT: ghi kết quả vào DECISIONS, đề xuất làm hay không. (Đã tích hợp sẵn danh sách `getSupportedMixerAttributes` trong màn Menu & Đường ra âm thanh để đọc trực tiếp trên máy thật.)
-- [ ] T-14 TODO Bit-perfect USB (nếu T-13 khả thi), màn thông tin đường ra. NT: `dumpsys media.audio_flinger` khớp sample rate của file 44.1 và 96 kHz. (Đã có sẵn màn thông tin đường ra + công tắc Bit-perfect Android 14+ mặc định tắt; chờ xác minh `audio_flinger` trên máy thật.)
-- [ ] T-15 TODO Ma trận test: DAC, tai nghe dây, Bluetooth; emulator API 24, 29, 34, 37 và một tablet.
+- [x] T-13 REVIEW Spike: in ra định dạng USB DAC và điện thoại hỗ trợ trên máy thật. NT: ghi kết quả vào DECISIONS, đề xuất làm hay không. (Đã đọc `dumpsys media.audio_policy` trên Xiaomi 17T Pro: có cổng động `hifi_playback` cho USB Device/Headset Out nhưng `mixerBehaviors: 0`, đã ghi DECISIONS; chờ cắm USB DAC rời qua Wireless debugging để in nốt `getSupportedMixerAttributes` thực tế của DAC.)
+- [x] T-14 REVIEW Bit-perfect USB (nếu T-13 khả thi), màn thông tin đường ra. NT: `dumpsys media.audio_flinger` khớp sample rate của file 44.1 và 96 kHz. (Đã hoàn thiện `UsbMixerFormatSelector` + unit test, tự căn chỉnh float/integer PCM sink trong `PlaybackService`, phân biệt rõ Bit-perfect / Hi-Res USB Mixer / Mixer hệ thống trên màn Đường ra âm thanh, cài `v0.5.0` chạy sạch trên Xiaomi 17T Pro; chờ cắm USB DAC thật để xác minh `audio_flinger` 44.1 & 96 kHz.)
+- [ ] T-15 DOING Ma trận test: DAC, tai nghe dây, Bluetooth; emulator API 24, 29, 34, 37 và một tablet. (Đã xác minh: 0 lỗi `NewApi`/`InlinedApi` cho minSdk 24 → compileSdk 37, dựng và kiểm tra preview Tablet `1024×768` + xoay ngang máy thật Xiaomi 17T Pro API 37; còn thiếu test vật lý DAC/tai nghe dây/Bluetooth và chạy boot emulator API 24/29/34 do PC chưa bật WHPX/AEHD.)
 
 ## Sau v1
 EQ (spike trước), driver USB riêng, waveform, playlist.

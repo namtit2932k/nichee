@@ -408,6 +408,7 @@ private fun PlayerControlsColumn(
 private const val SWIPE_THRESHOLD_PX = 96f
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(showBackground = true, name = "Tablet", widthDp = 1024, heightDp = 768)
 @Composable
 private fun NowPlayingScreenPreview() {
     val sampleTrack = Track(

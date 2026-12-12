@@ -269,6 +269,7 @@ private fun SelectionActionStrip(
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(showBackground = true, name = "Tablet", widthDp = 1024, heightDp = 768)
 @Composable
 private fun BrowserScreenGroupedPreview() {
     val sampleTrack = Track(

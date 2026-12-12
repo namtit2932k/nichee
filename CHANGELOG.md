@@ -1,4 +1,9 @@
 # Changelog
+## v0.5.0 (2026-12-12)
+- Hoàn thiện kiến trúc đường ra âm thanh M5 (T-13, T-14): thêm `UsbMixerFormatSelector` (+ unit test) chọn tối ưu định dạng mixer USB DAC theo tần số lấy mẫu & bit depth, tự động căn chỉnh `DefaultAudioSink` giữa float PCM và integer PCM khi USB DAC dùng `MIXER_BEHAVIOR_BIT_PERFECT` PCM nguyên, và hỗ trợ khớp tần số gốc (`HIFI_NATIVE_RATE`) trên cổng `hifi_playback` có `mixerBehaviors: 0` như Xiaomi 17T Pro.
+- Phân biệt trung thực 3 trạng thái trên màn Thông tin đường ra âm thanh: Bit-perfect USB, Hi-Res USB Mixer (khớp tần số gốc), và Mixer hệ thống (float PCM).
+- Ghi nhận kết quả khảo sát USB Audio HAL trên Xiaomi 17T Pro và xác minh FLAC API 24 vào `DECISIONS.md`; kiểm chứng giao diện Tablet `1024×768` và 0 cảnh báo `NewApi` cho API 24–37 (T-15).
+
 ## v0.4.3 (2026-12-12)
 - Tự ẩn bàn phím ảo khi chọn kết quả Tìm kiếm, chuyển tab hoặc mở Now Playing.
 - Nâng cấp tìm kiếm bỏ dấu tiếng Việt / Unicode (`LibrarySearchEngine`).

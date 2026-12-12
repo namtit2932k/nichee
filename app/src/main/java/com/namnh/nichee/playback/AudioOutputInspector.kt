@@ -38,12 +38,15 @@ data class AudioOutputInfo(
     val bitPerfectApiSupported: Boolean = false,
     val bitPerfectSupportedByDevice: Boolean = false,
     val bitPerfectActive: Boolean = false,
+    val usbMixerMode: UsbMixerMode = UsbMixerMode.SYSTEM_DEFAULT,
+    val requiresIntegerPcmForUsb: Boolean = false,
     val supportedUsbMixerFormats: List<SupportedMixerFormat> = emptyList(),
 )
 
 /**
  * Inspects active Android audio output routing and manages Android 14+ (API 34+)
- * USB DAC bit-perfect mixer attributes when supported by hardware and enabled by the user.
+ * USB DAC mixer attributes (true MIXER_BEHAVIOR_BIT_PERFECT when supported by HAL,
+ * or native sample-rate hi-res USB mixer fallback when HAL exposes hifi_playback with mixerBehaviors=0).
  */
 class AudioOutputInspector(
     private val context: Context,
@@ -71,9 +74,11 @@ class AudioOutputInspector(
         var supportedFormats = emptyList<SupportedMixerFormat>()
         var bitPerfectDeviceSupported = false
         var bitPerfectActive = false
+        var usbMixerMode = UsbMixerMode.SYSTEM_DEFAULT
+        var requiresIntegerPcm = false
 
         if (apiSupported && activeDevice != null && routeType == AudioRouteType.USB_DAC) {
-            val result = inspectAndConfigureUsbBitPerfect(
+            val result = inspectAndConfigureUsbMixer(
                 device = activeDevice,
                 requested = bitPerfectRequested,
                 targetSampleRateHz = targetSampleRateHz,
@@ -81,7 +86,9 @@ class AudioOutputInspector(
             )
             supportedFormats = result.supportedFormats
             bitPerfectDeviceSupported = result.hasBitPerfectOption
-            bitPerfectActive = result.isBitPerfectApplied
+            bitPerfectActive = result.appliedMode == UsbMixerMode.BIT_PERFECT
+            usbMixerMode = result.appliedMode
+            requiresIntegerPcm = result.requiresIntegerPcm
         }
 
         return AudioOutputInfo(
@@ -91,6 +98,8 @@ class AudioOutputInspector(
             bitPerfectApiSupported = apiSupported,
             bitPerfectSupportedByDevice = bitPerfectDeviceSupported,
             bitPerfectActive = bitPerfectActive,
+            usbMixerMode = usbMixerMode,
+            requiresIntegerPcmForUsb = requiresIntegerPcm,
             supportedUsbMixerFormats = supportedFormats,
         )
     }
@@ -136,26 +145,38 @@ class AudioOutputInspector(
         else -> AudioRouteType.OTHER
     }
 
-    private data class UsbBitPerfectResult(
+    private data class UsbMixerResult(
         val supportedFormats: List<SupportedMixerFormat>,
         val hasBitPerfectOption: Boolean,
-        val isBitPerfectApplied: Boolean,
+        val appliedMode: UsbMixerMode,
+        val requiresIntegerPcm: Boolean,
     )
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun inspectAndConfigureUsbBitPerfect(
+    private fun inspectAndConfigureUsbMixer(
         device: AudioDeviceInfo,
         requested: Boolean,
         targetSampleRateHz: Int,
         targetBitDepth: Int,
-    ): UsbBitPerfectResult {
+    ): UsbMixerResult {
         return try {
             val attrsList = audioManager.getSupportedMixerAttributes(device)
-            val formats = attrsList.map { attr ->
-                SupportedMixerFormat(
-                    encodingLabel = formatEncodingLabel(attr.format.encoding),
+            val candidates = attrsList.mapIndexed { idx, attr ->
+                val enc = attr.format.encoding
+                UsbMixerCandidate(
+                    index = idx,
+                    encodingId = enc,
+                    encodingLabel = formatEncodingLabel(enc),
                     sampleRateHz = attr.format.sampleRate,
                     isBitPerfect = attr.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT,
+                    isFloatPcm = enc == AudioFormat.ENCODING_PCM_FLOAT,
+                )
+            }
+            val formats = candidates.map {
+                SupportedMixerFormat(
+                    encodingLabel = it.encodingLabel,
+                    sampleRateHz = it.sampleRateHz,
+                    isBitPerfect = it.isBitPerfect,
                 )
             }
             Log.i(
@@ -163,53 +184,54 @@ class AudioOutputInspector(
                 "USB DAC '${device.productName}' mixer formats (${formats.size}): " +
                     formats.joinToString { "${it.encodingLabel}@${it.sampleRateHz}Hz(bitPerfect=${it.isBitPerfect})" },
             )
-            val bitPerfectAttrs = attrsList.filter {
-                it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
-            }
-            if (bitPerfectAttrs.isEmpty()) {
-                return UsbBitPerfectResult(formats, hasBitPerfectOption = false, isBitPerfectApplied = false)
-            }
 
+            val hasBitPerfect = candidates.any { it.isBitPerfect }
             if (!requested) {
                 audioManager.clearPreferredMixerAttributes(mediaAudioAttributes, device)
-                return UsbBitPerfectResult(formats, hasBitPerfectOption = true, isBitPerfectApplied = false)
+                return UsbMixerResult(
+                    supportedFormats = formats,
+                    hasBitPerfectOption = hasBitPerfect,
+                    appliedMode = UsbMixerMode.SYSTEM_DEFAULT,
+                    requiresIntegerPcm = false,
+                )
             }
 
-            val best = pickBestBitPerfectAttribute(bitPerfectAttrs, targetSampleRateHz, targetBitDepth)
-            val applied = if (best != null) {
-                audioManager.setPreferredMixerAttributes(mediaAudioAttributes, device, best)
-            } else {
-                false
+            val selection = UsbMixerFormatSelector.selectBest(
+                candidates = candidates,
+                targetSampleRateHz = targetSampleRateHz,
+                targetBitDepth = targetBitDepth,
+            )
+            if (selection == null) {
+                audioManager.clearPreferredMixerAttributes(mediaAudioAttributes, device)
+                return UsbMixerResult(
+                    supportedFormats = formats,
+                    hasBitPerfectOption = hasBitPerfect,
+                    appliedMode = UsbMixerMode.SYSTEM_DEFAULT,
+                    requiresIntegerPcm = false,
+                )
             }
-            UsbBitPerfectResult(formats, hasBitPerfectOption = true, isBitPerfectApplied = applied)
+
+            val chosenAttr = attrsList[selection.candidate.index]
+            val applied = audioManager.setPreferredMixerAttributes(mediaAudioAttributes, device, chosenAttr)
+            Log.i(
+                TAG,
+                "setPreferredMixerAttributes(${selection.mode}, ${selection.candidate.encodingLabel}@${selection.candidate.sampleRateHz}Hz) -> $applied",
+            )
+            UsbMixerResult(
+                supportedFormats = formats,
+                hasBitPerfectOption = hasBitPerfect,
+                appliedMode = if (applied) selection.mode else UsbMixerMode.SYSTEM_DEFAULT,
+                requiresIntegerPcm = applied && selection.requiresIntegerPcm,
+            )
         } catch (e: Exception) {
             Log.w(TAG, "USB mixer attributes inspection failed", e)
-            UsbBitPerfectResult(emptyList(), hasBitPerfectOption = false, isBitPerfectApplied = false)
+            UsbMixerResult(
+                supportedFormats = emptyList(),
+                hasBitPerfectOption = false,
+                appliedMode = UsbMixerMode.SYSTEM_DEFAULT,
+                requiresIntegerPcm = false,
+            )
         }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun pickBestBitPerfectAttribute(
-        candidates: List<AudioMixerAttributes>,
-        targetSampleRateHz: Int,
-        targetBitDepth: Int,
-    ): AudioMixerAttributes? {
-        if (candidates.isEmpty()) return null
-        val preferredEncodings = when (targetBitDepth) {
-            24 -> listOf(AudioFormat.ENCODING_PCM_24BIT_PACKED, AudioFormat.ENCODING_PCM_32BIT, AudioFormat.ENCODING_PCM_FLOAT)
-            32 -> listOf(AudioFormat.ENCODING_PCM_32BIT, AudioFormat.ENCODING_PCM_FLOAT, AudioFormat.ENCODING_PCM_24BIT_PACKED)
-            else -> listOf(AudioFormat.ENCODING_PCM_16BIT, AudioFormat.ENCODING_PCM_24BIT_PACKED, AudioFormat.ENCODING_PCM_32BIT)
-        }
-        val rateMatched = if (targetSampleRateHz > 0) {
-            candidates.filter { it.format.sampleRate == targetSampleRateHz }.ifEmpty { candidates }
-        } else {
-            candidates
-        }
-        for (enc in preferredEncodings) {
-            val match = rateMatched.firstOrNull { it.format.encoding == enc }
-            if (match != null) return match
-        }
-        return rateMatched.firstOrNull()
     }
 
     companion object {

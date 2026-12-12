@@ -38,6 +38,7 @@ import com.namnh.nichee.playback.AudioOutputInfo
 import com.namnh.nichee.playback.AudioRouteType
 import com.namnh.nichee.playback.PlaybackUiState
 import com.namnh.nichee.playback.SupportedMixerFormat
+import com.namnh.nichee.playback.UsbMixerMode
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -198,14 +199,15 @@ fun MenuAndAudioOutputScreen(
 
             val bitPerfectStatus = when {
                 !outputInfo.bitPerfectApiSupported -> stringResource(R.string.output_bit_perfect_old_api)
-                outputInfo.bitPerfectActive -> stringResource(R.string.output_bit_perfect_active)
+                outputInfo.usbMixerMode == UsbMixerMode.BIT_PERFECT -> stringResource(R.string.output_bit_perfect_active)
+                outputInfo.usbMixerMode == UsbMixerMode.HIFI_NATIVE_RATE -> stringResource(R.string.output_hifi_native_rate_active)
                 outputInfo.bitPerfectSupportedByDevice -> stringResource(R.string.output_bit_perfect_supported)
                 else -> stringResource(R.string.output_bit_perfect_unsupported)
             }
             Text(
                 text = bitPerfectStatus,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (outputInfo.bitPerfectActive) {
+                color = if (outputInfo.usbMixerMode != UsbMixerMode.SYSTEM_DEFAULT) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant

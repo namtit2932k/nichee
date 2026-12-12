@@ -13,14 +13,16 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 
 /**
- * Builds the single ExoPlayer instance with float PCM output enabled so 24-bit FLAC
- * is not downsampled to 16-bit by DefaultAudioSink.
+ * Builds the ExoPlayer instance. Float PCM output is enabled by default so 24-bit FLAC
+ * is not downsampled to 16-bit by DefaultAudioSink; when an Android 14+ USB DAC negotiates
+ * an integer PCM bit-perfect mixer attribute, float output is disabled to match the DAC format.
  */
 object PlayerFactory {
 
     @OptIn(UnstableApi::class)
     fun create(
         context: Context,
+        enableFloatOutput: Boolean = true,
         onAudioTrackInitialized: (ActualOutputFormat) -> Unit,
     ): ExoPlayer {
         val renderersFactory = object : DefaultRenderersFactory(context) {
@@ -29,10 +31,10 @@ object PlayerFactory {
                 enableFloatOutput: Boolean,
                 enableAudioOutputPlaybackParams: Boolean,
             ): AudioSink = DefaultAudioSink.Builder(context)
-                .setEnableFloatOutput(true)
+                .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                 .build()
-        }.setEnableAudioFloatOutput(true)
+        }.setEnableAudioFloatOutput(enableFloatOutput)
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)

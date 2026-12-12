@@ -1,15 +1,13 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-12, coder (kiểm chứng toàn diện trên Xiaomi 17T Pro + phát hành `v0.4.3`)
-- Trạng thái: hoàn thiện phần mềm M0–M4 + giao diện & logic Bit-perfect USB Android 14+ (M5), đã kiểm chứng trực tiếp trên **Xiaomi 17T Pro (Android 17 / API 37)** với thư viện thật 3.537 bài và 0 crash.
-- Version APK mới nhất: `dist/nichee-v0.4.3-debug.apk` (`versionCode = 5`, `versionName = "0.4.3"`, đã cài sẵn trên Xiaomi 17T Pro, KHÔNG xin quyền `INTERNET`)
-- Task tiếp theo: T-13, T-14, T-15 (chỉ còn phần cứng ngoài: cắm USB DAC + tai nghe dây + tai nghe Bluetooth và bật Wireless debugging để đọc `dumpsys media.audio_flinger` khi đang cắm USB DAC; cùng kiểm tra 15 phút tắt màn hình trên HyperOS).
-- Kết quả đã kiểm chứng trực tiếp trên Xiaomi 17T Pro (`PB99W8HID69PNJB6`, Android 17 / API 37):
-  - Mở lạnh lần 2 từ Room cache: **684–685 ms** (< 1s), tự khôi phục đúng bài nghe dở ở Mini Player (không tự phát).
-  - Thư viện thật (3.537 bài / 3.550 tệp MediaStore): `Modern` **312 bài**, `Classic` **481 bài**, `Prog` **804 bài**, `Game OST` **1448 bài**, `J-pop & Anime OST` **449 bài**, `Others` **5 bài**, `SilvaGunner` **37 bài**. Phân bố định dạng đọc được: 2.625 bài FLAC 16/44.1, **211 bài FLAC 24/96**, 136 bài FLAC 24/48, **69 bài FLAC 24/192**, 42 bài FLAC 24/44.1, 403 bài MP3, 2 bài M4A; 58 bài có tag ReplayGain.
-  - `Modern`: 3 album Black Country, New Road đúng thứ tự `2022 - Ants from up There` (10 bài | 58:51), `2023 - Live at Bush Hall` (9 bài | 47:00), `2025 - Forever Howlong` (11 bài | 52:15); `Godspeed You! Black Emperor` giữ tên album cha trước `(One)`/`(Two)`; menu `⋮` chuyển **Cây thư mục ↔ Gộp album** hoạt động mượt; nút `↑` giữ nguyên vị trí cuộn.
-  - Phát **FLAC 24-bit / 192 kHz (`5268 kbps`)** (*Eagles — Hotel California*): `dumpsys media.audio_flinger` xác nhận track xuất **`AUDIO_FORMAT_PCM_FLOAT` (`0x5`, 32-bit float) @ `192000 Hz`** vào HAL 32-bit; màn **Menu & Đường ra âm thanh** hiển thị khớp `FLAC · 24 bit · 192 kHz · 5268 kbps` ↔ `PCM 32-bit float · 192 kHz`.
-  - Giao diện: Now Playing dọc & xoay ngang cân đối, QueueBottomSheet (312 bài), Tìm kiếm bỏ dấu tiếng Việt/Unicode và tự ẩn bàn phím khi chọn kết quả.
-- Chưa kiểm chứng phần cứng (cần phụ kiện rời / thời gian thực):
-  - Cắm USB DAC (T-13, T-14) — khi cắm USB DAC vào cổng USB-C, dùng Gỡ lỗi không dây (`adb pair`/`adb connect`) để xem `AudioOutputInspector` log và `dumpsys media.audio_flinger`.
-  - Nghe thử tắt màn hình 15 phút + lockscreen + tai nghe Bluetooth / tai nghe dây (T-11, T-15).
-  - Emulator API 24 / 29 / 34 / 37 (PC hiện chưa bật WHPX / cài AEHD).
+- Cập nhật: 2026-12-12, coder (M5 T-13/T-14/T-15 phần mềm & kiểm chứng Xiaomi 17T Pro — phát hành `v0.5.0`)
+- Trạng thái: hoàn tất toàn bộ phần mềm v1 (**M0 → M5**), đã build, pass 100% unit tests + `lintDebug` (0 lỗi `NewApi` cho API 24–37) + dựng preview Tablet `1024×768` + cài chạy sạch trên **Xiaomi 17T Pro** (mở lạnh **680 ms**, 0 crash).
+- Version APK mới nhất: `dist/nichee-v0.5.0-debug.apk` (`versionCode = 6`, `versionName = "0.5.0"`, đã cài sẵn trên Xiaomi 17T Pro, KHÔNG xin quyền `INTERNET`)
+- Kết quả spike T-13 trên Xiaomi 17T Pro (`dumpsys media.audio_policy`):
+  - AIDL HAL có cổng `8. "hifi_playback"` (động format/kênh/tần số lấy mẫu cho `USB Device Out` & `USB Headset Out`), nhưng khai báo `mixerBehaviors: 0` (không có `MIXER_BEHAVIOR_BIT_PERFECT`).
+  - Đã nâng cấp T-14 (`UsbMixerFormatSelector` + unit test + `PlaybackService` tự tái tạo `ExoPlayer` chuyển giữa float PCM và integer PCM khi USB DAC thương lượng được `MIXER_BEHAVIOR_BIT_PERFECT` PCM nguyên, đồng thời fallback sang `HIFI_NATIVE_RATE` trên HAL `mixerBehaviors: 0` và báo trung thực trên màn Đường ra âm thanh).
+- Kết quả đã kiểm chứng trên Xiaomi 17T Pro (`PB99W8HID69PNJB6`, Android 17 / API 37):
+  - Thư viện 3.537 bài (Modern 312, Classic 481, Prog 804, Game OST 1448), mở lạnh Room 680 ms, BCNR `2022/2023/2025` đúng thứ tự, `AudioFlinger` xác nhận FLAC 16/44.1 và 24/192 kHz xuất `AUDIO_FORMAT_PCM_FLOAT` (`0x5`) đúng tần số vào HAL 32-bit, giao diện dọc/ngang/tablet đẹp, 0 crash khi bật/tắt công tắc Bit-perfect.
+- Những hạng mục còn lại hoàn toàn phụ thuộc phần cứng / quyền quản trị ngoài:
+  1. Cắm **USB DAC**, **tai nghe dây**, **Bluetooth** thực tế (dùng Wireless debugging nếu muốn agent đọc `dumpsys media.audio_flinger` lúc đang cắm DAC cho nghiệm thu cuối T-13/T-14/T-15).
+  2. Nghe thử thực tế 15 phút tắt màn hình trên HyperOS (đặt pin "Không hạn chế") cho T-11.
+  3. Boot emulator API 24 / 29 / 34 / 37 (PC hiện có `VirtualizationFirmwareEnabled = True` nhưng `HypervisorPresent = False` — cần user bật Windows Hypervisor Platform / cài AEHD có quyền admin + khởi động lại).
