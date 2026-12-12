@@ -1,0 +1,316 @@
+package com.namnh.nichee.feature.browser
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.namnh.nichee.R
+import com.namnh.nichee.core.model.Album
+import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.core.ui.theme.NicheeTheme
+import com.namnh.nichee.domain.ScrollAnchor
+
+@Composable
+fun BrowserScreen(
+    state: BrowserUiState,
+    activeTrackId: Long?,
+    onOpenFolder: (String, ScrollAnchor) -> Unit,
+    onOpenAlbum: (Album, ScrollAnchor) -> Unit,
+    onNavigateUp: (ScrollAnchor) -> Unit,
+    onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
+    onShuffleAll: () -> Unit,
+    onPlayAll: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onToggleSelectMode: () -> Unit,
+    onToggleSelectKey: (String) -> Unit,
+    onPlaySelected: () -> Unit,
+    onClearSelection: () -> Unit,
+    onToggleViewMode: () -> Unit,
+    onRescan: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val currentScrollAnchor: () -> ScrollAnchor = {
+        ScrollAnchor(
+            firstVisibleItemIndex = listState.firstVisibleItemIndex,
+            firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
+        )
+    }
+
+    LaunchedEffect(state.scrollRestoreToken) {
+        val anchor = state.pendingScrollAnchor
+        listState.scrollToItem(
+            index = anchor.firstVisibleItemIndex.coerceAtLeast(0),
+            scrollOffset = anchor.firstVisibleItemScrollOffset.coerceAtLeast(0),
+        )
+    }
+
+    val isHeaderCollapsed by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 72
+        }
+    }
+
+    BackHandler(enabled = state.isSelectionMode || state.canNavigateUp) {
+        if (state.isSelectionMode) {
+            onClearSelection()
+        } else {
+            onNavigateUp(currentScrollAnchor())
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        BrowserHeader(
+            state = state,
+            isCollapsed = isHeaderCollapsed,
+            onNavigateUp = { onNavigateUp(currentScrollAnchor()) },
+            onShuffleAll = onShuffleAll,
+            onPlayAll = onPlayAll,
+            onOpenSearch = onOpenSearch,
+            onToggleSelect = onToggleSelectMode,
+            onToggleViewMode = onToggleViewMode,
+            onRescan = onRescan,
+        )
+
+        if (state.scanProgress.isScanning) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(
+                    R.string.scanning_progress,
+                    state.scanProgress.scannedCount,
+                    state.scanProgress.totalCount,
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
+
+        if (state.isSelectionMode) {
+            SelectionActionStrip(
+                selectedCount = state.selectedKeys.size,
+                onPlaySelected = onPlaySelected,
+                onCancel = onClearSelection,
+            )
+        }
+
+        if (state.trackCount == 0 && !state.scanProgress.isScanning) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.library_empty, state.title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
+            ) {
+                when (state.screenMode) {
+                    BrowserScreenMode.TREE -> {
+                        val tree = state.treeContent
+                        items(
+                            items = tree?.subfolders.orEmpty(),
+                            key = { "folder:${it.path}" },
+                        ) { folder ->
+                            val itemKey = "folder:${folder.path}"
+                            FolderRow(
+                                folder = folder,
+                                isSelectionMode = state.isSelectionMode,
+                                isSelected = itemKey in state.selectedKeys,
+                                onClick = {
+                                    if (state.isSelectionMode) {
+                                        onToggleSelectKey(itemKey)
+                                    } else {
+                                        onOpenFolder(folder.path, currentScrollAnchor())
+                                    }
+                                },
+                            )
+                        }
+                        val directTracks = tree?.directTracks.orEmpty()
+                        itemsIndexed(
+                            items = directTracks,
+                            key = { _, track -> "track:${track.id}" },
+                        ) { index, track ->
+                            val itemKey = "track:${track.id}"
+                            TrackRow(
+                                track = track,
+                                isCurrent = track.id == activeTrackId,
+                                isSelectionMode = state.isSelectionMode,
+                                isSelected = itemKey in state.selectedKeys,
+                                onClick = {
+                                    if (state.isSelectionMode) {
+                                        onToggleSelectKey(itemKey)
+                                    } else {
+                                        onPlayTracks(directTracks, index, false)
+                                    }
+                                },
+                            )
+                        }
+                    }
+
+                    BrowserScreenMode.GROUPED_ALBUMS -> {
+                        items(
+                            items = state.albums,
+                            key = { "album:${it.id}" },
+                        ) { album ->
+                            val itemKey = "album:${album.id}"
+                            AlbumRow(
+                                album = album,
+                                isSelectionMode = state.isSelectionMode,
+                                isSelected = itemKey in state.selectedKeys,
+                                onClick = {
+                                    if (state.isSelectionMode) {
+                                        onToggleSelectKey(itemKey)
+                                    } else {
+                                        onOpenAlbum(album, currentScrollAnchor())
+                                    }
+                                },
+                            )
+                        }
+                    }
+
+                    BrowserScreenMode.ALBUM_DETAIL -> {
+                        val albumTracks = state.activeAlbum?.tracks.orEmpty()
+                        itemsIndexed(
+                            items = albumTracks,
+                            key = { _, track -> "track:${track.id}" },
+                        ) { index, track ->
+                            val itemKey = "track:${track.id}"
+                            TrackRow(
+                                track = track,
+                                isCurrent = track.id == activeTrackId,
+                                isSelectionMode = state.isSelectionMode,
+                                isSelected = itemKey in state.selectedKeys,
+                                onClick = {
+                                    if (state.isSelectionMode) {
+                                        onToggleSelectKey(itemKey)
+                                    } else {
+                                        onPlayTracks(albumTracks, index, false)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionActionStrip(
+    selectedCount: Int,
+    onPlaySelected: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TextButton(onClick = onCancel) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+            Button(
+                onClick = onPlaySelected,
+                enabled = selectedCount > 0,
+            ) {
+                Text(text = stringResource(R.string.action_play_selected, selectedCount))
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+private fun BrowserScreenGroupedPreview() {
+    val sampleTrack = Track(
+        id = 1, contentUri = "", title = "Concorde", artist = "Black Country, New Road",
+        album = "Ants from up There", albumArtist = "Black Country, New Road",
+        trackNumber = 4, discNumber = 1, year = 2022, durationMs = 363_000L, sizeBytes = 40_000_000L,
+        dateModifiedSec = 0L, relativeFolderPath = "Music/Modern/Black Country, New Road/2022 - Ants from up There",
+        fileName = "04.flac", mimeType = "audio/flac", formatLabel = "FLAC",
+        sampleRateHz = 96_000, bitDepth = 24, bitrateKbps = 2750, channels = 2,
+        replayGainTrackDb = -6.5f, replayGainAlbumDb = -6.1f, replayGainTrackPeak = 0.99f, replayGainAlbumPeak = 0.99f,
+    )
+    val previewState = BrowserUiState(
+        screenMode = BrowserScreenMode.GROUPED_ALBUMS,
+        title = "Modern",
+        parentTitle = "Music",
+        canNavigateUp = true,
+        canToggleViewMode = true,
+        trackCount = 312,
+        totalDurationMs = 21 * 3600_000L,
+        albums = listOf(
+            Album("1", "2022 - Ants from up There", "Black Country, New Road", "", "", List(10) { sampleTrack }),
+            Album("2", "2023 - Live at Bush Hall", "Black Country, New Road", "", "", List(9) { sampleTrack }),
+            Album("3", "2025 - Forever Howlong", "Black Country, New Road", "", "", List(11) { sampleTrack }),
+        ),
+    )
+    NicheeTheme {
+        BrowserScreen(
+            state = previewState,
+            activeTrackId = null,
+            onOpenFolder = { _, _ -> },
+            onOpenAlbum = { _, _ -> },
+            onNavigateUp = {},
+            onPlayTracks = { _, _, _ -> },
+            onShuffleAll = {},
+            onPlayAll = {},
+            onOpenSearch = {},
+            onToggleSelectMode = {},
+            onToggleSelectKey = {},
+            onPlaySelected = {},
+            onClearSelection = {},
+            onToggleViewMode = {},
+            onRescan = {},
+        )
+    }
+}

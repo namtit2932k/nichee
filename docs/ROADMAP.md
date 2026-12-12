@@ -11,14 +11,14 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 
 ## M2: Duyệt thư mục (v0.2.x)
 - [x] T-04 REVIEW `FolderAlbumGrouper` + unit test cho đủ 8 quy tắc trong PROJECT.md. (Pass `FolderAlbumGrouperTest` đủ 8 quy tắc + Tree mode + benchmark 10.000 bài.)
-- [ ] T-05 DOING Màn thư mục gốc, màn gộp album, màn album, nút ↑. NT: bấm Modern thấy ngay 3 album Black Country, New Road theo thứ tự 2022, 2023, 2025.
+- [x] T-05 REVIEW Màn thư mục gốc, màn gộp album, màn album, nút ↑. NT: bấm Modern thấy ngay 3 album Black Country, New Road theo thứ tự 2022, 2023, 2025. (CHƯA TEST TRÊN MÁY THẬT; pass unit test, lint, build.)
 
 ## M3: Giao diện (v0.3.x)
-- [ ] T-06 DOING Header ảnh bìa + chip, danh sách, bottom bar.
-- [ ] T-07 TODO Mini player, Now Playing, dòng thông tin kỹ thuật.
+- [x] T-06 REVIEW Header ảnh bìa + chip, danh sách, bottom bar. (CHƯA TEST TRÊN MÁY THẬT; pass lint & build.)
+- [ ] T-07 DOING Mini player, Now Playing, dòng thông tin kỹ thuật.
 
 ## M4: Hoàn thiện v1 (v0.4.x)
-- [ ] T-08 TODO Queue, shuffle, repeat, nhớ vị trí.
+- [ ] T-08 DOING Queue, shuffle, repeat, nhớ vị trí.
 - [ ] T-09 TODO Tìm kiếm.
 - [ ] T-10 TODO ReplayGain (track/album).
 - [ ] T-11 TODO Kiểm tra gapless và đường ra audio trên máy thật, ghi kết quả.

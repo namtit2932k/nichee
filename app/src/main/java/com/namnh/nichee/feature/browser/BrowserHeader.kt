@@ -1,0 +1,332 @@
+package com.namnh.nichee.feature.browser
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.namnh.nichee.R
+import com.namnh.nichee.core.ui.TrackArtwork
+import com.namnh.nichee.data.library.FolderViewMode
+import com.namnh.nichee.domain.AudioTextFormatter
+
+/**
+ * Poweramp-inspired collapsible header with cover-art backdrop, rounded translucent chips,
+ * and action bar (Shuffle, Play, Search, Select, Overflow menu).
+ */
+@Composable
+fun BrowserHeader(
+    state: BrowserUiState,
+    isCollapsed: Boolean,
+    onNavigateUp: () -> Unit,
+    onShuffleAll: () -> Unit,
+    onPlayAll: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onToggleSelect: () -> Unit,
+    onToggleViewMode: () -> Unit,
+    onRescan: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val bgColor = MaterialTheme.colorScheme.background
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .height(if (isCollapsed) 128.dp else 236.dp),
+    ) {
+        if (!isCollapsed) {
+            TrackArtwork(
+                trackUri = state.headerCoverUri,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(0.dp),
+                iconSize = 64.dp,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                bgColor.copy(alpha = 0.55f),
+                                bgColor.copy(alpha = 0.72f),
+                                bgColor,
+                            ),
+                        ),
+                    ),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // Top chips row: ↑ + parent chip, plus stats pill when collapsed
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                if (state.canNavigateUp) {
+                    HeaderChip(
+                        onClick = onNavigateUp,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowUpward,
+                            contentDescription = stringResource(R.string.action_up),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = state.parentTitle ?: stringResource(R.string.action_up),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    HeaderChip(onClick = null) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+
+                if (isCollapsed) {
+                    Text(
+                        text = state.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 10.dp),
+                    )
+                }
+            }
+
+            if (!isCollapsed) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeaderChip(onClick = null) {
+                        Text(
+                            text = state.title,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    HeaderChip(onClick = null) {
+                        Text(
+                            text = stringResource(
+                                R.string.folder_summary_stats,
+                                state.trackCount,
+                                AudioTextFormatter.formatDuration(state.totalDurationMs),
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
+            // Action row: Shuffle, Play, Search, Select, Overflow (⋮)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ActionIconPill(
+                    icon = Icons.Rounded.Shuffle,
+                    contentDescription = stringResource(R.string.action_shuffle),
+                    onClick = onShuffleAll,
+                    highlighted = true,
+                )
+                ActionIconPill(
+                    icon = Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(R.string.action_play),
+                    onClick = onPlayAll,
+                    highlighted = true,
+                )
+                ActionIconPill(
+                    icon = Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.action_search),
+                    onClick = onOpenSearch,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                HeaderChip(
+                    onClick = onToggleSelect,
+                    containerColor = if (state.isSelectionMode) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckBox,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = stringResource(R.string.action_select),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.action_more),
+                            tint = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        if (state.canToggleViewMode) {
+                            val targetLabel = if (state.currentFolderViewMode == FolderViewMode.GROUPED_ALBUMS) {
+                                stringResource(R.string.view_mode_tree)
+                            } else {
+                                stringResource(R.string.view_mode_grouped)
+                            }
+                            DropdownMenuItem(
+                                text = { Text(text = targetLabel) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onToggleViewMode()
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.scan_library)) },
+                            onClick = {
+                                menuExpanded = false
+                                onRescan()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderChip(
+    onClick: (() -> Unit)?,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = containerColor,
+        modifier = if (onClick != null) {
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onClick)
+        } else {
+            Modifier
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ActionIconPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    highlighted: Boolean = false,
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+        },
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (highlighted) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onBackground
+                },
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}

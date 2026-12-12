@@ -2,12 +2,96 @@
 <resources>
     <string name="app_name">nichee</string>
     <string name="home_empty_subtitle">Nhạc nội bộ không nén</string>
+
+    <!-- Permissions & Scanning -->
     <string name="permission_audio_title">Cần quyền đọc tệp âm thanh</string>
     <string name="permission_audio_description">nichee chỉ đọc thư viện nhạc trên máy, không sửa hay xoá tệp và không dùng mạng.</string>
     <string name="permission_audio_grant">Cấp quyền đọc nhạc</string>
     <string name="scan_library">Quét lại thư viện</string>
     <string name="scanning_progress">Đang quét: %1$d / %2$d bài</string>
-    <string name="library_track_count">%1$d bài hát</string>
+    <string name="library_track_count">%1$d bài</string>
     <string name="library_empty">Chưa tìm thấy tệp nhạc trong thư mục %1$s</string>
     <string name="root_folder_all">Tất cả thư mục</string>
+    <string name="loose_tracks_label">Bài lẻ</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_library">Thư viện</string>
+    <string name="nav_equalizer">Equalizer</string>
+    <string name="nav_search">Tìm kiếm</string>
+    <string name="nav_menu">Menu</string>
+
+    <!-- Browser Header & Actions -->
+    <string name="action_up">Lên thư mục cha</string>
+    <string name="action_shuffle">Trộn bài</string>
+    <string name="action_play">Phát</string>
+    <string name="action_search">Tìm kiếm</string>
+    <string name="action_select">Chọn</string>
+    <string name="action_more">Tuỳ chọn</string>
+    <string name="action_cancel">Huỷ</string>
+    <string name="action_play_selected">Phát %1$d mục đã chọn</string>
+    <string name="view_mode_grouped">Gộp album</string>
+    <string name="view_mode_tree">Cây thư mục</string>
+    <string name="folder_summary_stats">%1$d bài | %2$s</string>
+    <string name="folder_node_subtitle">%1$d album · %2$d bài</string>
+    <string name="track_row_meta">%1$s | %2$s</string>
+    <string name="unknown_artist">Chưa rõ nghệ sĩ</string>
+
+    <!-- Player & Queue -->
+    <string name="player_now_playing">Đang phát</string>
+    <string name="player_play">Phát</string>
+    <string name="player_pause">Tạm dừng</string>
+    <string name="player_previous">Bài trước</string>
+    <string name="player_next">Bài tiếp</string>
+    <string name="player_shuffle">Trộn bài</string>
+    <string name="player_repeat_off">Không lặp</string>
+    <string name="player_repeat_all">Lặp danh sách</string>
+    <string name="player_repeat_one">Lặp một bài</string>
+    <string name="player_queue">Hàng đợi</string>
+    <string name="player_queue_count">Hàng đợi (%1$d bài)</string>
+    <string name="player_queue_empty">Chưa có bài nào trong hàng đợi</string>
+    <string name="player_remove_from_queue">Xoá khỏi hàng đợi</string>
+    <string name="player_move_up">Đưa lên</string>
+    <string name="player_move_down">Đưa xuống</string>
+    <string name="player_collapse">Thu gọn</string>
+    <string name="player_swipe_hint">Vuốt trái hoặc phải ảnh bìa để đổi bài</string>
+
+    <!-- Search -->
+    <string name="search_placeholder">Tìm bài hát, album, nghệ sĩ, thư mục…</string>
+    <string name="search_clear">Xoá từ khoá</string>
+    <string name="search_section_albums">Album (%1$d)</string>
+    <string name="search_section_tracks">Bài hát (%1$d)</string>
+    <string name="search_empty_prompt">Nhập từ khoá để tìm nhanh trong thư viện</string>
+    <string name="search_no_results">Không tìm thấy kết quả cho "%1$s"</string>
+
+    <!-- Equalizer Placeholder -->
+    <string name="eq_coming_soon_title">Equalizer</string>
+    <string name="eq_coming_soon_body">Equalizer sẽ có ở bản sau. Ở v1, nichee ưu tiên đường xuất PCM float nguyên bản cho FLAC 16/24-bit mà không qua AudioProcessor.</string>
+
+    <!-- Menu, Settings & Audio Output -->
+    <string name="menu_title">Menu &amp; Đường ra âm thanh</string>
+    <string name="menu_library_section">Thư viện nhạc</string>
+    <string name="menu_root_folder">Thư mục gốc</string>
+    <string name="menu_replaygain_section">ReplayGain (giảm âm qua volume)</string>
+    <string name="menu_replaygain_off">Tắt</string>
+    <string name="menu_replaygain_track">Theo bài (Track)</string>
+    <string name="menu_replaygain_album">Theo album (Album)</string>
+    <string name="menu_replaygain_note">Chỉ giảm âm lượng khi gain âm; tự động bỏ qua khi bật Bit-perfect USB.</string>
+    <string name="menu_audio_output_section">Thông tin đường ra âm thanh</string>
+    <string name="output_route_label">Đường ra hiện tại</string>
+    <string name="output_route_usb">USB DAC</string>
+    <string name="output_route_wired">Tai nghe dây</string>
+    <string name="output_route_bluetooth">Bluetooth</string>
+    <string name="output_route_speaker">Loa máy</string>
+    <string name="output_route_other">Thiết bị khác</string>
+    <string name="output_source_format">Định dạng tệp nguồn</string>
+    <string name="output_actual_format">Đầu ra thực tế (AudioTrack)</string>
+    <string name="output_not_playing">Chưa phát nhạc</string>
+    <string name="output_bit_perfect_title">Bit-perfect USB DAC (Android 14+)</string>
+    <string name="output_bit_perfect_subtitle">Yêu cầu mixer hệ thống truyền thẳng khớp sample rate &amp; bit depth. Tắt ReplayGain khi bật.</string>
+    <string name="output_bit_perfect_active">Đang bật Bit-perfect cho USB DAC</string>
+    <string name="output_bit_perfect_supported">USB DAC hỗ trợ Bit-perfect (đang tắt)</string>
+    <string name="output_bit_perfect_unsupported">Thiết bị / đường ra hiện tại không báo hỗ trợ Bit-perfect — đang phát qua mixer hệ thống (float PCM).</string>
+    <string name="output_bit_perfect_old_api">Chỉ hỗ trợ từ Android 14 (API 34) trở lên.</string>
+    <string name="output_usb_formats_title">Định dạng mixer USB DAC báo hỗ trợ</string>
+    <string name="output_bluetooth_note">Codec Bluetooth (SBC/AAC/aptX/LDAC) do hệ thống và tai nghe quyết định; không hỗ trợ bit-perfect.</string>
 </resources>
