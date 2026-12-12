@@ -1,4 +1,14 @@
 # Changelog
+## v0.4.0 (2026-12-12)
+- Quét thư viện nhạc offline qua MediaStore (API 24–37), đọc header FLAC (16/24-bit, sample rate, ReplayGain) + Media3 MetadataRetriever, cache tăng dần vào Room DB (T-02).
+- `PlaybackService` (`MediaSessionService`) hỗ trợ phát nền Android 17 (giữ foreground 10 phút khi tạm dừng), xuất PCM float (`setEnableFloatOutput(true)`), gapless theo album, tự tạm dừng khi rút tai nghe (T-03).
+- `FolderAlbumGrouper` thuần Kotlin với đủ 8 quy tắc gộp album + natural sort + gộp `CD1/Disc 2` + nhóm `Bài lẻ` + giữ vị trí cuộn khi bấm `↑` (T-04, T-05).
+- Giao diện nền tối nâu ấm kiểu Poweramp: header ảnh bìa thu gọn kèm chip bo tròn, ảnh bìa nhúng tải bằng Coil 3, bottom bar 4 nút, Mini Player nổi, màn Now Playing vuốt đổi bài kèm dòng thông tin kỹ thuật `FLAC · bit · kHz · kbps` (T-06, T-07).
+- Hàng đợi (Queue sheet xem/sắp xếp/xoá), Shuffle, Repeat (Tắt/Tất cả/1 bài), nhớ bài & vị trí cuối khi mở lại app (T-08).
+- Tìm kiếm nhanh bài hát & album trong thư viện (T-09).
+- ReplayGain (Tắt / Track / Album) áp qua `player.volume` (chỉ giảm âm, tự bỏ qua khi bật Bit-perfect USB) (T-10).
+- Màn Menu & Thông tin đường ra âm thanh: chọn thư mục gốc, hiển thị song song định dạng tệp nguồn và đầu ra `AudioTrack` thực tế, công tắc Bit-perfect USB DAC (Android 14+, mặc định tắt) và danh sách định dạng mixer USB DAC hỗ trợ (M5).
+
 ## v0.0.1 (2026-12-12)
 - Khởi tạo project Android (`com.namnh.nichee`, minSdk 24, compile/targetSdk 37), cấu trúc package, version catalog, debug keystore cố định và màn hình trống theo theme tối nâu ấm (T-01).
 

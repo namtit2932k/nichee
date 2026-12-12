@@ -1,0 +1,315 @@
+package com.namnh.nichee.feature.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.namnh.nichee.R
+import com.namnh.nichee.core.ui.theme.NicheeTheme
+import com.namnh.nichee.data.library.ReplayGainMode
+import com.namnh.nichee.domain.AudioTextFormatter
+import com.namnh.nichee.playback.ActualOutputFormat
+import com.namnh.nichee.playback.AudioOutputInfo
+import com.namnh.nichee.playback.AudioRouteType
+import com.namnh.nichee.playback.PlaybackUiState
+import com.namnh.nichee.playback.SupportedMixerFormat
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MenuAndAudioOutputScreen(
+    settingsState: SettingsUiState,
+    playbackState: PlaybackUiState,
+    onSelectRootFolder: (String) -> Unit,
+    onRescanLibrary: () -> Unit,
+    onSelectReplayGain: (ReplayGainMode) -> Unit,
+    onToggleBitPerfect: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val outputInfo = playbackState.audioOutputInfo
+    val currentTrack = playbackState.currentTrack
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.menu_title),
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+
+        // Section 1: Library root folder & scan
+        SectionCard(title = stringResource(R.string.menu_library_section)) {
+            Text(
+                text = "${stringResource(R.string.menu_root_folder)} (${stringResource(R.string.library_track_count, settingsState.totalTrackCount)})",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(top = 6.dp),
+            ) {
+                settingsState.availableRootFolders.forEach { folder ->
+                    val label = folder.ifBlank { stringResource(R.string.root_folder_all) }
+                    FilterChip(
+                        selected = folder.equals(settingsState.rootFolder, ignoreCase = true),
+                        onClick = { onSelectRootFolder(folder) },
+                        label = { Text(text = label) },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Button(
+                onClick = onRescanLibrary,
+                enabled = !settingsState.scanProgress.isScanning,
+            ) {
+                Text(text = stringResource(R.string.scan_library))
+            }
+            if (settingsState.scanProgress.isScanning) {
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(
+                    text = stringResource(
+                        R.string.scanning_progress,
+                        settingsState.scanProgress.scannedCount,
+                        settingsState.scanProgress.totalCount,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+
+        // Section 2: ReplayGain
+        SectionCard(title = stringResource(R.string.menu_replaygain_section)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val options = listOf(
+                    ReplayGainMode.OFF to R.string.menu_replaygain_off,
+                    ReplayGainMode.TRACK to R.string.menu_replaygain_track,
+                    ReplayGainMode.ALBUM to R.string.menu_replaygain_album,
+                )
+                options.forEach { (mode, labelRes) ->
+                    FilterChip(
+                        selected = settingsState.replayGainMode == mode,
+                        onClick = { onSelectReplayGain(mode) },
+                        enabled = !settingsState.bitPerfectEnabled,
+                        label = { Text(text = stringResource(labelRes)) },
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.menu_replaygain_note),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+
+        // Section 3: Audio Output Path & Bit-perfect USB DAC (Android 14+)
+        SectionCard(title = stringResource(R.string.menu_audio_output_section)) {
+            val routeLabel = when (outputInfo.routeType) {
+                AudioRouteType.USB_DAC -> stringResource(R.string.output_route_usb)
+                AudioRouteType.WIRED_HEADSET -> stringResource(R.string.output_route_wired)
+                AudioRouteType.BLUETOOTH -> stringResource(R.string.output_route_bluetooth)
+                AudioRouteType.SPEAKER -> stringResource(R.string.output_route_speaker)
+                AudioRouteType.OTHER -> stringResource(R.string.output_route_other)
+            }
+            val routeFull = if (outputInfo.deviceName.isNotBlank()) {
+                "$routeLabel · ${outputInfo.deviceName}"
+            } else {
+                routeLabel
+            }
+
+            InfoRow(label = stringResource(R.string.output_route_label), value = routeFull)
+            InfoRow(
+                label = stringResource(R.string.output_source_format),
+                value = currentTrack?.let { AudioTextFormatter.formatTechnicalLine(it) }
+                    ?.ifBlank { stringResource(R.string.output_not_playing) }
+                    ?: stringResource(R.string.output_not_playing),
+            )
+            val actual = outputInfo.actualOutput
+            val actualText = if (actual.sampleRateHz > 0) {
+                "${actual.encodingLabel} · ${AudioTextFormatter.formatSampleRateKhz(actual.sampleRateHz)}"
+            } else {
+                stringResource(R.string.output_not_playing)
+            }
+            InfoRow(label = stringResource(R.string.output_actual_format), value = actualText)
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.output_bit_perfect_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = stringResource(R.string.output_bit_perfect_subtitle),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settingsState.bitPerfectEnabled,
+                    onCheckedChange = onToggleBitPerfect,
+                    enabled = outputInfo.bitPerfectApiSupported,
+                )
+            }
+
+            val bitPerfectStatus = when {
+                !outputInfo.bitPerfectApiSupported -> stringResource(R.string.output_bit_perfect_old_api)
+                outputInfo.bitPerfectActive -> stringResource(R.string.output_bit_perfect_active)
+                outputInfo.bitPerfectSupportedByDevice -> stringResource(R.string.output_bit_perfect_supported)
+                else -> stringResource(R.string.output_bit_perfect_unsupported)
+            }
+            Text(
+                text = bitPerfectStatus,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (outputInfo.bitPerfectActive) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.padding(top = 6.dp),
+            )
+
+            if (outputInfo.routeType == AudioRouteType.BLUETOOTH) {
+                Text(
+                    text = stringResource(R.string.output_bluetooth_note),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+
+            if (outputInfo.supportedUsbMixerFormats.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.output_usb_formats_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                outputInfo.supportedUsbMixerFormats.forEach { fmt ->
+                    val modeTag = if (fmt.isBitPerfect) "Bit-perfect" else "Mixer"
+                    Text(
+                        text = "• ${fmt.encodingLabel} · ${AudioTextFormatter.formatSampleRateKhz(fmt.sampleRateHz)} ($modeTag)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+private fun MenuAndAudioOutputPreview() {
+    NicheeTheme {
+        MenuAndAudioOutputScreen(
+            settingsState = SettingsUiState(
+                rootFolder = "Music",
+                availableRootFolders = listOf("", "Music", "Download"),
+                totalTrackCount = 3044,
+                replayGainMode = ReplayGainMode.ALBUM,
+                bitPerfectEnabled = false,
+            ),
+            playbackState = PlaybackUiState(
+                audioOutputInfo = AudioOutputInfo(
+                    routeType = AudioRouteType.USB_DAC,
+                    deviceName = "USB-C Hi-Res DAC",
+                    actualOutput = ActualOutputFormat("PCM 32-bit float", 96_000, 2, true),
+                    bitPerfectApiSupported = true,
+                    bitPerfectSupportedByDevice = true,
+                    bitPerfectActive = false,
+                    supportedUsbMixerFormats = listOf(
+                        SupportedMixerFormat("PCM 24-bit", 44_100, true),
+                        SupportedMixerFormat("PCM 24-bit", 96_000, true),
+                    ),
+                ),
+            ),
+            onSelectRootFolder = {},
+            onRescanLibrary = {},
+            onSelectReplayGain = {},
+            onToggleBitPerfect = {},
+        )
+    }
+}

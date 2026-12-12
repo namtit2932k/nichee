@@ -1,13 +1,18 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-12, coder (T-01)
-- Trạng thái: xong T-01 (đã build APK `v0.0.1`, pass unit test + lint + preview render; CHƯA TEST TRÊN MÁY THẬT do HyperOS chặn `INSTALL_FAILED_USER_RESTRICTED`)
-- Version APK mới nhất: `dist/nichee-v0.0.1-debug.apk` (`versionCode = 1`, `versionName = "0.0.1"`)
-- Task tiếp theo: T-02
-- Đã test trên máy: CHƯA TEST TRÊN MÁY (`adb devices` thấy Xiaomi 17T Pro Android 17 / API 37, nhưng `adb install -r` bị `INSTALL_FAILED_USER_RESTRICTED` — user cần bật "Cài đặt qua USB" khi test bản cuối)
-- Stack đã chốt trong `gradle/libs.versions.toml`:
+- Cập nhật: 2026-12-12, coder (T-00 → T-10, T-12 + M5 Audio Output UI)
+- Trạng thái: đã hoàn thành toàn bộ tính năng phần mềm v1 (M0–M4 + màn Đường ra âm thanh & công tắc Bit-perfect USB Android 14+ mặc định tắt) và đóng gói APK `v0.4.0`. Tất cả đã merge vào `main`, `testDebugUnitTest`, `lintDebug`, `assembleDebug`, và `android preview render` (3 màn chính) đều pass.
+- Version APK mới nhất: `dist/nichee-v0.4.0-debug.apk` (`versionCode = 2`, `versionName = "0.4.0"`, 24.29 MB, KHÔNG xin quyền `INTERNET`)
+- Task tiếp theo: T-11, T-13, T-14, T-15 (kiểm chứng phần cứng trên máy thật Xiaomi 17T Pro + USB DAC + Bluetooth)
+- Đã test trên máy: **CHƯA TEST TRÊN MÁY THẬT** (`adb install -r` trên Xiaomi 17T Pro bị `INSTALL_FAILED_USER_RESTRICTED` vì HyperOS yêu cầu bật "Cài đặt qua USB" / chấp nhận hộp thoại cài đặt trên máy; emulator chưa boot được do PC chưa cài AEHD/WHPX).
+- Đã kiểm tra tự động:
+  - Unit tests (`.\gradlew testDebugUnitTest`): `AppContainerTest`, `PathNormalizerTest`, `FlacHeaderParserTest`, `ReplayGainCalculatorTest`, `FolderAlbumGrouperTest` (đủ 8 quy tắc + Tree mode + benchmark 10.000 bài), `LibrarySearchEngineTest` (kèm benchmark 10.000 bài) — tất cả pass.
+  - Lint & Build (`.\gradlew lintDebug assembleDebug`): pass, 0 lỗi.
+  - Quyền APK (`android analyze --analysis=permissions`): không có `INTERNET`.
+  - Compose Preview (`android preview render`): đã dựng và kiểm tra trực quan `BrowserScreenGroupedPreview`, `NowPlayingScreenPreview`, `MenuAndAudioOutputPreview`.
+- Stack thực tế trong `gradle/libs.versions.toml`:
   - AGP `9.5.3`, Gradle `9.9.4`, JDK `25.0.4.1`, Kotlin `2.5.0`, KSP `2.3.15`
-  - `compileSdk = 37`, `compileSdkMinor = 2` (do Compose BOM `2026.12.00` / Compose `1.13.1` yêu cầu `37.1+`), `targetSdk = 37`, `minSdk = 24`
-  - Media3 `1.11.1`, Room `2.8.5`, DataStore `1.3.0`, Coil `3.7.0`
-- Môi trường Windows: `ANDROID_HOME=D:\Android\Sdk`, `ANDROID_AVD_HOME=D:\Android\avd`, `JAVA_HOME=C:\Program Files\Android\Android Studio\jbr`. Emulator chưa boot do chưa cài AEHD/WHPX; dùng `android preview render` để kiểm tra UI Compose.
-- Keystore debug cố định: `keystore/debug.keystore` (đã thêm vào `.gitignore` vì chưa xác nhận repo private).
-- Vướng mắc / cần hỏi user: model USB DAC & tai nghe Bluetooth (dùng khi test M5).
+  - `compileSdk = 37`, `compileSdkMinor = 2`, `targetSdk = 37`, `minSdk = 24`
+  - Compose BOM `2026.12.00`, Media3 `1.11.1`, Room `2.8.5`, DataStore `1.3.0`, Coil 3 `3.7.0`
+- Môi trường Windows: `ANDROID_HOME=D:\Android\Sdk`, `ANDROID_AVD_HOME=D:\Android\avd`, `JAVA_HOME=C:\Program Files\Android\Android Studio\jbr`. Keystore debug cố định tại `keystore/debug.keystore` (để trong `.gitignore`).
+- Vướng mắc / cần hỏi user khi test máy thật:
+  - Kết quả test trên Xiaomi 17T Pro (quét Modern = 312 bài, gapless `Live at Bush Hall`, phát nền 15 phút tắt màn hình, danh sách định dạng USB DAC hiện trong màn Menu & `dumpsys media.audio_flinger`, model USB DAC & tai nghe Bluetooth).

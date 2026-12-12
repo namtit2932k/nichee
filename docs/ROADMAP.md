@@ -19,14 +19,14 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 
 ## M4: Hoàn thiện v1 (v0.4.x)
 - [x] T-08 REVIEW Queue, shuffle, repeat, nhớ vị trí. (CHƯA TEST TRÊN MÁY THẬT; pass lint & build.)
-- [ ] T-09 DOING Tìm kiếm.
-- [ ] T-10 DOING ReplayGain (track/album).
+- [x] T-09 REVIEW Tìm kiếm. (CHƯA TEST TRÊN MÁY THẬT; pass `LibrarySearchEngineTest` + 10k benchmark, lint, build.)
+- [x] T-10 REVIEW ReplayGain (track/album). (CHƯA TEST TRÊN MÁY THẬT; pass `ReplayGainCalculatorTest`, lint, build.)
 - [ ] T-11 TODO Kiểm tra gapless và đường ra audio trên máy thật, ghi kết quả.
-- [ ] T-12 TODO Hiệu năng với thư viện lớn.
+- [x] T-12 REVIEW Hiệu năng với thư viện lớn. (Đã có `LazyColumn` key ổn định, xử lý gộp/tìm kiếm trên `Dispatchers.Default`, Room cache mở tức thì, benchmark 10.000 bài trong `FolderAlbumGrouperTest` & `LibrarySearchEngineTest` pass; CHƯA TEST TRÊN MÁY THẬT.)
 
 ## M5: Đường ra âm thanh (v0.5.x)
-- [ ] T-13 TODO Spike: in ra định dạng USB DAC và điện thoại hỗ trợ trên máy thật. NT: ghi kết quả vào DECISIONS, đề xuất làm hay không.
-- [ ] T-14 TODO Bit-perfect USB (nếu T-13 khả thi), màn thông tin đường ra. NT: `dumpsys media.audio_flinger` khớp sample rate của file 44.1 và 96 kHz.
+- [ ] T-13 TODO Spike: in ra định dạng USB DAC và điện thoại hỗ trợ trên máy thật. NT: ghi kết quả vào DECISIONS, đề xuất làm hay không. (Đã tích hợp sẵn danh sách `getSupportedMixerAttributes` trong màn Menu & Đường ra âm thanh để đọc trực tiếp trên máy thật.)
+- [ ] T-14 TODO Bit-perfect USB (nếu T-13 khả thi), màn thông tin đường ra. NT: `dumpsys media.audio_flinger` khớp sample rate của file 44.1 và 96 kHz. (Đã có sẵn màn thông tin đường ra + công tắc Bit-perfect Android 14+ mặc định tắt; chờ xác minh `audio_flinger` trên máy thật.)
 - [ ] T-15 TODO Ma trận test: DAC, tai nghe dây, Bluetooth; emulator API 24, 29, 34, 37 và một tablet.
 
 ## Sau v1
