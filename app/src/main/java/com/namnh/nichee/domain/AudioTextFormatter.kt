@@ -1,0 +1,41 @@
+package com.namnh.nichee.domain
+
+import com.namnh.nichee.core.model.Track
+
+object AudioTextFormatter {
+
+    fun formatDuration(durationMs: Long): String {
+        val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            "%d:%02d:%02d".format(hours, minutes, seconds)
+        } else {
+            "%d:%02d".format(minutes, seconds)
+        }
+    }
+
+    fun formatSampleRateKhz(sampleRateHz: Int): String {
+        if (sampleRateHz <= 0) return ""
+        val khz = sampleRateHz / 1000.0
+        return if (sampleRateHz % 1000 == 0) {
+            "${sampleRateHz / 1000} kHz"
+        } else {
+            "%.1f kHz".format(khz)
+        }
+    }
+
+    /**
+     * Formats the Now Playing technical line per PROJECT.md:
+     * e.g. "FLAC · 24 bit · 96 kHz · 2840 kbps"
+     */
+    fun formatTechnicalLine(track: Track): String {
+        val parts = ArrayList<String>(4)
+        if (track.formatLabel.isNotBlank()) parts.add(track.formatLabel)
+        if (track.bitDepth > 0) parts.add("${track.bitDepth} bit")
+        if (track.sampleRateHz > 0) parts.add(formatSampleRateKhz(track.sampleRateHz))
+        if (track.bitrateKbps > 0) parts.add("${track.bitrateKbps} kbps")
+        return parts.joinToString(" · ")
+    }
+}

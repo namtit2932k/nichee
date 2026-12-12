@@ -10,11 +10,11 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 - [x] T-03 REVIEW PlaybackService + MediaSession, float output, danh sách bài phẳng tạm thời. NT: phát FLAC 16 và 24-bit, điều khiển từ lockscreen, tắt màn hình 15 phút không ngắt. (CHƯA TEST TRÊN MÁY THẬT; đã pass `ReplayGainCalculatorTest`, `lintDebug`, `assembleDebug`.)
 
 ## M2: Duyệt thư mục (v0.2.x)
-- [ ] T-04 DOING `FolderAlbumGrouper` + unit test cho đủ 8 quy tắc trong PROJECT.md.
-- [ ] T-05 TODO Màn thư mục gốc, màn gộp album, màn album, nút ↑. NT: bấm Modern thấy ngay 3 album Black Country, New Road theo thứ tự 2022, 2023, 2025.
+- [x] T-04 REVIEW `FolderAlbumGrouper` + unit test cho đủ 8 quy tắc trong PROJECT.md. (Pass `FolderAlbumGrouperTest` đủ 8 quy tắc + Tree mode + benchmark 10.000 bài.)
+- [ ] T-05 DOING Màn thư mục gốc, màn gộp album, màn album, nút ↑. NT: bấm Modern thấy ngay 3 album Black Country, New Road theo thứ tự 2022, 2023, 2025.
 
 ## M3: Giao diện (v0.3.x)
-- [ ] T-06 TODO Header ảnh bìa + chip, danh sách, bottom bar.
+- [ ] T-06 DOING Header ảnh bìa + chip, danh sách, bottom bar.
 - [ ] T-07 TODO Mini player, Now Playing, dòng thông tin kỹ thuật.
 
 ## M4: Hoàn thiện v1 (v0.4.x)
