@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -73,19 +75,25 @@ fun BrowserHeader(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize()
-            .height(if (isCollapsed) 128.dp else 236.dp),
+            .then(
+                if (isCollapsed) {
+                    Modifier.wrapContentHeight()
+                } else {
+                    Modifier.heightIn(min = 248.dp)
+                },
+            ),
     ) {
         if (!isCollapsed) {
             TrackArtwork(
                 trackUri = state.headerCoverUri,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.matchParentSize(),
                 shape = RoundedCornerShape(0.dp),
                 iconSize = 64.dp,
             )
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
@@ -99,17 +107,17 @@ fun BrowserHeader(
         } else {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
                     .background(MaterialTheme.colorScheme.surface),
             )
         }
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(if (isCollapsed) 10.dp else 14.dp),
         ) {
             // Top chips row: ↑ + parent chip, plus stats pill when collapsed
             Row(

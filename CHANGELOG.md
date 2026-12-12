@@ -1,4 +1,8 @@
 # Changelog
+## v0.4.1 (2026-12-12)
+- Sửa khoảng cách khi `BrowserHeader` thu gọn dưới thanh trạng thái cao (phát hiện khi test trực tiếp trên Xiaomi 17T Pro).
+- Chuẩn hoá hiển thị tần số lấy mẫu sang dấu chấm (`44.1 kHz`) theo chuẩn kỹ thuật âm thanh.
+
 ## v0.4.0 (2026-12-12)
 - Quét thư viện nhạc offline qua MediaStore (API 24–37), đọc header FLAC (16/24-bit, sample rate, ReplayGain) + Media3 MetadataRetriever, cache tăng dần vào Room DB (T-02).
 - `PlaybackService` (`MediaSessionService`) hỗ trợ phát nền Android 17 (giữ foreground 10 phút khi tạm dừng), xuất PCM float (`setEnableFloatOutput(true)`), gapless theo album, tự tạm dừng khi rút tai nghe (T-03).

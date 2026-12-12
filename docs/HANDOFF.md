@@ -1,18 +1,13 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-12, coder (T-00 → T-10, T-12 + M5 Audio Output UI)
-- Trạng thái: đã hoàn thành toàn bộ tính năng phần mềm v1 (M0–M4 + màn Đường ra âm thanh & công tắc Bit-perfect USB Android 14+ mặc định tắt) và đóng gói APK `v0.4.0`. Tất cả đã merge vào `main`, `testDebugUnitTest`, `lintDebug`, `assembleDebug`, và `android preview render` (3 màn chính) đều pass.
-- Version APK mới nhất: `dist/nichee-v0.4.0-debug.apk` (`versionCode = 2`, `versionName = "0.4.0"`, 24.29 MB, KHÔNG xin quyền `INTERNET`)
-- Task tiếp theo: T-11, T-13, T-14, T-15 (kiểm chứng phần cứng trên máy thật Xiaomi 17T Pro + USB DAC + Bluetooth)
-- Đã test trên máy: **CHƯA TEST TRÊN MÁY THẬT** (`adb install -r` trên Xiaomi 17T Pro bị `INSTALL_FAILED_USER_RESTRICTED` vì HyperOS yêu cầu bật "Cài đặt qua USB" / chấp nhận hộp thoại cài đặt trên máy; emulator chưa boot được do PC chưa cài AEHD/WHPX).
-- Đã kiểm tra tự động:
-  - Unit tests (`.\gradlew testDebugUnitTest`): `AppContainerTest`, `PathNormalizerTest`, `FlacHeaderParserTest`, `ReplayGainCalculatorTest`, `FolderAlbumGrouperTest` (đủ 8 quy tắc + Tree mode + benchmark 10.000 bài), `LibrarySearchEngineTest` (kèm benchmark 10.000 bài) — tất cả pass.
-  - Lint & Build (`.\gradlew lintDebug assembleDebug`): pass, 0 lỗi.
-  - Quyền APK (`android analyze --analysis=permissions`): không có `INTERNET`.
-  - Compose Preview (`android preview render`): đã dựng và kiểm tra trực quan `BrowserScreenGroupedPreview`, `NowPlayingScreenPreview`, `MenuAndAudioOutputPreview`.
-- Stack thực tế trong `gradle/libs.versions.toml`:
-  - AGP `9.5.3`, Gradle `9.9.4`, JDK `25.0.4.1`, Kotlin `2.5.0`, KSP `2.3.15`
-  - `compileSdk = 37`, `compileSdkMinor = 2`, `targetSdk = 37`, `minSdk = 24`
-  - Compose BOM `2026.12.00`, Media3 `1.11.1`, Room `2.8.5`, DataStore `1.3.0`, Coil 3 `3.7.0`
-- Môi trường Windows: `ANDROID_HOME=D:\Android\Sdk`, `ANDROID_AVD_HOME=D:\Android\avd`, `JAVA_HOME=C:\Program Files\Android\Android Studio\jbr`. Keystore debug cố định tại `keystore/debug.keystore` (để trong `.gitignore`).
-- Vướng mắc / cần hỏi user khi test máy thật:
-  - Kết quả test trên Xiaomi 17T Pro (quét Modern = 312 bài, gapless `Live at Bush Hall`, phát nền 15 phút tắt màn hình, danh sách định dạng USB DAC hiện trong màn Menu & `dumpsys media.audio_flinger`, model USB DAC & tai nghe Bluetooth).
+- Cập nhật: 2026-12-12, coder (test thực tế Xiaomi 17T Pro + phát hành `v0.4.1`)
+- Trạng thái: đã cài và kiểm chứng thực tế trên **Xiaomi 17T Pro (Android 17 / API 37)**, vá lỗi khoảng cách `BrowserHeader` khi thu gọn + chuẩn hoá dấu chấm tần số lấy mẫu (`44.1 kHz`), đã cài đè `v0.4.1` thành công qua `adb install -r` (0 crash).
+- Version APK mới nhất: `dist/nichee-v0.4.1-debug.apk` (`versionCode = 3`, `versionName = "0.4.1"`, KHÔNG xin quyền `INTERNET`)
+- Task tiếp theo: T-11 (user nghe thử gapless `Live at Bush Hall` + tắt màn hình 15 phút), T-13/T-14 (cắm USB DAC kiểm tra danh sách `getSupportedMixerAttributes` và `dumpsys media.audio_flinger`), T-15 (test Bluetooth / tai nghe dây / emulator sau khi bật WHPX).
+- Kết quả đã test thực tế trên Xiaomi 17T Pro (`PB99W8HID69PNJB6`, Android 17 / API 37):
+  - Cài `adb install -r` thành công (`v0.4.0` và `v0.4.1`), mở lạnh `748 ms`, 0 lỗi/crash trong `logcat`.
+  - Quét thư viện 3.537 bài (`234:54:56`) khớp số liệu tham chiếu: `Modern` **312 bài** (32 album), `Classic` **481 bài** (34 album), `Prog` **804 bài** (102 album), `Game OST` **1448 bài** (33 album), `J-pop & Anime OST` 449 bài, `Others` 5 bài.
+  - Duyệt `Modern`: hiển thị ngay toàn bộ album gộp kèm ảnh bìa nhúng nét, nhớ vị trí cuộn khi quay lại.
+  - Phát FLAC (`Intro` — Black Country, New Road): Mini Player, Now Playing (`FLAC · 16 bit · 44.1 kHz · 792 kbps`) và Menu hiển thị chính xác.
+  - `dumpsys media.audio_flinger` khi phát loa máy: track của `com.namnh.nichee` xuất **`AUDIO_FORMAT_PCM_FLOAT` (`0x5`, 32-bit float, 44100 Hz, 2ch)** vào HAL 32-bit (`AudioOut_15`, MIXER 48000 Hz, `AUDIO_FORMAT_PCM_32_BIT`); màn Menu hiển thị đúng song song định dạng nguồn và đầu ra `AudioTrack` (`PCM 32-bit float · 44.1 kHz`).
+- Chưa test trên máy thật: gapless nghe liên tục trên `Live at Bush Hall`, phát nền tắt màn hình 15 phút (HyperOS), cắm USB DAC thật (T-13/T-14), tai nghe Bluetooth, và chưa kiểm tra ảnh chụp `v0.4.1` do màn hình tự khoá lúc build.
+- Vướng mắc / cần hỏi user: model USB DAC & tai nghe Bluetooth khi kiểm tra M5.
