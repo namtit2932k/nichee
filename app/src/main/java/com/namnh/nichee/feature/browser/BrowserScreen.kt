@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,6 +37,8 @@ import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.theme.NicheeTheme
+import com.namnh.nichee.domain.LibraryBrowseMode
+import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.ScrollAnchor
 
 @Composable
@@ -53,6 +58,8 @@ fun BrowserScreen(
     onClearSelection: () -> Unit,
     onToggleViewMode: () -> Unit,
     onRescan: () -> Unit,
+    onSelectBrowseMode: (LibraryBrowseMode) -> Unit = {},
+    onOpenCategoryGroup: (LibraryCategoryGroup, ScrollAnchor) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -101,6 +108,13 @@ fun BrowserScreen(
             onToggleViewMode = onToggleViewMode,
             onRescan = onRescan,
         )
+
+        if (state.showBrowseModeBar) {
+            LibraryBrowseModeStrip(
+                selectedMode = state.browseMode,
+                onSelectMode = onSelectBrowseMode,
+            )
+        }
 
         if (state.scanProgress.isScanning) {
             LinearProgressIndicator(
@@ -232,8 +246,91 @@ fun BrowserScreen(
                             )
                         }
                     }
+
+                    BrowserScreenMode.ALL_TRACKS -> {
+                        val tracks = state.flatTracks
+                        itemsIndexed(
+                            items = tracks,
+                            key = { _, track -> "track:${track.id}" },
+                        ) { index, track ->
+                            val itemKey = "track:${track.id}"
+                            TrackRow(
+                                track = track,
+                                isCurrent = track.id == activeTrackId,
+                                isSelectionMode = state.isSelectionMode,
+                                isSelected = itemKey in state.selectedKeys,
+                                onClick = {
+                                    if (state.isSelectionMode) {
+                                        onToggleSelectKey(itemKey)
+                                    } else {
+                                        onPlayTracks(tracks, index, false)
+                                    }
+                                },
+                            )
+                        }
+                    }
+
+                    BrowserScreenMode.CATEGORY_GROUPS -> {
+                        items(
+                            items = state.categoryGroups,
+                            key = { "group:${it.id}" },
+                        ) { group ->
+                            val itemKey = "group:${group.id}"
+                            CategoryGroupRow(
+                                group = group,
+                                isSelectionMode = state.isSelectionMode,
+                                isSelected = itemKey in state.selectedKeys,
+                                onClick = {
+                                    if (state.isSelectionMode) {
+                                        onToggleSelectKey(itemKey)
+                                    } else {
+                                        onOpenCategoryGroup(group, currentScrollAnchor())
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LibraryBrowseModeStrip(
+    selectedMode: LibraryBrowseMode,
+    onSelectMode: (LibraryBrowseMode) -> Unit,
+) {
+    val items = listOf(
+        LibraryBrowseMode.FOLDERS to R.string.browse_mode_folders,
+        LibraryBrowseMode.ALL_TRACKS to R.string.browse_mode_all_tracks,
+        LibraryBrowseMode.ALBUMS to R.string.browse_mode_albums,
+        LibraryBrowseMode.ARTISTS to R.string.browse_mode_artists,
+        LibraryBrowseMode.GENRES to R.string.browse_mode_genres,
+        LibraryBrowseMode.YEARS to R.string.browse_mode_years,
+    )
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(items, key = { it.first.name }) { (mode, labelRes) ->
+            FilterChip(
+                selected = selectedMode == mode,
+                onClick = { onSelectMode(mode) },
+                label = {
+                    Text(
+                        text = stringResource(labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            )
         }
     }
 }

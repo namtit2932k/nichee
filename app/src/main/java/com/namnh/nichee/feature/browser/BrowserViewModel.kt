@@ -10,6 +10,9 @@ import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.domain.BrowserDestination
 import com.namnh.nichee.domain.BrowserNavigationHistory
 import com.namnh.nichee.domain.FolderAlbumGrouper
+import com.namnh.nichee.domain.LibraryBrowseMode
+import com.namnh.nichee.domain.LibraryCategoryBuilder
+import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.ScrollAnchor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +32,11 @@ class BrowserViewModel(
     private val history = BrowserNavigationHistory(LibraryPreferences.DEFAULT_ROOT_FOLDER)
     private var lastKnownRoot = LibraryPreferences.DEFAULT_ROOT_FOLDER
     private var scrollToken = 0
+
+    private var browseMode: LibraryBrowseMode = LibraryBrowseMode.FOLDERS
+    private var activeCategoryGroupId: String? = null
+    private var activeCategoryAlbumId: String? = null
+    private val categoryScrollAnchors = HashMap<String, ScrollAnchor>()
 
     private val navTrigger = MutableStateFlow(0)
     private val selectionState = MutableStateFlow(SelectionState())
@@ -78,8 +86,31 @@ class BrowserViewModel(
         }
     }
 
+    fun selectBrowseMode(mode: LibraryBrowseMode) {
+        if (browseMode == mode && activeCategoryGroupId == null && activeCategoryAlbumId == null) return
+        clearSelection()
+        browseMode = mode
+        activeCategoryGroupId = null
+        activeCategoryAlbumId = null
+        if (mode == LibraryBrowseMode.FOLDERS) {
+            history.resetToRoot(lastKnownRoot)
+        }
+        scrollToken++
+        navTrigger.value++
+    }
+
+    fun openCategoryGroup(group: LibraryCategoryGroup, currentScroll: ScrollAnchor) {
+        clearSelection()
+        categoryScrollAnchors["cat:${browseMode.name}"] = currentScroll
+        activeCategoryGroupId = group.id
+        activeCategoryAlbumId = null
+        scrollToken++
+        navTrigger.value++
+    }
+
     fun openFolder(folderPath: String, currentScroll: ScrollAnchor) {
         clearSelection()
+        browseMode = LibraryBrowseMode.FOLDERS
         history.openFolder(folderPath, currentScroll)
         scrollToken++
         navTrigger.value++
@@ -87,6 +118,14 @@ class BrowserViewModel(
 
     fun openAlbum(album: Album, currentScroll: ScrollAnchor) {
         clearSelection()
+        if (browseMode != LibraryBrowseMode.FOLDERS) {
+            val anchorKey = activeCategoryGroupId ?: "cat:${browseMode.name}"
+            categoryScrollAnchors[anchorKey] = currentScroll
+            activeCategoryAlbumId = album.id
+            scrollToken++
+            navTrigger.value++
+            return
+        }
         val parentPath = (history.current as? BrowserDestination.Folder)?.path ?: lastKnownRoot
         history.openAlbum(albumId = album.id, parentFolderPath = parentPath, currentScroll = currentScroll)
         scrollToken++
@@ -95,6 +134,9 @@ class BrowserViewModel(
 
     fun openAlbumDirectly(album: Album, currentScroll: ScrollAnchor) {
         clearSelection()
+        browseMode = LibraryBrowseMode.FOLDERS
+        activeCategoryGroupId = null
+        activeCategoryAlbumId = null
         val parentPath = album.folderPath.substringBeforeLast('/', lastKnownRoot)
         history.openAlbum(albumId = album.id, parentFolderPath = parentPath, currentScroll = currentScroll)
         scrollToken++
@@ -124,6 +166,9 @@ class BrowserViewModel(
             ?: return
 
         clearSelection()
+        browseMode = LibraryBrowseMode.FOLDERS
+        activeCategoryGroupId = null
+        activeCategoryAlbumId = null
         history.resetToRoot(lastKnownRoot)
         if (!targetParent.equals(lastKnownRoot, ignoreCase = true)) {
             history.openFolder(targetParent, ScrollAnchor())
@@ -134,6 +179,22 @@ class BrowserViewModel(
     }
 
     fun navigateUp(currentScroll: ScrollAnchor): Boolean {
+        if (browseMode != LibraryBrowseMode.FOLDERS) {
+            clearSelection()
+            if (activeCategoryAlbumId != null) {
+                activeCategoryAlbumId = null
+                scrollToken++
+                navTrigger.value++
+                return true
+            }
+            if (activeCategoryGroupId != null) {
+                activeCategoryGroupId = null
+                scrollToken++
+                navTrigger.value++
+                return true
+            }
+            return false
+        }
         if (!history.canNavigateUp) return false
         clearSelection()
         history.navigateUp(currentScroll)
@@ -188,6 +249,8 @@ class BrowserViewModel(
         return when (state.screenMode) {
             BrowserScreenMode.ALBUM_DETAIL -> state.activeAlbum?.tracks.orEmpty()
             BrowserScreenMode.GROUPED_ALBUMS -> state.albums.flatMap { it.tracks }
+            BrowserScreenMode.ALL_TRACKS -> state.flatTracks
+            BrowserScreenMode.CATEGORY_GROUPS -> state.categoryGroups.flatMap { it.tracks }
             BrowserScreenMode.TREE -> {
                 val folder = state.currentFolderPath
                 val scoped = FolderAlbumGrouper.groupAlbums(folder, cachedTracks, looseTracksLabel)
@@ -204,8 +267,14 @@ class BrowserViewModel(
             BrowserScreenMode.ALBUM_DETAIL -> {
                 state.activeAlbum?.tracks.orEmpty().filter { "track:${it.id}" in keys }
             }
+            BrowserScreenMode.ALL_TRACKS -> {
+                state.flatTracks.filter { "track:${it.id}" in keys }
+            }
             BrowserScreenMode.GROUPED_ALBUMS -> {
                 state.albums.filter { "album:${it.id}" in keys }.flatMap { it.tracks }
+            }
+            BrowserScreenMode.CATEGORY_GROUPS -> {
+                state.categoryGroups.filter { "group:${it.id}" in keys }.flatMap { it.tracks }
             }
             BrowserScreenMode.TREE -> {
                 val tracks = ArrayList<Track>()
@@ -232,6 +301,9 @@ class BrowserViewModel(
         scanProgress: com.namnh.nichee.core.model.ScanProgress,
         selection: SelectionState,
     ): BrowserUiState {
+        if (browseMode != LibraryBrowseMode.FOLDERS) {
+            return computeCategoryModeUiState(tracks, rootFolder, scanProgress, selection)
+        }
         val destination = history.current
         val parentLabel = when (val parent = history.parent) {
             is BrowserDestination.Folder -> folderDisplayName(parent.path)
@@ -252,6 +324,8 @@ class BrowserViewModel(
 
                 BrowserUiState(
                     destinationKey = destination.stateKey,
+                    browseMode = LibraryBrowseMode.FOLDERS,
+                    showBrowseModeBar = false,
                     screenMode = BrowserScreenMode.ALBUM_DETAIL,
                     title = album?.title ?: folderDisplayName(destination.albumId),
                     parentTitle = parentLabel ?: folderDisplayName(destination.parentFolderPath),
@@ -284,6 +358,8 @@ class BrowserViewModel(
                         ?: tree.directTracks.firstOrNull()?.contentUri
                     BrowserUiState(
                         destinationKey = destination.stateKey,
+                        browseMode = LibraryBrowseMode.FOLDERS,
+                        showBrowseModeBar = isRoot,
                         screenMode = BrowserScreenMode.TREE,
                         title = folderDisplayName(destination.path),
                         parentTitle = parentLabel,
@@ -308,6 +384,8 @@ class BrowserViewModel(
                     val cover = albums.firstOrNull { it.coverTrackUri != null }?.coverTrackUri
                     BrowserUiState(
                         destinationKey = destination.stateKey,
+                        browseMode = LibraryBrowseMode.FOLDERS,
+                        showBrowseModeBar = isRoot,
                         screenMode = BrowserScreenMode.GROUPED_ALBUMS,
                         title = folderDisplayName(destination.path),
                         parentTitle = parentLabel,
@@ -328,6 +406,168 @@ class BrowserViewModel(
                 }
             }
         }
+    }
+
+    private fun computeCategoryModeUiState(
+        tracks: List<Track>,
+        rootFolder: String,
+        scanProgress: com.namnh.nichee.core.model.ScanProgress,
+        selection: SelectionState,
+    ): BrowserUiState {
+        val modeTitle = when (browseMode) {
+            LibraryBrowseMode.ALL_TRACKS -> "Tất cả bài hát"
+            LibraryBrowseMode.ALBUMS -> "Album"
+            LibraryBrowseMode.ARTISTS -> "Nghệ sĩ"
+            LibraryBrowseMode.GENRES -> "Thể loại"
+            LibraryBrowseMode.YEARS -> "Năm"
+            LibraryBrowseMode.FOLDERS -> folderDisplayName(rootFolder)
+        }
+
+        // Level 3: Album detail inside a category mode (Albums / Artist / Genre / Year)
+        val albumId = activeCategoryAlbumId
+        if (albumId != null) {
+            val allAlbums = FolderAlbumGrouper.groupAlbums(rootFolder, tracks, looseTracksLabel)
+            val album = allAlbums.firstOrNull { it.id == albumId }
+            val parentTitle = activeCategoryGroupId?.let { grpId ->
+                findCategoryGroups(tracks).firstOrNull { it.id == grpId }?.title
+            } ?: modeTitle
+            return BrowserUiState(
+                destinationKey = "cat_album:$albumId",
+                browseMode = browseMode,
+                showBrowseModeBar = false,
+                screenMode = BrowserScreenMode.ALBUM_DETAIL,
+                title = album?.title ?: modeTitle,
+                parentTitle = parentTitle,
+                currentFolderPath = album?.folderPath ?: rootFolder,
+                canNavigateUp = true,
+                canToggleViewMode = false,
+                headerCoverUri = album?.coverTrackUri,
+                trackCount = album?.trackCount ?: 0,
+                totalDurationMs = album?.totalDurationMs ?: 0L,
+                activeAlbum = album,
+                isSelectionMode = selection.active,
+                selectedKeys = selection.keys,
+                scanProgress = scanProgress,
+                pendingScrollAnchor = ScrollAnchor(),
+                scrollRestoreToken = scrollToken,
+            )
+        }
+
+        // Level 2: Inside a specific Artist / Genre / Year group -> show its albums
+        val groupId = activeCategoryGroupId
+        if (groupId != null) {
+            val group = findCategoryGroups(tracks).firstOrNull { it.id == groupId }
+            val albums = if (group != null) {
+                LibraryCategoryBuilder.buildAlbumsForGroup(group.tracks, rootFolder, looseTracksLabel)
+            } else {
+                emptyList()
+            }
+            return BrowserUiState(
+                destinationKey = "cat_group:$groupId",
+                browseMode = browseMode,
+                showBrowseModeBar = false,
+                screenMode = BrowserScreenMode.GROUPED_ALBUMS,
+                title = group?.title ?: modeTitle,
+                parentTitle = modeTitle,
+                currentFolderPath = rootFolder,
+                canNavigateUp = true,
+                canToggleViewMode = false,
+                headerCoverUri = group?.coverTrackUri,
+                trackCount = group?.trackCount ?: 0,
+                totalDurationMs = group?.totalDurationMs ?: 0L,
+                albums = albums,
+                isSelectionMode = selection.active,
+                selectedKeys = selection.keys,
+                scanProgress = scanProgress,
+                pendingScrollAnchor = categoryScrollAnchors[groupId] ?: ScrollAnchor(),
+                scrollRestoreToken = scrollToken,
+            )
+        }
+
+        // Level 1: Root of the selected browse mode
+        val rootAnchor = categoryScrollAnchors["cat:${browseMode.name}"] ?: ScrollAnchor()
+        return when (browseMode) {
+            LibraryBrowseMode.ALL_TRACKS -> {
+                val sorted = LibraryCategoryBuilder.buildAllTracks(tracks)
+                BrowserUiState(
+                    destinationKey = "cat:ALL_TRACKS",
+                    browseMode = browseMode,
+                    showBrowseModeBar = true,
+                    screenMode = BrowserScreenMode.ALL_TRACKS,
+                    title = modeTitle,
+                    currentFolderPath = rootFolder,
+                    canNavigateUp = false,
+                    canToggleViewMode = false,
+                    headerCoverUri = sorted.firstOrNull()?.contentUri,
+                    trackCount = sorted.size,
+                    totalDurationMs = sorted.sumOf { it.durationMs },
+                    flatTracks = sorted,
+                    isSelectionMode = selection.active,
+                    selectedKeys = selection.keys,
+                    scanProgress = scanProgress,
+                    pendingScrollAnchor = rootAnchor,
+                    scrollRestoreToken = scrollToken,
+                )
+            }
+
+            LibraryBrowseMode.ALBUMS -> {
+                val albums = LibraryCategoryBuilder.buildAllAlbums(tracks, rootFolder, looseTracksLabel)
+                BrowserUiState(
+                    destinationKey = "cat:ALBUMS",
+                    browseMode = browseMode,
+                    showBrowseModeBar = true,
+                    screenMode = BrowserScreenMode.GROUPED_ALBUMS,
+                    title = modeTitle,
+                    currentFolderPath = rootFolder,
+                    canNavigateUp = false,
+                    canToggleViewMode = false,
+                    headerCoverUri = albums.firstOrNull()?.coverTrackUri,
+                    trackCount = albums.sumOf { it.trackCount },
+                    totalDurationMs = albums.sumOf { it.totalDurationMs },
+                    albums = albums,
+                    isSelectionMode = selection.active,
+                    selectedKeys = selection.keys,
+                    scanProgress = scanProgress,
+                    pendingScrollAnchor = rootAnchor,
+                    scrollRestoreToken = scrollToken,
+                )
+            }
+
+            LibraryBrowseMode.ARTISTS,
+            LibraryBrowseMode.GENRES,
+            LibraryBrowseMode.YEARS,
+            -> {
+                val groups = findCategoryGroups(tracks)
+                BrowserUiState(
+                    destinationKey = "cat:${browseMode.name}",
+                    browseMode = browseMode,
+                    showBrowseModeBar = true,
+                    screenMode = BrowserScreenMode.CATEGORY_GROUPS,
+                    title = modeTitle,
+                    currentFolderPath = rootFolder,
+                    canNavigateUp = false,
+                    canToggleViewMode = false,
+                    headerCoverUri = groups.firstOrNull { it.coverTrackUri != null }?.coverTrackUri,
+                    trackCount = tracks.size,
+                    totalDurationMs = tracks.sumOf { it.durationMs },
+                    categoryGroups = groups,
+                    isSelectionMode = selection.active,
+                    selectedKeys = selection.keys,
+                    scanProgress = scanProgress,
+                    pendingScrollAnchor = rootAnchor,
+                    scrollRestoreToken = scrollToken,
+                )
+            }
+
+            LibraryBrowseMode.FOLDERS -> BrowserUiState()
+        }
+    }
+
+    private fun findCategoryGroups(tracks: List<Track>): List<LibraryCategoryGroup> = when (browseMode) {
+        LibraryBrowseMode.ARTISTS -> LibraryCategoryBuilder.buildArtists(tracks)
+        LibraryBrowseMode.GENRES -> LibraryCategoryBuilder.buildGenres(tracks)
+        LibraryBrowseMode.YEARS -> LibraryCategoryBuilder.buildYears(tracks)
+        else -> emptyList()
     }
 
     private fun folderDisplayName(path: String): String =

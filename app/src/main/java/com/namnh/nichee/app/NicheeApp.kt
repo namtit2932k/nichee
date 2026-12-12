@@ -238,6 +238,8 @@ private fun NicheeMainContent(container: AppContainer) {
                         onClearSelection = browserViewModel::clearSelection,
                         onToggleViewMode = browserViewModel::toggleFolderViewMode,
                         onRescan = browserViewModel::rescanLibrary,
+                        onSelectBrowseMode = browserViewModel::selectBrowseMode,
+                        onOpenCategoryGroup = browserViewModel::openCategoryGroup,
                     )
 
                     MainTab.EQUALIZER -> EqualizerPlaceholderScreen()

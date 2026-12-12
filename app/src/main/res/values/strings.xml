@@ -31,6 +31,12 @@
     <string name="action_play_selected">Phát %1$d mục đã chọn</string>
     <string name="view_mode_grouped">Gộp album</string>
     <string name="view_mode_tree">Cây thư mục</string>
+    <string name="browse_mode_folders">Thư mục</string>
+    <string name="browse_mode_all_tracks">Tất cả bài hát</string>
+    <string name="browse_mode_albums">Album</string>
+    <string name="browse_mode_artists">Nghệ sĩ</string>
+    <string name="browse_mode_genres">Thể loại</string>
+    <string name="browse_mode_years">Năm</string>
     <string name="folder_summary_stats">%1$d bài | %2$s</string>
     <string name="folder_node_subtitle">%1$d album · %2$d bài</string>
     <string name="track_row_meta">%1$s | %2$s</string>

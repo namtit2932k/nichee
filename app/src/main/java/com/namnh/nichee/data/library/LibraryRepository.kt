@@ -66,7 +66,10 @@ class LibraryRepository(
 
     suspend fun scanLibrary(force: Boolean = true): Result<Int> = scanMutex.withLock {
         val currentStamp = scanner.readMediaStoreSyncStamp()
-        if (!force && currentStamp.generation >= 0L) {
+        val storedSchemaVersion = preferences.metadataSchemaVersion.first()
+        val needsGenreBackfill = storedSchemaVersion < CURRENT_METADATA_SCHEMA_VERSION
+
+        if (!force && !needsGenreBackfill && currentStamp.generation >= 0L) {
             val cachedCount = trackDao.count()
             if (cachedCount > 0) {
                 val savedStamp = preferences.mediaStoreSyncStamp.first()
@@ -75,13 +78,25 @@ class LibraryRepository(
                 }
             }
         }
-        val result = scanner.scan(showProgressWhenUnchanged = force) { progress ->
+        val result = scanner.scan(
+            showProgressWhenUnchanged = force,
+            forceMetadataRefresh = needsGenreBackfill,
+        ) { progress ->
             _scanProgress.value = progress
         }
-        if (result.isSuccess && currentStamp.generation >= 0L) {
-            preferences.saveMediaStoreSyncStamp(currentStamp)
+        if (result.isSuccess) {
+            if (currentStamp.generation >= 0L) {
+                preferences.saveMediaStoreSyncStamp(currentStamp)
+            }
+            if (needsGenreBackfill) {
+                preferences.saveMetadataSchemaVersion(CURRENT_METADATA_SCHEMA_VERSION)
+            }
         }
         result
+    }
+
+    companion object {
+        private const val CURRENT_METADATA_SCHEMA_VERSION = 2
     }
 
     suspend fun setRootFolder(path: String) {

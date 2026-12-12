@@ -69,6 +69,10 @@ class LibraryPreferences(
         )
     }
 
+    val metadataSchemaVersion: Flow<Int> = dataStore.data.map { prefs ->
+        prefs[KEY_METADATA_SCHEMA_VERSION] ?: 1
+    }
+
     val lastPlaybackSnapshot: Flow<LastPlaybackSnapshot> = dataStore.data.map { prefs ->
         val ids = prefs[KEY_LAST_QUEUE_IDS]
             ?.split(',')
@@ -114,6 +118,10 @@ class LibraryPreferences(
         }
     }
 
+    suspend fun saveMetadataSchemaVersion(version: Int) {
+        dataStore.edit { it[KEY_METADATA_SCHEMA_VERSION] = version }
+    }
+
     suspend fun savePlaybackSnapshot(snapshot: LastPlaybackSnapshot) {
         dataStore.edit { prefs ->
             prefs[KEY_LAST_QUEUE_IDS] = snapshot.queueTrackIds.joinToString(",")
@@ -138,5 +146,6 @@ class LibraryPreferences(
         private val KEY_REPEAT_MODE = intPreferencesKey("repeat_mode")
         private val KEY_MS_VERSION = stringPreferencesKey("mediastore_version")
         private val KEY_MS_GENERATION = longPreferencesKey("mediastore_generation")
+        private val KEY_METADATA_SCHEMA_VERSION = intPreferencesKey("metadata_schema_version")
     }
 }

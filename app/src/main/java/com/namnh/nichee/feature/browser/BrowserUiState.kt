@@ -5,16 +5,22 @@ import com.namnh.nichee.core.model.FolderTreeContent
 import com.namnh.nichee.core.model.ScanProgress
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.library.FolderViewMode
+import com.namnh.nichee.domain.LibraryBrowseMode
+import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.ScrollAnchor
 
 enum class BrowserScreenMode {
     TREE,
     GROUPED_ALBUMS,
     ALBUM_DETAIL,
+    ALL_TRACKS,
+    CATEGORY_GROUPS,
 }
 
 data class BrowserUiState(
     val destinationKey: String = "folder:Music",
+    val browseMode: LibraryBrowseMode = LibraryBrowseMode.FOLDERS,
+    val showBrowseModeBar: Boolean = true,
     val screenMode: BrowserScreenMode = BrowserScreenMode.TREE,
     val title: String = "Music",
     val parentTitle: String? = null,
@@ -28,6 +34,8 @@ data class BrowserUiState(
     val treeContent: FolderTreeContent? = null,
     val albums: List<Album> = emptyList(),
     val activeAlbum: Album? = null,
+    val flatTracks: List<Track> = emptyList(),
+    val categoryGroups: List<LibraryCategoryGroup> = emptyList(),
     val isSelectionMode: Boolean = false,
     val selectedKeys: Set<String> = emptySet(),
     val scanProgress: ScanProgress = ScanProgress(),
@@ -39,5 +47,7 @@ data class BrowserUiState(
             BrowserScreenMode.ALBUM_DETAIL -> activeAlbum?.tracks.orEmpty()
             BrowserScreenMode.GROUPED_ALBUMS -> albums.flatMap { it.tracks }
             BrowserScreenMode.TREE -> treeContent?.directTracks.orEmpty()
+            BrowserScreenMode.ALL_TRACKS -> flatTracks
+            BrowserScreenMode.CATEGORY_GROUPS -> categoryGroups.flatMap { it.tracks }
         }
 }

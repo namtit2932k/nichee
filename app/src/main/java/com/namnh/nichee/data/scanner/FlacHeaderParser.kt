@@ -11,6 +11,8 @@ data class AudioTechnicalMetadata(
     val trackNumber: Int? = null,
     val discNumber: Int? = null,
     val year: Int? = null,
+    val genre: String? = null,
+    val embeddedLyrics: String? = null,
     val sampleRateHz: Int = 0,
     val bitDepth: Int = 0,
     val bitrateKbps: Int = 0,
@@ -124,6 +126,11 @@ object FlacHeaderParser {
             trackNumber = parseNumberPrefix(comments["TRACKNUMBER"]),
             discNumber = parseNumberPrefix(comments["DISCNUMBER"]),
             year = parseYear(comments["DATE"] ?: comments["YEAR"] ?: comments["ORIGINALDATE"]),
+            genre = comments["GENRE"]?.trim()?.takeIf { it.isNotEmpty() },
+            embeddedLyrics = comments["SYNCEDLYRICS"]
+                ?: comments["LYRICS"]
+                ?: comments["UNSYNCEDLYRICS"]
+                ?: comments["UNSYNCED LYRICS"],
             sampleRateHz = sampleRateHz,
             bitDepth = bitDepth,
             bitrateKbps = bitrateKbps,

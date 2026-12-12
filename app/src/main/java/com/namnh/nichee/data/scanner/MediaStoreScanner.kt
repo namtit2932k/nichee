@@ -38,6 +38,7 @@ class MediaStoreScanner(
 
     suspend fun scan(
         showProgressWhenUnchanged: Boolean = false,
+        forceMetadataRefresh: Boolean = false,
         onProgress: (ScanProgress) -> Unit,
     ): Result<Int> = withContext(ioDispatcher) {
         runCatching {
@@ -57,7 +58,8 @@ class MediaStoreScanner(
             for (item in rawItems) {
                 seenIds.add(item.id)
                 val cached = existingSnapshots[item.id]
-                val isUnchanged = cached != null &&
+                val isUnchanged = !forceMetadataRefresh &&
+                    cached != null &&
                     cached.dateModifiedSec == item.dateModifiedSec &&
                     cached.sizeBytes == item.sizeBytes
                 if (!isUnchanged) {
@@ -141,6 +143,7 @@ class MediaStoreScanner(
                 add(MediaStore.Audio.Media.ALBUM_ARTIST)
                 add(MediaStore.Audio.Media.DISC_NUMBER)
                 add(MediaStore.Audio.Media.BITRATE)
+                add(MediaStore.Audio.Media.GENRE)
             }
         }.toTypedArray()
 
@@ -192,6 +195,11 @@ class MediaStoreScanner(
             } else {
                 -1
             }
+            val genreIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
+            } else {
+                -1
+            }
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idIdx)
@@ -228,6 +236,7 @@ class MediaStoreScanner(
                         trackNumber = trackNumber.coerceAtLeast(0),
                         discNumber = if (discFromColumn > 0) discFromColumn else discFromTrack,
                         year = if (yearIdx >= 0) cursor.getInt(yearIdx).coerceAtLeast(0) else 0,
+                        genre = cleanUnknown(if (genreIdx >= 0) cursor.getString(genreIdx) else null),
                         durationMs = if (durationIdx >= 0) cursor.getLong(durationIdx).coerceAtLeast(0L) else 0L,
                         sizeBytes = if (sizeIdx >= 0) cursor.getLong(sizeIdx).coerceAtLeast(0L) else 0L,
                         dateModifiedSec = if (modIdx >= 0) cursor.getLong(modIdx).coerceAtLeast(0L) else 0L,
@@ -269,6 +278,7 @@ class MediaStoreScanner(
                 trackNumber = tech.trackNumber ?: item.trackNumber,
                 discNumber = tech.discNumber ?: item.discNumber,
                 year = tech.year ?: item.year,
+                genre = (tech.genre ?: item.genre).ifBlank { "" },
                 durationMs = resolvedDuration,
                 sizeBytes = item.sizeBytes,
                 dateModifiedSec = item.dateModifiedSec,
@@ -304,6 +314,7 @@ class MediaStoreScanner(
         val trackNumber: Int,
         val discNumber: Int,
         val year: Int,
+        val genre: String,
         val durationMs: Long,
         val sizeBytes: Long,
         val dateModifiedSec: Long,

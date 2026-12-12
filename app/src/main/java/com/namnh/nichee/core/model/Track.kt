@@ -10,6 +10,7 @@ data class Track(
     val trackNumber: Int,
     val discNumber: Int,
     val year: Int,
+    val genre: String = "",
     val durationMs: Long,
     val sizeBytes: Long,
     val dateModifiedSec: Long,

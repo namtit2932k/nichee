@@ -30,6 +30,7 @@ import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.domain.AudioTextFormatter
+import com.namnh.nichee.domain.LibraryCategoryGroup
 
 @Composable
 fun FolderRow(
@@ -142,6 +143,55 @@ fun AlbumRow(
             )
             Text(
                 text = if (album.year > 0) "${album.year} · $statsText" else statsText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+            )
+        }
+    }
+}
+
+@Composable
+fun CategoryGroupRow(
+    group: LibraryCategoryGroup,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (isSelectionMode) {
+            Checkbox(checked = isSelected, onCheckedChange = { onClick() })
+            Spacer(modifier = Modifier.width(4.dp))
+        }
+        TrackArtwork(
+            trackUri = group.coverTrackUri,
+            contentDescription = group.title,
+            size = 52.dp,
+            iconSize = 24.dp,
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = group.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.folder_node_subtitle, group.albumCount, group.trackCount),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = AudioTextFormatter.formatDuration(group.totalDurationMs),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
             )
