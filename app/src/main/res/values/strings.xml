@@ -2,4 +2,12 @@
 <resources>
     <string name="app_name">nichee</string>
     <string name="home_empty_subtitle">Nhạc nội bộ không nén</string>
+    <string name="permission_audio_title">Cần quyền đọc tệp âm thanh</string>
+    <string name="permission_audio_description">nichee chỉ đọc thư viện nhạc trên máy, không sửa hay xoá tệp và không dùng mạng.</string>
+    <string name="permission_audio_grant">Cấp quyền đọc nhạc</string>
+    <string name="scan_library">Quét lại thư viện</string>
+    <string name="scanning_progress">Đang quét: %1$d / %2$d bài</string>
+    <string name="library_track_count">%1$d bài hát</string>
+    <string name="library_empty">Chưa tìm thấy tệp nhạc trong thư mục %1$s</string>
+    <string name="root_folder_all">Tất cả thư mục</string>
 </resources>

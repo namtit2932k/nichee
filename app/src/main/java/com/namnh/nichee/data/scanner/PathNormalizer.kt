@@ -1,0 +1,84 @@
+package com.namnh.nichee.data.scanner
+
+object PathNormalizer {
+
+    private val SUPPORTED_EXTENSIONS = setOf(
+        "flac", "mp3", "m4a", "mp4", "ogg", "oga", "opus", "wav", "aac", "alac", "wma",
+    )
+
+    private val STORAGE_PREFIXES = listOf(
+        "/storage/emulated/0/",
+        "/storage/emulated/legacy/",
+        "/sdcard/",
+        "/mnt/sdcard/",
+    )
+
+    private val EXTERNAL_SD_REGEX = Regex("^/storage/[^/]+/")
+
+    /**
+     * Normalizes a relative directory path from MediaStore RELATIVE_PATH (API 29+).
+     * Always returns forward-slash separated path without leading or trailing slashes.
+     */
+    fun normalizeRelativePath(rawRelativePath: String?): String {
+        if (rawRelativePath.isNullOrBlank()) return ""
+        return rawRelativePath
+            .replace('\\', '/')
+            .split('/')
+            .filter { it.isNotBlank() && it != "." }
+            .joinToString("/")
+    }
+
+    /**
+     * Extracts normalized relative folder path and file name from legacy MediaStore DATA column (API 24-28).
+     */
+    fun parseLegacyFilePath(rawDataPath: String?): Pair<String, String> {
+        if (rawDataPath.isNullOrBlank()) return "" to ""
+        var cleaned = rawDataPath.replace('\\', '/')
+        for (prefix in STORAGE_PREFIXES) {
+            if (cleaned.startsWith(prefix, ignoreCase = true)) {
+                cleaned = cleaned.substring(prefix.length)
+                break
+            }
+        }
+        cleaned = EXTERNAL_SD_REGEX.replaceFirst(cleaned, "")
+        cleaned = cleaned.trimStart('/')
+        val lastSlash = cleaned.lastIndexOf('/')
+        return if (lastSlash < 0) {
+            "" to cleaned
+        } else {
+            normalizeRelativePath(cleaned.substring(0, lastSlash)) to cleaned.substring(lastSlash + 1)
+        }
+    }
+
+    fun isSupportedAudioFile(fileName: String, mimeType: String?): Boolean {
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        if (ext in SUPPORTED_EXTENSIONS) return true
+        val mime = mimeType?.lowercase().orEmpty()
+        return mime.startsWith("audio/") && !mime.contains("midi") && !mime.contains("mpegurl")
+    }
+
+    fun formatLabel(fileName: String, mimeType: String?): String {
+        val ext = fileName.substringAfterLast('.', "").uppercase()
+        if (ext.isNotBlank() && ext.lowercase() in SUPPORTED_EXTENSIONS) {
+            return if (ext == "OGA") "OGG" else ext
+        }
+        val mime = mimeType?.lowercase().orEmpty()
+        return when {
+            mime.contains("flac") -> "FLAC"
+            mime.contains("mpeg") || mime.contains("mp3") -> "MP3"
+            mime.contains("opus") -> "OPUS"
+            mime.contains("ogg") || mime.contains("vorbis") -> "OGG"
+            mime.contains("mp4") || mime.contains("m4a") || mime.contains("aac") -> "M4A"
+            mime.contains("wav") || mime.contains("x-wav") -> "WAV"
+            else -> "AUDIO"
+        }
+    }
+
+    fun isUnderRoot(folderPath: String, rootFolder: String): Boolean {
+        val normFolder = normalizeRelativePath(folderPath)
+        val normRoot = normalizeRelativePath(rootFolder)
+        if (normRoot.isEmpty()) return true
+        return normFolder.equals(normRoot, ignoreCase = true) ||
+            normFolder.startsWith("$normRoot/", ignoreCase = true)
+    }
+}

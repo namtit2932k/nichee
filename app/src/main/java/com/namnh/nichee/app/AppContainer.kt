@@ -1,13 +1,46 @@
 package com.namnh.nichee.app
 
+import android.content.Context
+import com.namnh.nichee.data.db.NicheeDatabase
+import com.namnh.nichee.data.library.LibraryPreferences
+import com.namnh.nichee.data.library.LibraryRepository
+import com.namnh.nichee.data.scanner.AudioMetadataReader
+import com.namnh.nichee.data.scanner.MediaStoreScanner
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
 /**
  * Manual dependency container for the application.
- * Holds shared dispatchers and repositories without a DI framework.
+ * Holds shared dispatchers, database, preferences, and repositories without a DI framework.
  */
 class AppContainer(
+    private val appContext: Context? = null,
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
-)
+) {
+    private val context: Context
+        get() = checkNotNull(appContext) { "AppContainer requires an Application Context." }
+
+    val database: NicheeDatabase by lazy { NicheeDatabase.create(context) }
+
+    val libraryPreferences: LibraryPreferences by lazy { LibraryPreferences(context) }
+
+    private val audioMetadataReader: AudioMetadataReader by lazy { AudioMetadataReader(context) }
+
+    private val mediaStoreScanner: MediaStoreScanner by lazy {
+        MediaStoreScanner(
+            context = context,
+            trackDao = database.trackDao(),
+            metadataReader = audioMetadataReader,
+            ioDispatcher = ioDispatcher,
+        )
+    }
+
+    val libraryRepository: LibraryRepository by lazy {
+        LibraryRepository(
+            trackDao = database.trackDao(),
+            scanner = mediaStoreScanner,
+            preferences = libraryPreferences,
+        )
+    }
+}

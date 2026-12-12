@@ -6,8 +6,8 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 - [x] T-01 REVIEW Tạo project, cấu trúc package, version catalog, keystore debug, `.gitignore`, git init. Nghiệm thu: APK cài được, mở ra màn trống đúng theme tối. (CHƯA TEST TRÊN MÁY THẬT: `adb install` bị `INSTALL_FAILED_USER_RESTRICTED`; đã xác minh bằng `testDebugUnitTest`, `lintDebug`, `assembleDebug`, `android preview render`.)
 
 ## M1: Nghe được FLAC (v0.1.x)
-- [ ] T-02 TODO Xin quyền, quét MediaStore, lưu Room. NT: số bài trong Modern khớp với số file (tham chiếu 312).
-- [ ] T-03 TODO PlaybackService + MediaSession, float output, danh sách bài phẳng tạm thời. NT: phát FLAC 16 và 24-bit, điều khiển từ lockscreen, tắt màn hình 15 phút không ngắt.
+- [x] T-02 REVIEW Xin quyền, quét MediaStore, lưu Room. NT: số bài trong Modern khớp với số file (tham chiếu 312). (CHƯA TEST TRÊN MÁY THẬT; đã pass unit test `PathNormalizerTest`, `FlacHeaderParserTest`, `lintDebug`, `assembleDebug`.)
+- [ ] T-03 DOING PlaybackService + MediaSession, float output, danh sách bài phẳng tạm thời. NT: phát FLAC 16 và 24-bit, điều khiển từ lockscreen, tắt màn hình 15 phút không ngắt.
 
 ## M2: Duyệt thư mục (v0.2.x)
 - [ ] T-04 TODO `FolderAlbumGrouper` + unit test cho đủ 8 quy tắc trong PROJECT.md.
