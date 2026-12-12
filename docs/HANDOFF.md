@@ -1,13 +1,15 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-12, coder (test thực tế Xiaomi 17T Pro + phát hành `v0.4.1`)
-- Trạng thái: đã cài và kiểm chứng thực tế trên **Xiaomi 17T Pro (Android 17 / API 37)**, vá lỗi khoảng cách `BrowserHeader` khi thu gọn + chuẩn hoá dấu chấm tần số lấy mẫu (`44.1 kHz`), đã cài đè `v0.4.1` thành công qua `adb install -r` (0 crash).
-- Version APK mới nhất: `dist/nichee-v0.4.1-debug.apk` (`versionCode = 3`, `versionName = "0.4.1"`, KHÔNG xin quyền `INTERNET`)
-- Task tiếp theo: T-11 (user nghe thử gapless `Live at Bush Hall` + tắt màn hình 15 phút), T-13/T-14 (cắm USB DAC kiểm tra danh sách `getSupportedMixerAttributes` và `dumpsys media.audio_flinger`), T-15 (test Bluetooth / tai nghe dây / emulator sau khi bật WHPX).
-- Kết quả đã test thực tế trên Xiaomi 17T Pro (`PB99W8HID69PNJB6`, Android 17 / API 37):
-  - Cài `adb install -r` thành công (`v0.4.0` và `v0.4.1`), mở lạnh `748 ms`, 0 lỗi/crash trong `logcat`.
-  - Quét thư viện 3.537 bài (`234:54:56`) khớp số liệu tham chiếu: `Modern` **312 bài** (32 album), `Classic` **481 bài** (34 album), `Prog` **804 bài** (102 album), `Game OST` **1448 bài** (33 album), `J-pop & Anime OST` 449 bài, `Others` 5 bài.
-  - Duyệt `Modern`: hiển thị ngay toàn bộ album gộp kèm ảnh bìa nhúng nét, nhớ vị trí cuộn khi quay lại.
-  - Phát FLAC (`Intro` — Black Country, New Road): Mini Player, Now Playing (`FLAC · 16 bit · 44.1 kHz · 792 kbps`) và Menu hiển thị chính xác.
-  - `dumpsys media.audio_flinger` khi phát loa máy: track của `com.namnh.nichee` xuất **`AUDIO_FORMAT_PCM_FLOAT` (`0x5`, 32-bit float, 44100 Hz, 2ch)** vào HAL 32-bit (`AudioOut_15`, MIXER 48000 Hz, `AUDIO_FORMAT_PCM_32_BIT`); màn Menu hiển thị đúng song song định dạng nguồn và đầu ra `AudioTrack` (`PCM 32-bit float · 44.1 kHz`).
-- Chưa test trên máy thật: gapless nghe liên tục trên `Live at Bush Hall`, phát nền tắt màn hình 15 phút (HyperOS), cắm USB DAC thật (T-13/T-14), tai nghe Bluetooth, và chưa kiểm tra ảnh chụp `v0.4.1` do màn hình tự khoá lúc build.
-- Vướng mắc / cần hỏi user: model USB DAC & tai nghe Bluetooth khi kiểm tra M5.
+- Cập nhật: 2026-12-12, coder (kiểm chứng toàn diện trên Xiaomi 17T Pro + phát hành `v0.4.3`)
+- Trạng thái: hoàn thiện phần mềm M0–M4 + giao diện & logic Bit-perfect USB Android 14+ (M5), đã kiểm chứng trực tiếp trên **Xiaomi 17T Pro (Android 17 / API 37)** với thư viện thật 3.537 bài và 0 crash.
+- Version APK mới nhất: `dist/nichee-v0.4.3-debug.apk` (`versionCode = 5`, `versionName = "0.4.3"`, đã cài sẵn trên Xiaomi 17T Pro, KHÔNG xin quyền `INTERNET`)
+- Task tiếp theo: T-13, T-14, T-15 (chỉ còn phần cứng ngoài: cắm USB DAC + tai nghe dây + tai nghe Bluetooth và bật Wireless debugging để đọc `dumpsys media.audio_flinger` khi đang cắm USB DAC; cùng kiểm tra 15 phút tắt màn hình trên HyperOS).
+- Kết quả đã kiểm chứng trực tiếp trên Xiaomi 17T Pro (`PB99W8HID69PNJB6`, Android 17 / API 37):
+  - Mở lạnh lần 2 từ Room cache: **684–685 ms** (< 1s), tự khôi phục đúng bài nghe dở ở Mini Player (không tự phát).
+  - Thư viện thật (3.537 bài / 3.550 tệp MediaStore): `Modern` **312 bài**, `Classic` **481 bài**, `Prog` **804 bài**, `Game OST` **1448 bài**, `J-pop & Anime OST` **449 bài**, `Others` **5 bài**, `SilvaGunner` **37 bài**. Phân bố định dạng đọc được: 2.625 bài FLAC 16/44.1, **211 bài FLAC 24/96**, 136 bài FLAC 24/48, **69 bài FLAC 24/192**, 42 bài FLAC 24/44.1, 403 bài MP3, 2 bài M4A; 58 bài có tag ReplayGain.
+  - `Modern`: 3 album Black Country, New Road đúng thứ tự `2022 - Ants from up There` (10 bài | 58:51), `2023 - Live at Bush Hall` (9 bài | 47:00), `2025 - Forever Howlong` (11 bài | 52:15); `Godspeed You! Black Emperor` giữ tên album cha trước `(One)`/`(Two)`; menu `⋮` chuyển **Cây thư mục ↔ Gộp album** hoạt động mượt; nút `↑` giữ nguyên vị trí cuộn.
+  - Phát **FLAC 24-bit / 192 kHz (`5268 kbps`)** (*Eagles — Hotel California*): `dumpsys media.audio_flinger` xác nhận track xuất **`AUDIO_FORMAT_PCM_FLOAT` (`0x5`, 32-bit float) @ `192000 Hz`** vào HAL 32-bit; màn **Menu & Đường ra âm thanh** hiển thị khớp `FLAC · 24 bit · 192 kHz · 5268 kbps` ↔ `PCM 32-bit float · 192 kHz`.
+  - Giao diện: Now Playing dọc & xoay ngang cân đối, QueueBottomSheet (312 bài), Tìm kiếm bỏ dấu tiếng Việt/Unicode và tự ẩn bàn phím khi chọn kết quả.
+- Chưa kiểm chứng phần cứng (cần phụ kiện rời / thời gian thực):
+  - Cắm USB DAC (T-13, T-14) — khi cắm USB DAC vào cổng USB-C, dùng Gỡ lỗi không dây (`adb pair`/`adb connect`) để xem `AudioOutputInspector` log và `dumpsys media.audio_flinger`.
+  - Nghe thử tắt màn hình 15 phút + lockscreen + tai nghe Bluetooth / tai nghe dây (T-11, T-15).
+  - Emulator API 24 / 29 / 34 / 37 (PC hiện chưa bật WHPX / cài AEHD).

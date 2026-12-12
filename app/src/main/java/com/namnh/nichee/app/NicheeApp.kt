@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -144,6 +146,19 @@ private fun NicheeMainContent(container: AppContainer) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.LIBRARY) }
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
 
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val dismissKeyboard: () -> Unit = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
+
+    LaunchedEffect(selectedTab, isNowPlayingOpen) {
+        if (selectedTab != MainTab.SEARCH || isNowPlayingOpen) {
+            dismissKeyboard()
+        }
+    }
+
     // Background scan on launch (Room cache renders immediately in <1s while incremental scan runs).
     LaunchedEffect(Unit) {
         container.libraryRepository.scanLibrary()
@@ -227,10 +242,12 @@ private fun NicheeMainContent(container: AppContainer) {
                         onQueryChange = searchViewModel::updateQuery,
                         onClearQuery = searchViewModel::clearQuery,
                         onOpenAlbum = { album ->
+                            dismissKeyboard()
                             browserViewModel.openAlbumDirectly(album, ScrollAnchor())
                             selectedTab = MainTab.LIBRARY
                         },
                         onPlayTracks = { tracks, index ->
+                            dismissKeyboard()
                             container.playbackController.playQueue(tracks, startIndex = index, shuffle = false)
                         },
                     )

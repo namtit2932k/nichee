@@ -19,6 +19,13 @@ object FolderAlbumGrouper {
         option = RegexOption.IGNORE_CASE,
     )
 
+    // Matches generic part/side subfolder names like "(One)", "(Two)", "Side A", "Part 1"
+    // so they keep their parent album folder name instead of displaying only "(One)".
+    private val GENERIC_PART_FOLDER_REGEX = Regex(
+        pattern = "^(?:\\([^)]{1,16}\\)|(?:part|side|vol\\.?)[\\s._-]*[a-z0-9]+)$",
+        option = RegexOption.IGNORE_CASE,
+    )
+
     fun groupAlbums(
         currentFolder: String,
         tracks: List<Track>,
@@ -94,7 +101,12 @@ object FolderAlbumGrouper {
                 relSegments.size >= 2 -> {
                     // Rule 2 & 3: Level-1 subfolder is Artist; album folder name drives sort order.
                     artistName = relSegments[0]
-                    albumTitle = relSegments.last()
+                    val leaf = relSegments.last()
+                    albumTitle = if (relSegments.size >= 3 && GENERIC_PART_FOLDER_REGEX.matches(leaf.trim())) {
+                        "${relSegments[relSegments.lastIndex - 1]} / $leaf"
+                    } else {
+                        leaf
+                    }
                     sortFolderName = relSegments.drop(1).joinToString("/")
                     isLooseTracks = false
                 }

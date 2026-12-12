@@ -25,6 +25,20 @@ class LibrarySearchEngineTest {
     }
 
     @Test
+    fun search_isDiacriticInsensitiveForVietnameseAndUnicodeQueries() {
+        val tracks = listOf(
+            sampleTrack(1, "Svefn-g-englar", "Sigur Rós", "Ágætis byrjun", "Music/Modern/Sigur Rós/1999 - Ágætis byrjun"),
+            sampleTrack(2, "Đêm Nằm Mơ Phố", "Thu Phương", "Nhạc Việt", "Music/Others/Thu Phương/Nhạc Việt"),
+        )
+
+        val unicodeResult = LibrarySearchEngine.search("sigur ros", "Music/Modern", tracks)
+        assertEquals(listOf("1999 - Ágætis byrjun"), unicodeResult.albums.map { it.title })
+
+        val unaccentedViet = LibrarySearchEngine.search("dem nam mo pho", "Music", tracks)
+        assertEquals(listOf(2L), unaccentedViet.tracks.map { it.id })
+    }
+
+    @Test
     fun search_tenThousandTracksCompletesQuicklyAndCapsResults() {
         val tracks = List(10_000) { idx ->
             sampleTrack(

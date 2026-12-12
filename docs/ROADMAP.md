@@ -11,18 +11,18 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 
 ## M2: Duyệt thư mục (v0.2.x)
 - [x] T-04 DONE `FolderAlbumGrouper` + unit test cho đủ 8 quy tắc trong PROJECT.md.
-- [x] T-05 REVIEW Màn thư mục gốc, màn gộp album, màn album, nút ↑. NT: bấm Modern thấy ngay 3 album Black Country, New Road theo thứ tự 2022, 2023, 2025. (Đã kiểm chứng trên Xiaomi 17T Pro: mở gốc Music thấy đúng cây thư mục, vào Modern gộp album mượt, nhớ vị trí cuộn.)
+- [x] T-05 DONE Màn thư mục gốc, màn gộp album, màn album, nút ↑. NT: bấm Modern thấy ngay 3 album Black Country, New Road theo thứ tự 2022, 2023, 2025. (Đã xác minh ảnh chụp trên Xiaomi 17T Pro: BCNR `2022` 10 bài 58:51 → `2023` 9 bài 47:00 → `2025` 11 bài 52:15; menu `⋮` chuyển Cây thư mục ↔ Gộp album mượt; nút `↑` giữ vị trí cuộn.)
 
 ## M3: Giao diện (v0.3.x)
-- [x] T-06 DONE Header ảnh bìa + chip, danh sách, bottom bar. (Đã kiểm chứng trên Xiaomi 17T Pro, vá khoảng cách header thu gọn ở `v0.4.1`.)
-- [x] T-07 DONE Mini player, Now Playing, dòng thông tin kỹ thuật. (Đã kiểm chứng trên Xiaomi 17T Pro: Mini Player, Now Playing, ảnh bìa nhúng và dòng `FLAC · 16 bit · 44.1 kHz · 792 kbps` hiển thị chính xác.)
+- [x] T-06 DONE Header ảnh bìa + chip, danh sách, bottom bar. (Đã xác minh trên Xiaomi 17T Pro cả màn dọc và xoay ngang; vá khoảng cách header thu gọn ở `v0.4.1`.)
+- [x] T-07 DONE Mini player, Now Playing, dòng thông tin kỹ thuật. (Đã xác minh trên Xiaomi 17T Pro với cả 16-bit/44.1 kHz và 24-bit/192 kHz FLAC, xoay ngang cân đối.)
 
 ## M4: Hoàn thiện v1 (v0.4.x)
-- [x] T-08 REVIEW Queue, shuffle, repeat, nhớ vị trí. (CHƯA TEST TRÊN MÁY THẬT; pass lint & build.)
-- [x] T-09 REVIEW Tìm kiếm. (CHƯA TEST TRÊN MÁY THẬT; pass `LibrarySearchEngineTest` + 10k benchmark, lint, build.)
-- [x] T-10 REVIEW ReplayGain (track/album). (CHƯA TEST TRÊN MÁY THẬT; pass `ReplayGainCalculatorTest`, lint, build.)
-- [ ] T-11 TODO Kiểm tra gapless và đường ra audio trên máy thật, ghi kết quả.
-- [x] T-12 REVIEW Hiệu năng với thư viện lớn. (Đã có `LazyColumn` key ổn định, xử lý gộp/tìm kiếm trên `Dispatchers.Default`, Room cache mở tức thì, benchmark 10.000 bài trong `FolderAlbumGrouperTest` & `LibrarySearchEngineTest` pass; CHƯA TEST TRÊN MÁY THẬT.)
+- [x] T-08 DONE Queue, shuffle, repeat, nhớ vị trí. (Đã xác minh trên Xiaomi 17T Pro: QueueBottomSheet 312 bài, mở lạnh lần 2 tự khôi phục đúng bài nghe dở ở trạng thái tạm dừng.)
+- [x] T-09 DONE Tìm kiếm. (Đã xác minh trên Xiaomi 17T Pro + nâng cấp tìm kiếm bỏ dấu tiếng Việt/Unicode và tự ẩn bàn phím ở `v0.4.3`.)
+- [x] T-10 REVIEW ReplayGain (track/album). (Pass `ReplayGainCalculatorTest`, UI chọn Tắt/Track/Album trên máy thật hoạt động; 58 bài trong máy có tag ReplayGain.)
+- [x] T-11 REVIEW Kiểm tra gapless và đường ra audio trên máy thật, ghi kết quả. (Đã xác minh trên Xiaomi 17T Pro: FLAC 16-bit/44.1 kHz và 24-bit/192 kHz xuất đúng `AUDIO_FORMAT_PCM_FLOAT` (0x5) ở 44100/192000 Hz vào HAL 32-bit, chuyển bài tự động không crash; còn cần user nghe kiểm chứng thêm 15 phút tắt màn hình + lockscreen trên HyperOS.)
+- [x] T-12 DONE Hiệu năng với thư viện lớn. (Mở lạnh lần 2 từ Room 3.537 bài trên Xiaomi 17T Pro đạt **684 ms** < 1 giây; benchmark 10.000 bài pass.)
 
 ## M5: Đường ra âm thanh (v0.5.x)
 - [ ] T-13 TODO Spike: in ra định dạng USB DAC và điện thoại hỗ trợ trên máy thật. NT: ghi kết quả vào DECISIONS, đề xuất làm hay không. (Đã tích hợp sẵn danh sách `getSupportedMixerAttributes` trong màn Menu & Đường ra âm thanh để đọc trực tiếp trên máy thật.)

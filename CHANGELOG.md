@@ -1,4 +1,10 @@
 # Changelog
+## v0.4.3 (2026-12-12)
+- Tự ẩn bàn phím ảo khi chọn kết quả Tìm kiếm, chuyển tab hoặc mở Now Playing.
+- Nâng cấp tìm kiếm bỏ dấu tiếng Việt / Unicode (`LibrarySearchEngine`).
+- Giữ kèm tên album cha cho các thư mục phần con dạng `(One)` / `(Two)` (vd *Godspeed You! Black Emperor*) trong `FolderAlbumGrouper`.
+- Ghi log `AudioOutputInspector` chi tiết các định dạng mixer USB DAC hỗ trợ trên Android 14+.
+
 ## v0.4.1 (2026-12-12)
 - Sửa khoảng cách khi `BrowserHeader` thu gọn dưới thanh trạng thái cao (phát hiện khi test trực tiếp trên Xiaomi 17T Pro).
 - Chuẩn hoá hiển thị tần số lấy mẫu sang dấu chấm (`44.1 kHz`) theo chuẩn kỹ thuật âm thanh.

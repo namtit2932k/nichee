@@ -158,6 +158,11 @@ class AudioOutputInspector(
                     isBitPerfect = attr.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT,
                 )
             }
+            Log.i(
+                TAG,
+                "USB DAC '${device.productName}' mixer formats (${formats.size}): " +
+                    formats.joinToString { "${it.encodingLabel}@${it.sampleRateHz}Hz(bitPerfect=${it.isBitPerfect})" },
+            )
             val bitPerfectAttrs = attrsList.filter {
                 it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
             }

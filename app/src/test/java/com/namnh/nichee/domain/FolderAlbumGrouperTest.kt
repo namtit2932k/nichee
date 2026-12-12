@@ -97,6 +97,22 @@ class FolderAlbumGrouperTest {
         assertEquals(listOf(1L, 2L), wall.tracks.map { it.id })
     }
 
+    @Test
+    fun nestedGenericPartSubfolder_preservesParentAlbumTitle() {
+        val tracks = listOf(
+            track(1, folder = "Music/Modern/Godspeed You! Black Emperor/2000. Lift Yr. Skinny Fists/(One)", file = "01.flac"),
+            track(2, folder = "Music/Modern/Godspeed You! Black Emperor/2000. Lift Yr. Skinny Fists/(Two)", file = "01.flac"),
+        )
+        val albums = FolderAlbumGrouper.groupAlbums("Music/Modern", tracks)
+        assertEquals(
+            listOf(
+                "2000. Lift Yr. Skinny Fists / (One)",
+                "2000. Lift Yr. Skinny Fists / (Two)",
+            ),
+            albums.map { it.title },
+        )
+    }
+
     // Rule 6: Loose files directly inside an artist folder (when artist also has album folders) -> "Bài lẻ" last in artist group.
     @Test
     fun rule6_looseFilesInArtistFolderFormSingleLooseEntryAtEndOfArtistGroup() {
