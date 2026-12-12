@@ -3,7 +3,7 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 
 ## M0: Khung dự án (v0.0.x)
 - [x] T-00 DONE Chạy skill `setup-env`. NT: `.\gradlew --version` và `adb devices` chạy được, thấy điện thoại.
-- [ ] T-01 DOING Tạo project, cấu trúc package, version catalog, keystore debug, `.gitignore`, git init. Nghiệm thu: APK cài được, mở ra màn trống đúng theme tối.
+- [x] T-01 REVIEW Tạo project, cấu trúc package, version catalog, keystore debug, `.gitignore`, git init. Nghiệm thu: APK cài được, mở ra màn trống đúng theme tối. (CHƯA TEST TRÊN MÁY THẬT: `adb install` bị `INSTALL_FAILED_USER_RESTRICTED`; đã xác minh bằng `testDebugUnitTest`, `lintDebug`, `assembleDebug`, `android preview render`.)
 
 ## M1: Nghe được FLAC (v0.1.x)
 - [ ] T-02 TODO Xin quyền, quét MediaStore, lưu Room. NT: số bài trong Modern khớp với số file (tham chiếu 312).
