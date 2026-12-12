@@ -6,6 +6,7 @@ import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.scanner.AudioMetadataReader
 import com.namnh.nichee.data.scanner.MediaStoreScanner
+import com.namnh.nichee.playback.PlaybackController
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
@@ -42,5 +43,9 @@ class AppContainer(
             scanner = mediaStoreScanner,
             preferences = libraryPreferences,
         )
+    }
+
+    val playbackController: PlaybackController by lazy {
+        PlaybackController(context = context)
     }
 }

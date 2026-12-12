@@ -7,10 +7,10 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 
 ## M1: Nghe được FLAC (v0.1.x)
 - [x] T-02 REVIEW Xin quyền, quét MediaStore, lưu Room. NT: số bài trong Modern khớp với số file (tham chiếu 312). (CHƯA TEST TRÊN MÁY THẬT; đã pass unit test `PathNormalizerTest`, `FlacHeaderParserTest`, `lintDebug`, `assembleDebug`.)
-- [ ] T-03 DOING PlaybackService + MediaSession, float output, danh sách bài phẳng tạm thời. NT: phát FLAC 16 và 24-bit, điều khiển từ lockscreen, tắt màn hình 15 phút không ngắt.
+- [x] T-03 REVIEW PlaybackService + MediaSession, float output, danh sách bài phẳng tạm thời. NT: phát FLAC 16 và 24-bit, điều khiển từ lockscreen, tắt màn hình 15 phút không ngắt. (CHƯA TEST TRÊN MÁY THẬT; đã pass `ReplayGainCalculatorTest`, `lintDebug`, `assembleDebug`.)
 
 ## M2: Duyệt thư mục (v0.2.x)
-- [ ] T-04 TODO `FolderAlbumGrouper` + unit test cho đủ 8 quy tắc trong PROJECT.md.
+- [ ] T-04 DOING `FolderAlbumGrouper` + unit test cho đủ 8 quy tắc trong PROJECT.md.
 - [ ] T-05 TODO Màn thư mục gốc, màn gộp album, màn album, nút ↑. NT: bấm Modern thấy ngay 3 album Black Country, New Road theo thứ tự 2022, 2023, 2025.
 
 ## M3: Giao diện (v0.3.x)
