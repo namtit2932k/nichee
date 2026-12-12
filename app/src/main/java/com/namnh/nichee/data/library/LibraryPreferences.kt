@@ -34,6 +34,11 @@ data class LastPlaybackSnapshot(
     val repeatMode: Int = 0,
 )
 
+data class MediaStoreSyncStamp(
+    val version: String = "",
+    val generation: Long = -1L,
+)
+
 class LibraryPreferences(
     private val context: Context,
 ) {
@@ -55,6 +60,13 @@ class LibraryPreferences(
 
     val bitPerfectEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_BIT_PERFECT] ?: false
+    }
+
+    val mediaStoreSyncStamp: Flow<MediaStoreSyncStamp> = dataStore.data.map { prefs ->
+        MediaStoreSyncStamp(
+            version = prefs[KEY_MS_VERSION].orEmpty(),
+            generation = prefs[KEY_MS_GENERATION] ?: -1L,
+        )
     }
 
     val lastPlaybackSnapshot: Flow<LastPlaybackSnapshot> = dataStore.data.map { prefs ->
@@ -95,6 +107,13 @@ class LibraryPreferences(
         dataStore.edit { it[KEY_BIT_PERFECT] = enabled }
     }
 
+    suspend fun saveMediaStoreSyncStamp(stamp: MediaStoreSyncStamp) {
+        dataStore.edit { prefs ->
+            prefs[KEY_MS_VERSION] = stamp.version
+            prefs[KEY_MS_GENERATION] = stamp.generation
+        }
+    }
+
     suspend fun savePlaybackSnapshot(snapshot: LastPlaybackSnapshot) {
         dataStore.edit { prefs ->
             prefs[KEY_LAST_QUEUE_IDS] = snapshot.queueTrackIds.joinToString(",")
@@ -117,5 +136,7 @@ class LibraryPreferences(
         private val KEY_LAST_POSITION_MS = longPreferencesKey("last_position_ms")
         private val KEY_SHUFFLE = booleanPreferencesKey("shuffle_enabled")
         private val KEY_REPEAT_MODE = intPreferencesKey("repeat_mode")
+        private val KEY_MS_VERSION = stringPreferencesKey("mediastore_version")
+        private val KEY_MS_GENERATION = longPreferencesKey("mediastore_generation")
     }
 }

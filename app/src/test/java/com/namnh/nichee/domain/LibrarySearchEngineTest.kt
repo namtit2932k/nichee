@@ -17,7 +17,7 @@ class LibrarySearchEngineTest {
 
         val bcnrResult = LibrarySearchEngine.search("black bush", "Music/Modern", tracks)
         assertEquals(listOf(2L), bcnrResult.tracks.map { it.id })
-        assertEquals(listOf("2023 - Live at Bush Hall"), bcnrResult.albums.map { it.title })
+        assertEquals(listOf("Live at Bush Hall"), bcnrResult.albums.map { it.title })
 
         val blankResult = LibrarySearchEngine.search("   ", "Music", tracks)
         assertTrue(blankResult.tracks.isEmpty())
@@ -32,7 +32,7 @@ class LibrarySearchEngineTest {
         )
 
         val unicodeResult = LibrarySearchEngine.search("sigur ros", "Music/Modern", tracks)
-        assertEquals(listOf("1999 - Ágætis byrjun"), unicodeResult.albums.map { it.title })
+        assertEquals(listOf("Ágætis byrjun"), unicodeResult.albums.map { it.title })
 
         val unaccentedViet = LibrarySearchEngine.search("dem nam mo pho", "Music", tracks)
         assertEquals(listOf(2L), unaccentedViet.tracks.map { it.id })

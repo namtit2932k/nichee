@@ -8,6 +8,7 @@ import android.util.Log
 import com.namnh.nichee.core.model.ScanProgress
 import com.namnh.nichee.data.db.TrackDao
 import com.namnh.nichee.data.db.TrackEntity
+import com.namnh.nichee.data.library.MediaStoreSyncStamp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,38 +23,77 @@ class MediaStoreScanner(
     private val metadataReader: AudioMetadataReader,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    suspend fun scan(onProgress: (ScanProgress) -> Unit): Result<Int> = withContext(ioDispatcher) {
+    fun readMediaStoreSyncStamp(): MediaStoreSyncStamp {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                MediaStoreSyncStamp(
+                    version = MediaStore.getVersion(context),
+                    generation = MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL),
+                )
+            }.getOrDefault(MediaStoreSyncStamp())
+        } else {
+            MediaStoreSyncStamp()
+        }
+    }
+
+    suspend fun scan(
+        showProgressWhenUnchanged: Boolean = false,
+        onProgress: (ScanProgress) -> Unit,
+    ): Result<Int> = withContext(ioDispatcher) {
         runCatching {
-            onProgress(ScanProgress(isScanning = true))
             val existingSnapshots = trackDao.getAllCacheSnapshots().associateBy { it.id }
+            val showProgress = showProgressWhenUnchanged || existingSnapshots.isEmpty()
+            if (showProgress) {
+                onProgress(ScanProgress(isScanning = true))
+            }
             val rawItems = queryMediaStore()
             val total = rawItems.size
-            onProgress(ScanProgress(isScanning = true, scannedCount = 0, totalCount = total))
+            if (showProgress) {
+                onProgress(ScanProgress(isScanning = true, scannedCount = 0, totalCount = total))
+            }
 
             val seenIds = HashSet<Long>(total)
-            val toUpsert = ArrayList<TrackEntity>(BATCH_SIZE)
-            var processed = 0
-
+            val changedItems = ArrayList<RawMediaItem>()
             for (item in rawItems) {
                 seenIds.add(item.id)
                 val cached = existingSnapshots[item.id]
                 val isUnchanged = cached != null &&
                     cached.dateModifiedSec == item.dateModifiedSec &&
                     cached.sizeBytes == item.sizeBytes
-
                 if (!isUnchanged) {
-                    val entity = buildTrackEntity(item)
-                    if (entity != null) {
-                        toUpsert.add(entity)
-                        if (toUpsert.size >= BATCH_SIZE) {
-                            trackDao.upsertAll(toUpsert)
-                            toUpsert.clear()
-                        }
+                    changedItems.add(item)
+                }
+            }
+
+            val deletedIds = existingSnapshots.keys.filter { it !in seenIds }
+            if (changedItems.isEmpty() && deletedIds.isEmpty()) {
+                if (showProgress) {
+                    onProgress(ScanProgress(isScanning = false, scannedCount = total, totalCount = total))
+                }
+                return@runCatching total
+            }
+
+            val toUpsert = ArrayList<TrackEntity>(BATCH_SIZE)
+            var processed = 0
+            val progressTarget = if (showProgress) total else changedItems.size
+            val emitChangedProgress = showProgress || changedItems.size >= SILENT_CHANGE_THRESHOLD
+            if (emitChangedProgress) {
+                onProgress(ScanProgress(isScanning = true, scannedCount = 0, totalCount = progressTarget))
+            }
+
+            for (item in changedItems) {
+                val entity = buildTrackEntity(item)
+                if (entity != null) {
+                    toUpsert.add(entity)
+                    if (toUpsert.size >= BATCH_SIZE) {
+                        trackDao.upsertAll(toUpsert)
+                        toUpsert.clear()
                     }
                 }
                 processed++
-                if (processed % PROGRESS_STEP == 0 || processed == total) {
-                    onProgress(ScanProgress(isScanning = true, scannedCount = processed, totalCount = total))
+                if (emitChangedProgress && (processed % PROGRESS_STEP == 0 || processed == changedItems.size)) {
+                    val countToReport = if (showProgress) total - changedItems.size + processed else processed
+                    onProgress(ScanProgress(isScanning = true, scannedCount = countToReport, totalCount = progressTarget))
                 }
             }
 
@@ -62,14 +102,15 @@ class MediaStoreScanner(
                 toUpsert.clear()
             }
 
-            val deletedIds = existingSnapshots.keys.filter { it !in seenIds }
             if (deletedIds.isNotEmpty()) {
                 deletedIds.chunked(DELETE_CHUNK_SIZE).forEach { chunk ->
                     trackDao.deleteByIds(chunk)
                 }
             }
 
-            onProgress(ScanProgress(isScanning = false, scannedCount = total, totalCount = total))
+            if (emitChangedProgress) {
+                onProgress(ScanProgress(isScanning = false, scannedCount = progressTarget, totalCount = progressTarget))
+            }
             total
         }.onFailure { err ->
             Log.e(TAG, "Library scan failed", err)
@@ -277,5 +318,6 @@ class MediaStoreScanner(
         private const val BATCH_SIZE = 200
         private const val DELETE_CHUNK_SIZE = 500
         private const val PROGRESS_STEP = 25
+        private const val SILENT_CHANGE_THRESHOLD = 10
     }
 }

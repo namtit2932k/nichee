@@ -19,7 +19,7 @@ class FolderAlbumGrouperTest {
         val albums = FolderAlbumGrouper.groupAlbums("Music/Modern", tracks)
         assertEquals(3, albums.size)
         assertEquals(
-            setOf("2022 - Ants from up There", "2020 - Nested Album", "DirectAlbum"),
+            setOf("Ants from up There", "Nested Album", "DirectAlbum"),
             albums.map { it.title }.toSet(),
         )
     }
@@ -40,23 +40,33 @@ class FolderAlbumGrouperTest {
         )
     }
 
-    // Rule 3: Same artist sorted by album folder name (year prefix yields chronological order).
+    // Rule 3: Same artist sorted by album folder name (year prefix yields chronological order),
+    // while display title uses clean ALBUM tag / strips leading year prefix.
     @Test
     fun rule3_sameArtistSortedByAlbumFolderName_bcnrReference() {
         val tracks = listOf(
-            track(1, folder = "Music/Modern/Black Country, New Road/2025 - Forever Howlong", file = "01.flac"),
-            track(2, folder = "Music/Modern/Black Country, New Road/2022 - Ants from up There", file = "01.flac"),
-            track(3, folder = "Music/Modern/Black Country, New Road/2023 - Live at Bush Hall", file = "01.flac"),
+            track(1, folder = "Music/Modern/Black Country, New Road/2025 - Forever Howlong", file = "01.flac", album = "Forever Howlong", year = 2025),
+            track(2, folder = "Music/Modern/Black Country, New Road/2022 - Ants from up There", file = "01.flac", album = "Ants from up There", year = 2022),
+            track(3, folder = "Music/Modern/Black Country, New Road/2023 - Live at Bush Hall", file = "01.flac", album = "Live at Bush Hall", year = 2023),
         )
         val albums = FolderAlbumGrouper.groupAlbums("Music/Modern", tracks)
         assertEquals(
             listOf(
-                "2022 - Ants from up There",
-                "2023 - Live at Bush Hall",
-                "2025 - Forever Howlong",
+                "Ants from up There",
+                "Live at Bush Hall",
+                "Forever Howlong",
             ),
             albums.map { it.title },
         )
+        assertEquals(listOf(2022, 2023, 2025), albums.map { it.year })
+    }
+
+    @Test
+    fun stripLeadingYearPrefix_preservesYearTitledAlbumsAndStripsFolderPrefix() {
+        assertEquals("Ants from up There", FolderAlbumGrouper.stripLeadingYearPrefix("2022 - Ants from up There"))
+        assertEquals("Lift Yr. Skinny Fists", FolderAlbumGrouper.stripLeadingYearPrefix("2000. Lift Yr. Skinny Fists"))
+        assertEquals("Octopus", FolderAlbumGrouper.stripLeadingYearPrefix("(1972) - Octopus"))
+        assertEquals("1984", FolderAlbumGrouper.stripLeadingYearPrefix("1984"))
     }
 
     // Rule 4: Album directly under currentFolder (no artist level) -> albumartist, then artist, then folder name.
@@ -93,7 +103,7 @@ class FolderAlbumGrouperTest {
 
         val wall = albums[1]
         assertEquals("Pink Floyd", wall.artistName)
-        assertEquals("1979 - The Wall", wall.title)
+        assertEquals("The Wall", wall.title)
         assertEquals(listOf(1L, 2L), wall.tracks.map { it.id })
     }
 
@@ -106,8 +116,8 @@ class FolderAlbumGrouperTest {
         val albums = FolderAlbumGrouper.groupAlbums("Music/Modern", tracks)
         assertEquals(
             listOf(
-                "2000. Lift Yr. Skinny Fists / (One)",
-                "2000. Lift Yr. Skinny Fists / (Two)",
+                "Lift Yr. Skinny Fists / (One)",
+                "Lift Yr. Skinny Fists / (Two)",
             ),
             albums.map { it.title },
         )
@@ -126,7 +136,7 @@ class FolderAlbumGrouperTest {
         val albums = FolderAlbumGrouper.groupAlbums("Music/Modern", tracks)
         assertEquals(4, albums.size)
         assertEquals(
-            listOf("1997 - OK Computer", "2000 - Kid A", "Bài lẻ", "2001 - Lateralus"),
+            listOf("OK Computer", "Kid A", "Bài lẻ", "Lateralus"),
             albums.map { it.title },
         )
         assertTrue(albums[2].isLooseTracks)
@@ -228,6 +238,8 @@ class FolderAlbumGrouperTest {
         file: String,
         albumArtist: String = "",
         artist: String = "",
+        album: String = folder.substringAfterLast('/'),
+        year: Int = 2022,
         discNo: Int = 0,
         trackNo: Int = 1,
         durationMs: Long = 180_000L,
@@ -236,11 +248,11 @@ class FolderAlbumGrouperTest {
         contentUri = "content://media/external/audio/media/$id",
         title = file.substringBeforeLast('.'),
         artist = artist,
-        album = folder.substringAfterLast('/'),
+        album = album,
         albumArtist = albumArtist,
         trackNumber = trackNo,
         discNumber = discNo,
-        year = 2022,
+        year = year,
         durationMs = durationMs,
         sizeBytes = 30_000_000L,
         dateModifiedSec = 1_700_000_000L,

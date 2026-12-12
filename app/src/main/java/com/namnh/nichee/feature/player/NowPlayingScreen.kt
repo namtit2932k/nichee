@@ -1,9 +1,13 @@
 package com.namnh.nichee.feature.player
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -43,11 +48,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +68,7 @@ import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.playback.PlaybackUiState
+import kotlinx.coroutines.launch
 
 @Composable
 fun NowPlayingScreen(
@@ -75,20 +84,76 @@ fun NowPlayingScreen(
     onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveQueueIndex: (Int) -> Unit,
     onOpenAudioOutputInfo: () -> Unit,
+    onOpenCurrentAlbum: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val track = playbackState.currentTrack ?: return
     var showQueue by remember { mutableStateOf(false) }
+    val dragOffsetY = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val dismissThresholdPx = with(LocalDensity.current) { 140.dp.toPx() }
 
     BackHandler(onBack = onCollapse)
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer {
+                translationY = dragOffsetY.value
+                val progress = (dragOffsetY.value / (dismissThresholdPx * 3f)).coerceIn(0f, 1f)
+                val scale = 1f - progress * 0.06f
+                scaleX = scale
+                scaleY = scale
+                alpha = 1f - progress * 0.25f
+            }
             .background(MaterialTheme.colorScheme.background)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onVerticalDrag = { _, dragAmount ->
+                        val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                        scope.launch { dragOffsetY.snapTo(next) }
+                    },
+                    onDragEnd = {
+                        if (dragOffsetY.value >= dismissThresholdPx) {
+                            onCollapse()
+                        } else {
+                            scope.launch {
+                                dragOffsetY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            dragOffsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                        }
+                    },
+                )
+            }
             .safeDrawingPadding()
             .padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
+        // Subtle drag handle pill indicating swipe-down to minimize
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp, bottom = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(40.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.outlineVariant),
+            )
+        }
+
         // Top bar
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -108,12 +173,21 @@ fun NowPlayingScreen(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            IconButton(onClick = { showQueue = true }) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                    contentDescription = stringResource(R.string.player_queue),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onOpenCurrentAlbum) {
+                    Icon(
+                        imageVector = Icons.Rounded.Album,
+                        contentDescription = stringResource(R.string.player_go_to_album),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { showQueue = true }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                        contentDescription = stringResource(R.string.player_queue),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         }
 
@@ -149,6 +223,7 @@ fun NowPlayingScreen(
                         onToggleShuffle = onToggleShuffle,
                         onCycleRepeat = onCycleRepeat,
                         onOpenAudioOutputInfo = onOpenAudioOutputInfo,
+                        onOpenCurrentAlbum = onOpenCurrentAlbum,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -176,6 +251,7 @@ fun NowPlayingScreen(
                         onToggleShuffle = onToggleShuffle,
                         onCycleRepeat = onCycleRepeat,
                         onOpenAudioOutputInfo = onOpenAudioOutputInfo,
+                        onOpenCurrentAlbum = onOpenCurrentAlbum,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -244,6 +320,7 @@ private fun PlayerControlsColumn(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onOpenAudioOutputInfo: () -> Unit,
+    onOpenCurrentAlbum: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var isScrubbing by remember { mutableStateOf(false) }
@@ -276,6 +353,10 @@ private fun PlayerControlsColumn(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onOpenCurrentAlbum)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
         )
         Spacer(modifier = Modifier.height(10.dp))
 

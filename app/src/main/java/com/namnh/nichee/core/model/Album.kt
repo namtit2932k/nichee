@@ -8,6 +8,7 @@ data class Album(
     val sortFolderName: String,
     val tracks: List<Track>,
     val isLooseTracks: Boolean = false,
+    val year: Int = 0,
 ) {
     val trackCount: Int get() = tracks.size
     val totalDurationMs: Long get() = tracks.sumOf { it.durationMs }

@@ -15,7 +15,7 @@ Quy trình: `docs/WORKFLOW.md`. Code convention: `.agents/rules/kotlin.md`.
 - Một session = một task trong ROADMAP. Không tiện tay làm thêm, không refactor ngoài phạm vi.
 - Đổi stack, kiến trúc, schema DB hoặc thêm dependency: hỏi user trước, được duyệt thì ghi `DECISIONS.md`.
 - Không bao giờ ghi, đổi tên, di chuyển, xoá file nhạc của user. App chỉ đọc.
-- Không xin quyền INTERNET. App chạy offline hoàn toàn.
+- Chỉ dùng quyền `INTERNET` cho tính năng tải lời bài hát (Lyrics M8, có công tắc bật/tắt trong Menu, cache offline vào Room). Không thêm tracking, quảng cáo, streaming hay tải ảnh từ mạng.
 - Không nói "đã xong / đã chạy được" nếu chưa chạy lệnh kiểm tra. Chưa test trên máy thật thì ghi rõ "CHƯA TEST TRÊN MÁY".
 - Test fail: sửa code, không sửa/xoá test cho qua. Nếu test sai, giải thích trước khi sửa.
 - Không dùng logo, icon, ảnh, tên của Poweramp. Chỉ học bố cục và cách thao tác.

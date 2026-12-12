@@ -53,6 +53,7 @@
     <string name="player_move_up">Đưa lên</string>
     <string name="player_move_down">Đưa xuống</string>
     <string name="player_collapse">Thu gọn</string>
+    <string name="player_go_to_album">Mở album đang nghe</string>
     <string name="player_swipe_hint">Vuốt trái hoặc phải ảnh bìa để đổi bài</string>
 
     <!-- Search -->

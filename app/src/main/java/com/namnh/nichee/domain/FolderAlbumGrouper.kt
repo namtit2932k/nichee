@@ -26,6 +26,12 @@ object FolderAlbumGrouper {
         option = RegexOption.IGNORE_CASE,
     )
 
+    // Matches leading release-year prefix on folder names such as "2022 - Ants from up There" or "2000. Lift Yr.".
+    // Requires a separator and non-empty remainder so albums literally named "1984" stay untouched.
+    private val LEADING_YEAR_PREFIX_REGEX = Regex(
+        pattern = "^(?:\\[|\\()?((?:19|20)\\d{2})(?:\\]|\\))?\\s*(?:[-–—.:]\\s*|\\s+[-–—]\\s+)(.+)$",
+    )
+
     fun groupAlbums(
         currentFolder: String,
         tracks: List<Track>,
@@ -99,14 +105,17 @@ object FolderAlbumGrouper {
 
             when {
                 relSegments.size >= 2 -> {
-                    // Rule 2 & 3: Level-1 subfolder is Artist; album folder name drives sort order.
+                    // Rule 2 & 3: Level-1 subfolder is Artist; album folder name drives chronological sort,
+                    // while display title prefers the clean ALBUM tag (or year-prefix-stripped folder name).
                     artistName = relSegments[0]
                     val leaf = relSegments.last()
-                    albumTitle = if (relSegments.size >= 3 && GENERIC_PART_FOLDER_REGEX.matches(leaf.trim())) {
-                        "${relSegments[relSegments.lastIndex - 1]} / $leaf"
-                    } else {
-                        leaf
-                    }
+                    val isGenericPart = relSegments.size >= 3 && GENERIC_PART_FOLDER_REGEX.matches(leaf.trim())
+                    val parentFolderName = if (isGenericPart) relSegments[relSegments.lastIndex - 1] else null
+                    albumTitle = resolveAlbumDisplayTitle(
+                        tracks = sortedTracks,
+                        leafFolderName = leaf,
+                        parentFolderName = parentFolderName,
+                    )
                     sortFolderName = relSegments.drop(1).joinToString("/")
                     isLooseTracks = false
                 }
@@ -120,7 +129,11 @@ object FolderAlbumGrouper {
                         isLooseTracks = true
                     } else {
                         // Rule 4: Album directly under currentFolder -> albumArtist, then artist, then folder name.
-                        albumTitle = seg0
+                        albumTitle = resolveAlbumDisplayTitle(
+                            tracks = sortedTracks,
+                            leafFolderName = seg0,
+                            parentFolderName = null,
+                        )
                         artistName = resolveDirectAlbumArtist(sortedTracks, fallbackFolderName = seg0)
                         sortFolderName = seg0
                         isLooseTracks = false
@@ -135,6 +148,12 @@ object FolderAlbumGrouper {
                 }
             }
 
+            val resolvedYear = if (isLooseTracks) {
+                0
+            } else {
+                resolveAlbumYear(sortedTracks, sortFolderName)
+            }
+
             result.add(
                 SortableAlbum(
                     album = Album(
@@ -145,6 +164,7 @@ object FolderAlbumGrouper {
                         sortFolderName = sortFolderName,
                         tracks = sortedTracks,
                         isLooseTracks = isLooseTracks,
+                        year = resolvedYear,
                     ),
                     isRootLoose = isRootLoose,
                 ),
@@ -263,6 +283,67 @@ object FolderAlbumGrouper {
                 a.track.id.compareTo(b.track.id)
             },
         ).map { it.track }
+    }
+
+    fun stripLeadingYearPrefix(name: String): String {
+        val trimmed = name.trim()
+        val match = LEADING_YEAR_PREFIX_REGEX.matchEntire(trimmed) ?: return trimmed
+        val remainder = match.groupValues[2].trim()
+        return remainder.ifBlank { trimmed }
+    }
+
+    private fun extractLeadingYear(pathOrName: String): Int {
+        val firstSegment = pathOrName.substringBefore('/').trim()
+        val match = LEADING_YEAR_PREFIX_REGEX.matchEntire(firstSegment) ?: return 0
+        return match.groupValues[1].toIntOrNull() ?: 0
+    }
+
+    private fun resolveAlbumDisplayTitle(
+        tracks: List<Track>,
+        leafFolderName: String,
+        parentFolderName: String?,
+    ): String {
+        val rawTagAlbum = mostFrequentNonBlank(tracks.map { it.album })
+        // Ignore synthetic disc/part names (e.g. MediaStore setting ALBUM="CD1" for untagged files in CD1/).
+        val tagAlbum = rawTagAlbum?.takeUnless {
+            matchDiscFolderNumber(it) != null || GENERIC_PART_FOLDER_REGEX.matches(it.trim())
+        }
+        val fallbackBase = if (parentFolderName != null) {
+            stripLeadingYearPrefix(parentFolderName)
+        } else {
+            stripLeadingYearPrefix(leafFolderName)
+        }
+
+        if (parentFolderName != null) {
+            val base = when {
+                tagAlbum == null -> fallbackBase
+                tagAlbum.equals(leafFolderName, ignoreCase = true) -> fallbackBase
+                tagAlbum.equals(parentFolderName, ignoreCase = true) -> stripLeadingYearPrefix(tagAlbum)
+                else -> tagAlbum
+            }
+            return if (base.contains(leafFolderName, ignoreCase = true)) {
+                base
+            } else {
+                "$base / $leafFolderName"
+            }
+        }
+
+        return when {
+            tagAlbum == null -> fallbackBase
+            tagAlbum.equals(leafFolderName, ignoreCase = true) -> stripLeadingYearPrefix(tagAlbum)
+            else -> tagAlbum
+        }
+    }
+
+    private fun resolveAlbumYear(tracks: List<Track>, sortFolderName: String): Int {
+        val counts = LinkedHashMap<Int, Int>()
+        for (t in tracks) {
+            if (t.year in 1900..2099) {
+                counts[t.year] = (counts[t.year] ?: 0) + 1
+            }
+        }
+        val tagYear = counts.maxByOrNull { it.value }?.key ?: 0
+        return if (tagYear > 0) tagYear else extractLeadingYear(sortFolderName)
     }
 
     private fun resolveDirectAlbumArtist(tracks: List<Track>, fallbackFolderName: String): String {

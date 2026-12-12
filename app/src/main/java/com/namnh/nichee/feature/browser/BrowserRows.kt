@@ -135,12 +135,13 @@ fun AlbumRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            val statsText = stringResource(
+                R.string.folder_summary_stats,
+                album.trackCount,
+                AudioTextFormatter.formatDuration(album.totalDurationMs),
+            )
             Text(
-                text = stringResource(
-                    R.string.folder_summary_stats,
-                    album.trackCount,
-                    AudioTextFormatter.formatDuration(album.totalDurationMs),
-                ),
+                text = if (album.year > 0) "${album.year} · $statsText" else statsText,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
             )

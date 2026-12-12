@@ -5,6 +5,13 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -159,9 +166,9 @@ private fun NicheeMainContent(container: AppContainer) {
         }
     }
 
-    // Background scan on launch (Room cache renders immediately in <1s while incremental scan runs).
+    // Smart incremental sync on launch: skips completely if MediaStore generation is unchanged.
     LaunchedEffect(Unit) {
-        container.libraryRepository.scanLibrary()
+        container.libraryRepository.scanIfNeeded()
     }
 
     // Keep MediaController catalog synced and restore last played track/position once connected.
@@ -264,7 +271,23 @@ private fun NicheeMainContent(container: AppContainer) {
             }
         }
 
-        if (isNowPlayingOpen && playbackState.currentTrack != null) {
+        AnimatedVisibility(
+            visible = isNowPlayingOpen && playbackState.currentTrack != null,
+            enter = slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ) + fadeIn(),
+            exit = slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            ) + fadeOut(),
+        ) {
             NowPlayingScreen(
                 playbackState = playbackState,
                 onCollapse = { isNowPlayingOpen = false },
@@ -280,6 +303,14 @@ private fun NicheeMainContent(container: AppContainer) {
                 onOpenAudioOutputInfo = {
                     isNowPlayingOpen = false
                     selectedTab = MainTab.MENU
+                },
+                onOpenCurrentAlbum = {
+                    val active = playbackState.currentTrack
+                    if (active != null) {
+                        browserViewModel.openAlbumForTrack(active)
+                        selectedTab = MainTab.LIBRARY
+                        isNowPlayingOpen = false
+                    }
                 },
             )
         }

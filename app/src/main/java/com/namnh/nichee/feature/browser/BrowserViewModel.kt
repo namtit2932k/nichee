@@ -101,6 +101,38 @@ class BrowserViewModel(
         navTrigger.value++
     }
 
+    /**
+     * Jumps directly from Now Playing to the album containing [track], setting the top-level
+     * category folder (e.g. Music/Modern) as parent so pressing Up returns to its grouped list.
+     */
+    fun openAlbumForTrack(track: Track) {
+        val tracks = cachedTracks
+        if (tracks.isEmpty()) return
+
+        val rootSegments = lastKnownRoot.split('/').filter { it.isNotBlank() }
+        val trackSegments = track.relativeFolderPath.split('/').filter { it.isNotBlank() }
+        val targetParent = if (trackSegments.size > rootSegments.size) {
+            (rootSegments + trackSegments[rootSegments.size]).joinToString("/")
+        } else {
+            lastKnownRoot
+        }
+
+        val grouped = FolderAlbumGrouper.groupAlbums(targetParent, tracks, looseTracksLabel)
+        val matched = grouped.firstOrNull { album -> album.tracks.any { it.id == track.id } }
+            ?: FolderAlbumGrouper.groupAlbums(lastKnownRoot, tracks, looseTracksLabel)
+                .firstOrNull { album -> album.tracks.any { it.id == track.id } }
+            ?: return
+
+        clearSelection()
+        history.resetToRoot(lastKnownRoot)
+        if (!targetParent.equals(lastKnownRoot, ignoreCase = true)) {
+            history.openFolder(targetParent, ScrollAnchor())
+        }
+        history.openAlbum(albumId = matched.id, parentFolderPath = targetParent, currentScroll = ScrollAnchor())
+        scrollToken++
+        navTrigger.value++
+    }
+
     fun navigateUp(currentScroll: ScrollAnchor): Boolean {
         if (!history.canNavigateUp) return false
         clearSelection()

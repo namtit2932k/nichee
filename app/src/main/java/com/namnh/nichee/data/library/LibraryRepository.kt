@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -57,10 +58,30 @@ class LibraryRepository(
         roots.toList()
     }
 
-    suspend fun scanLibrary(): Result<Int> = scanMutex.withLock {
-        scanner.scan { progress ->
+    /**
+     * Checks MediaStore generation/version first on Android 11+ and skips scanning completely
+     * when the Room cache is already populated and MediaStore has not changed.
+     */
+    suspend fun scanIfNeeded(): Result<Int> = scanLibrary(force = false)
+
+    suspend fun scanLibrary(force: Boolean = true): Result<Int> = scanMutex.withLock {
+        val currentStamp = scanner.readMediaStoreSyncStamp()
+        if (!force && currentStamp.generation >= 0L) {
+            val cachedCount = trackDao.count()
+            if (cachedCount > 0) {
+                val savedStamp = preferences.mediaStoreSyncStamp.first()
+                if (savedStamp == currentStamp) {
+                    return@withLock Result.success(cachedCount)
+                }
+            }
+        }
+        val result = scanner.scan(showProgressWhenUnchanged = force) { progress ->
             _scanProgress.value = progress
         }
+        if (result.isSuccess && currentStamp.generation >= 0L) {
+            preferences.saveMediaStoreSyncStamp(currentStamp)
+        }
+        result
     }
 
     suspend fun setRootFolder(path: String) {

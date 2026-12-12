@@ -27,7 +27,7 @@ Bấm `Modern` thấy NGAY toàn bộ album bên trong, không phải bấm qua 
 Quy tắc (phải có unit test cho từng dòng):
 1. "Album" = mọi thư mục con (ở mọi độ sâu) chứa trực tiếp file nhạc.
 2. Nghệ sĩ = thư mục cấp 1 bên dưới thư mục đang mở. Sort theo nghệ sĩ, không phân biệt hoa thường, natural sort.
-3. Cùng nghệ sĩ: sort theo tên thư mục album (tiền tố năm cho đúng thứ tự thời gian).
+3. Cùng nghệ sĩ: sort theo tên thư mục album (tiền tố năm cho đúng thứ tự thời gian); tiêu đề hiển thị ưu tiên tag `ALBUM` sạch (thiếu tag thì cắt tiền tố năm khỏi tên thư mục).
 4. Album nằm ngay dưới thư mục đang mở (không có cấp nghệ sĩ): lấy tag `albumartist`, rồi `artist`, rồi tên thư mục.
 5. Thư mục `CD1`, `CD 2`, `Disc 1`, `Disk2`: gộp vào thư mục cha thành một album.
 6. File lẻ nằm trực tiếp trong thư mục nghệ sĩ (khi còn thư mục album khác): một mục "Bài lẻ" đứng cuối nhóm nghệ sĩ đó.

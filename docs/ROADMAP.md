@@ -29,6 +29,20 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 - [x] T-14 DONE Bit-perfect USB (nếu T-13 khả thi), màn thông tin đường ra. NT: `dumpsys media.audio_flinger` khớp sample rate của file 44.1 và 96 kHz. (Đã kiểm chứng trực tiếp trên `EPZ TP35 Pro` + `Truthear Pure` với `v0.5.1`: bật công tắc kích hoạt luồng USB HAL riêng khớp chuẩn `44100 Hz / PCM 16-bit` cho AC/DC 16/44.1, `96000 Hz / PCM 24-bit` cho Bon Jovi 24/96, và `192000 Hz / PCM 24-bit` cho Eagles 24/192 — không bị resample 48 kHz; tự tắt ReplayGain và hiển thị đúng trạng thái trên màn Đường ra âm thanh.)
 - [ ] T-15 DOING Ma trận test: DAC, tai nghe dây, Bluetooth; emulator API 24, 29, 34, 37 và một tablet. (Đã xác minh: **USB DAC `EPZ TP35 Pro` + tai nghe `Truthear Pure`** ở 44.1/96/192 kHz trên Xiaomi 17T Pro API 37, 0 lỗi `NewApi`/`InlinedApi` cho minSdk 24 → compileSdk 37, dựng & kiểm tra preview Tablet `1024×768` + xoay ngang máy thật; còn thiếu test vật lý **Bluetooth** và boot emulator API 24/29/34 do PC chưa bật WHPX/AEHD.)
 
+## M6: Tối ưu & đánh bóng trải nghiệm cốt lõi (v0.6.x)
+- [ ] T-16 DOING Chống quét lại mỗi lần mở app: kiểm tra `MediaStore.getVersion/getGeneration`, bỏ qua quét (< 5 ms) nếu không đổi, quét ngầm im lặng khi có thay đổi nhỏ, chỉ hiện tiến độ lúc quét lần đầu hoặc khi bấm Quét lại.
+- [ ] T-17 TODO Tiêu đề album chuẩn trong chế độ Gộp album: giữ sort theo tên thư mục (tiền tố năm), hiển thị tên album sạch từ tag `ALBUM` (fallback cắt tiền tố năm) kèm năm ở dòng phụ.
+- [ ] T-18 TODO Vuốt xuống thu nhỏ Now Playing có animation mượt + chạm tên album / nút đi tới album để quay thẳng về album đang nghe.
+
+## M7: Chế độ duyệt thư viện mở rộng (v0.7.x)
+- [ ] T-19 TODO Giữ chế độ Thư mục (Gộp album) làm mặc định, thêm chế độ duyệt: Tất cả bài hát, Album, Nghệ sĩ, Thể loại (migration Room `v1 → v2` thêm cột `genre`), Năm.
+
+## M8: Hệ thống Lyrics đồng bộ (v0.8.x)
+- [ ] T-20 TODO Engine Lyrics 3 tầng (Word-level ELRC/YRC → Line-level LRC → Plain): đọc local `.lrc`/tag FLAC → cache Room (`lyrics`) → LRCLIB + tuỳ chọn NetEase YRC + tìm thủ công; có công tắc mạng trong Menu.
+
+## M9: Thương hiệu & phát hành GitHub (v1.0.0)
+- [ ] T-21 TODO Tạo Adaptive App Icon, Banner, trang `README.md` (kèm ảnh chụp máy thật), cấu hình ký Release APK (`v1.0.0` + R8), push lên `https://github.com/namtit2932k/nichee` và tạo GitHub Release.
+
 ## Sau v1
 EQ (spike trước), driver USB riêng, waveform, playlist.
 
