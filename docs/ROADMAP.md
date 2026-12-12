@@ -1,0 +1,36 @@
+# Roadmap
+Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng một APK.
+
+## M0: Khung dự án (v0.0.x)
+- [x] T-00 DONE Chạy skill `setup-env`. NT: `.\gradlew --version` và `adb devices` chạy được, thấy điện thoại.
+- [ ] T-01 DOING Tạo project, cấu trúc package, version catalog, keystore debug, `.gitignore`, git init. Nghiệm thu: APK cài được, mở ra màn trống đúng theme tối.
+
+## M1: Nghe được FLAC (v0.1.x)
+- [ ] T-02 TODO Xin quyền, quét MediaStore, lưu Room. NT: số bài trong Modern khớp với số file (tham chiếu 312).
+- [ ] T-03 TODO PlaybackService + MediaSession, float output, danh sách bài phẳng tạm thời. NT: phát FLAC 16 và 24-bit, điều khiển từ lockscreen, tắt màn hình 15 phút không ngắt.
+
+## M2: Duyệt thư mục (v0.2.x)
+- [ ] T-04 TODO `FolderAlbumGrouper` + unit test cho đủ 8 quy tắc trong PROJECT.md.
+- [ ] T-05 TODO Màn thư mục gốc, màn gộp album, màn album, nút ↑. NT: bấm Modern thấy ngay 3 album Black Country, New Road theo thứ tự 2022, 2023, 2025.
+
+## M3: Giao diện (v0.3.x)
+- [ ] T-06 TODO Header ảnh bìa + chip, danh sách, bottom bar.
+- [ ] T-07 TODO Mini player, Now Playing, dòng thông tin kỹ thuật.
+
+## M4: Hoàn thiện v1 (v0.4.x)
+- [ ] T-08 TODO Queue, shuffle, repeat, nhớ vị trí.
+- [ ] T-09 TODO Tìm kiếm.
+- [ ] T-10 TODO ReplayGain (track/album).
+- [ ] T-11 TODO Kiểm tra gapless và đường ra audio trên máy thật, ghi kết quả.
+- [ ] T-12 TODO Hiệu năng với thư viện lớn.
+
+## M5: Đường ra âm thanh (v0.5.x)
+- [ ] T-13 TODO Spike: in ra định dạng USB DAC và điện thoại hỗ trợ trên máy thật. NT: ghi kết quả vào DECISIONS, đề xuất làm hay không.
+- [ ] T-14 TODO Bit-perfect USB (nếu T-13 khả thi), màn thông tin đường ra. NT: `dumpsys media.audio_flinger` khớp sample rate của file 44.1 và 96 kHz.
+- [ ] T-15 TODO Ma trận test: DAC, tai nghe dây, Bluetooth; emulator API 24, 29, 34, 37 và một tablet.
+
+## Sau v1
+EQ (spike trước), driver USB riêng, waveform, playlist.
+
+## Bugs
+(chưa có)

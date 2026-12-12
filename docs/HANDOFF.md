@@ -1,0 +1,22 @@
+# Handoff (ghi đè mỗi session)
+- Cập nhật: 2026-12-12, coder (T-00)
+- Trạng thái: xong T-00 (`REVIEW`, chờ user xác nhận để chuyển `DONE`), chưa có code / chưa `git init`
+- Version APK mới nhất: chưa có
+- Task tiếp theo: T-01 (sau khi user xác nhận T-00)
+- Đã test trên máy: đã xác nhận kết nối `adb devices` với Xiaomi 17T Pro (`PB99W8HID69PNJB6`, model `2602EPTC0G`, Android 17 / API 37, `arm64-v8a`)
+- Môi trường đã cài (Windows):
+  - Git: `2.47.0.windows.2`
+  - Android Studio: `2026.2.3.6` (`C:\Program Files\Android\Android Studio`)
+  - JDK (`JAVA_HOME`): `C:\Program Files\Android\Android Studio\jbr` (OpenJDK `25.0.4.1`)
+  - Android CLI (`android`): `1.1.17205650` (đã chạy `android update` & `android init`)
+  - Android SDK (`ANDROID_HOME`): `D:\Android\Sdk` — `platform-tools 37.0.3` (`adb 37.0.3-16887417`), `cmdline-tools/latest 24.0.0`, `build-tools/37.0.0`, `platforms/android-37.0`, `emulator 37.3.10`, `system-images/android-24/google_apis/x86_64`, `system-images/android-37.0/google_apis/x86_64`
+  - AVD (`ANDROID_AVD_HOME`): `D:\Android\avd` — `nichee_api24`, `nichee_api37` (kiểm tra được bằng `emulator -list-avds` và `avdmanager list avd`)
+  - scrcpy: `5.0.1`
+  - ffmpeg: có sẵn tại `C:\ffmpeg\ffmpeg.exe`
+  - Ổ đĩa trống sau cài: `C:` 47.64 GB, `D:` 143.10 GB
+- Vướng mắc / cần hỏi user: model USB DAC và tai nghe Bluetooth
+- Ghi chú cho session sau (T-01):
+  - Chưa kiểm tra được `.\gradlew --version` do chưa tạo project/wrapper (sẽ kiểm tra ngay ở T-01).
+  - Kiểm tra phiên bản stable mới nhất của AGP, Kotlin, Compose, Media3 trước khi tạo project; kiểm tra tương thích Gradle với JDK 25 (nếu Gradle yêu cầu JDK 21 thì cài thêm JDK 21).
+  - Đã đẩy `D:\Android\Sdk\platform-tools` lên đầu User `PATH` để tránh trùng `adb 37.0.1` của `scrcpy`.
+  - Khi mở Android Studio lần đầu, đảm bảo SDK location trỏ về `D:\Android\Sdk`.
