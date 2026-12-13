@@ -103,7 +103,7 @@ Không cần đăng nhập, không quảng cáo, dung lượng chỉ khoảng **
 
 ## ⬇️ Tải về & Cài đặt
 
-1. Mở trang [**Bản phát hành mới nhất**](https://github.com/namtit2932k/nichee/releases/latest) và tải tệp **`nichee-v1.4.2-release.apk`** (~4 MB).
+1. Mở trang [**Bản phát hành mới nhất**](https://github.com/namtit2932k/nichee/releases/latest) và tải tệp **`nichee-v1.4.3-release.apk`** (~4 MB).
 2. Chạm vào tệp APK vừa tải trên máy Android (**Android 7.0 trở lên**) để cài đặt.
 3. Cấp quyền đọc nhạc khi ứng dụng hỏi — nichee không bao giờ sửa hay xoá tệp của bạn.
 4. *(Mẹo cho máy Xiaomi / HyperOS / MIUI)*: đặt pin ứng dụng **nichee → Không hạn chế** để nghe tắt màn hình lâu không bị gián đoạn.

@@ -1,4 +1,10 @@
 # Changelog
+## v1.4.3 (2026-12-13)
+- **Thanh sóng âm & thanh tiến độ Lyrics mượt tuyệt đối 60/120fps, tô cột theo từng pixel qua kim giữa:**
+  - Dùng vòng lặp `withFrameNanos` liên tục khoá pha mềm (`±8%`) thay vì huỷ/chạy lại mỗi 250 ms khi `MediaController` gửi mốc thời gian, triệt tiêu hoàn toàn hiện tượng giật cục hay giật lùi nhỏ; chỉ redraw `Canvas` không recompose lại cây UI 120 lần/giây.
+  - Cắt `clipRect` chính xác tại trục kim giữa `centerX` để kim đi đến đâu tô tối cột sóng âm mượt theo từng pixel đến đấy thay vì nhảy màu nguyên cột.
+- **Vuốt thoát Now Playing quay thẳng về đúng vị trí cũ:** vuốt xuống, vuốt từ viền trái sang phải hoặc bấm Back trên màn Đang phát chỉ đóng màn Đang phát để trả về đúng tab/màn hình/vị trí cuộn trước đó thay vì ép nhảy sang album của bài đang hát.
+
 ## v1.4.2 (2026-12-13)
 - **Hiển thị ngay kết quả chỉnh sửa Album cho cả nhóm Bài lẻ (`Loose tracks`) lẫn Album lồng thư mục:** sửa `FolderAlbumGrouper` để ưu tiên hiển thị tên album, nghệ sĩ và năm vừa chỉnh sửa ngay ở danh sách thư mục (phát hiện khi kiểm thử thực tế trên `Others` của Xiaomi 17T Pro).
 - **Hộp thoại sửa bài hát/album gọn không bị bàn phím che nút Lưu:** thêm `imePadding()` và giới hạn chiều cao cuộn gọn cho `EditTrackDialog` / `EditAlbumDialog` để nút `Save` / `Cancel` / `Reset` luôn hiện rõ phía trên bàn phím.

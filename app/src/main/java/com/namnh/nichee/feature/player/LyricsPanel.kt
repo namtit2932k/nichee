@@ -50,7 +50,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +61,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -496,6 +499,7 @@ private fun SpotifyLyricsBottomBar(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         SlimLyricsProgressBar(
+            trackId = playbackState.currentTrack?.id ?: 0L,
             positionMs = playbackState.positionMs,
             positionUpdatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
             durationMs = playbackState.durationMs,
@@ -532,6 +536,7 @@ private fun SpotifyLyricsBottomBar(
  */
 @Composable
 private fun SlimLyricsProgressBar(
+    trackId: Long,
     positionMs: Long,
     positionUpdatedAtElapsedMs: Long,
     durationMs: Long,
@@ -541,37 +546,72 @@ private fun SlimLyricsProgressBar(
     modifier: Modifier = Modifier,
 ) {
     val safeDuration = durationMs.coerceAtLeast(1L)
-    var isDragging by remember { mutableStateOf(false) }
-    var dragFraction by remember { mutableFloatStateOf(0f) }
-    var livePosMs by remember { mutableLongStateOf(positionMs) }
+    var isDragging by remember(trackId) { mutableStateOf(false) }
+    var dragFraction by remember(trackId) { mutableFloatStateOf(0f) }
+    val smoothPosState = remember(trackId) {
+        mutableDoubleStateOf(
+            computeInitialSmoothPositionMs(
+                positionMs = positionMs,
+                positionUpdatedAtElapsedMs = positionUpdatedAtElapsedMs,
+                durationMs = safeDuration,
+                isPlaying = isPlaying,
+            ),
+        )
+    }
+    var seekGraceUntilElapsedMs by remember(trackId) { mutableLongStateOf(0L) }
 
-    LaunchedEffect(positionMs, positionUpdatedAtElapsedMs, isPlaying, safeDuration) {
-        livePosMs = positionMs.coerceIn(0L, safeDuration)
-        if (!isPlaying) return@LaunchedEffect
-        val anchorElapsed = if (positionUpdatedAtElapsedMs > 0L) {
-            positionUpdatedAtElapsedMs
-        } else {
-            SystemClock.elapsedRealtime()
+    val latestPositionMs by rememberUpdatedState(positionMs)
+    val latestUpdatedAtMs by rememberUpdatedState(positionUpdatedAtElapsedMs)
+    val latestDuration by rememberUpdatedState(safeDuration)
+    val latestOnSeekTo by rememberUpdatedState(onSeekTo)
+
+    LaunchedEffect(trackId, positionMs, isPlaying, isDragging) {
+        if (!isPlaying && !isDragging && SystemClock.elapsedRealtime() >= seekGraceUntilElapsedMs) {
+            smoothPosState.doubleValue = positionMs.coerceIn(0L, safeDuration).toDouble()
         }
-        val basePos = positionMs.coerceIn(0L, safeDuration)
-        while (true) {
-            withFrameNanos {
-                val elapsedSinceUpdate = (SystemClock.elapsedRealtime() - anchorElapsed).coerceAtLeast(0L)
-                livePosMs = (basePos + elapsedSinceUpdate).coerceIn(0L, safeDuration)
+    }
+
+    LaunchedEffect(trackId, isPlaying, isDragging) {
+        if (!isPlaying || isDragging) return@LaunchedEffect
+        var lastFrameNanos = 0L
+        while (isActive) {
+            withFrameNanos { frameNanos ->
+                val dtMs = if (lastFrameNanos == 0L) {
+                    0.0
+                } else {
+                    ((frameNanos - lastFrameNanos) / 1_000_000.0).coerceIn(0.0, 100.0)
+                }
+                lastFrameNanos = frameNanos
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val dur = latestDuration
+                smoothPosState.doubleValue = if (nowElapsed < seekGraceUntilElapsedMs) {
+                    (smoothPosState.doubleValue + dtMs).coerceIn(0.0, dur.toDouble())
+                } else {
+                    advanceSmoothPlaybackPositionMs(
+                        currentPosMs = smoothPosState.doubleValue,
+                        dtMs = dtMs,
+                        reportedPosMs = latestPositionMs,
+                        reportedAtElapsedMs = latestUpdatedAtMs,
+                        nowElapsedMs = nowElapsed,
+                        durationMs = dur,
+                        isPlaying = true,
+                    )
+                }
             }
         }
     }
 
-    val playbackFraction = (livePosMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
-    val displayFraction = if (isDragging) dragFraction else playbackFraction
-    val displayPositionMs = if (isDragging) {
-        (dragFraction * safeDuration).toLong().coerceIn(0L, safeDuration)
-    } else {
-        livePosMs.coerceIn(0L, safeDuration)
+    val displaySecond by remember(trackId, safeDuration) {
+        derivedStateOf {
+            val ms = if (isDragging) {
+                (dragFraction * safeDuration).toLong().coerceIn(0L, safeDuration)
+            } else {
+                smoothPosState.doubleValue.toLong().coerceIn(0L, safeDuration)
+            }
+            ms / 1_000L
+        }
     }
 
-    val latestDuration by rememberUpdatedState(safeDuration)
-    val latestOnSeekTo by rememberUpdatedState(onSeekTo)
     val thumbRadiusFactor by animateFloatAsState(
         targetValue = if (isDragging) 1.35f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
@@ -583,15 +623,18 @@ private fun SlimLyricsProgressBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(26.dp)
-                .pointerInput(Unit) {
+                .pointerInput(trackId) {
                     detectTapGestures { tapOffset ->
                         if (size.width > 0) {
                             val frac = (tapOffset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            latestOnSeekTo((frac * latestDuration).toLong().coerceIn(0L, latestDuration))
+                            val targetMs = (frac * latestDuration).toLong().coerceIn(0L, latestDuration)
+                            smoothPosState.doubleValue = targetMs.toDouble()
+                            seekGraceUntilElapsedMs = SystemClock.elapsedRealtime() + 450L
+                            latestOnSeekTo(targetMs)
                         }
                     }
                 }
-                .pointerInput(Unit) {
+                .pointerInput(trackId) {
                     detectHorizontalDragGestures(
                         onDragStart = { startOffset ->
                             isDragging = true
@@ -607,6 +650,8 @@ private fun SlimLyricsProgressBar(
                         },
                         onDragEnd = {
                             val targetMs = (dragFraction * latestDuration).toLong().coerceIn(0L, latestDuration)
+                            smoothPosState.doubleValue = targetMs.toDouble()
+                            seekGraceUntilElapsedMs = SystemClock.elapsedRealtime() + 450L
                             isDragging = false
                             latestOnSeekTo(targetMs)
                         },
@@ -616,6 +661,11 @@ private fun SlimLyricsProgressBar(
                     )
                 },
         ) {
+            val displayFraction = if (isDragging) {
+                dragFraction
+            } else {
+                (smoothPosState.doubleValue / safeDuration.toDouble()).toFloat().coerceIn(0f, 1f)
+            }
             val trackHeight = 3.5.dp.toPx()
             val centerY = size.height / 2f
             val corner = CornerRadius(trackHeight / 2f, trackHeight / 2f)
@@ -653,7 +703,7 @@ private fun SlimLyricsProgressBar(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = AudioTextFormatter.formatDuration(displayPositionMs),
+                text = AudioTextFormatter.formatDuration(displaySecond * 1_000L),
                 style = MaterialTheme.typography.labelSmall,
                 color = accentColor.copy(alpha = 0.68f),
             )

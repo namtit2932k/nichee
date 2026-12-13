@@ -329,12 +329,7 @@ private fun NicheeMainContent(
         ) {
             NowPlayingScreen(
                 playbackState = playbackState,
-                onCollapseToAlbum = {
-                    val active = playbackState.currentTrack
-                    if (active != null) {
-                        browserViewModel.openAlbumForTrack(active)
-                        selectedTab = MainTab.LIBRARY
-                    }
+                onDismiss = {
                     isNowPlayingOpen = false
                 },
                 onTogglePlayPause = container.playbackController::togglePlayPause,

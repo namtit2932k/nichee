@@ -1,9 +1,6 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-13, coder (phát hành **`v1.4.2`** — kiểm thử E2E toàn bộ chức năng edit thư mục/album/bài hát trên **Xiaomi 17T Pro** và sửa 2 lỗi thực tế phát hiện trong lúc test)
-- Trạng thái: pass 100% unit tests, `lintDebug` & `lintVitalRelease` 0 lỗi, toàn bộ 5 kịch bản E2E (đổi tên folder + reset, ẩn/hiện folder + giữ nguyên `super_recorder`, sửa album + reset, sửa bài hát + lưu qua cold restart + tìm kiếm + reset, xác minh file gốc nguyên vẹn 100%) đều pass trên **Xiaomi 17T Pro**.
+- Cập nhật: 2026-12-13, coder (phát hành **`v1.4.3`** — thanh sóng âm & Lyrics mượt 60/120fps khoá pha mềm + tô màu theo từng pixel tại kim giữa + vuốt thoát Now Playing quay về đúng chỗ cũ)
+- Trạng thái: đã nâng cấp `WaveformSeekBar.kt` & `LyricsPanel.kt` với `advanceSmoothPlaybackPositionMs` (vòng lặp `withFrameNanos` liên tục không reset mỗi 250 ms, chỉ đọc state trong draw phase, `clipRect` tô dần từng pixel ngay tại kim giữa `centerX`) kèm unit test `WaveformClockTest.kt`; sửa `NowPlayingScreen.kt` + `NicheeApp.kt` để mọi thao tác đóng Now Playing chỉ đặt `isNowPlayingOpen = false`, quay nguyên về vị trí trước đó.
 - APK mới nhất:
-  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.4.2-release.apk` (`versionCode = 16`, `versionName = "1.4.2"`).
-  - Debug (đã cài trên Xiaomi 17T Pro): `dist/nichee-v1.4.2-debug.apk`.
-- 2 lỗi thực tế đã phát hiện & sửa ở `v1.4.2`:
-  - `FolderAlbumGrouper.kt` + `BrowserViewModel.kt`: hiển thị tên/nghệ sĩ/năm mới ngay trên card album của nhóm `Loose tracks` (như `Others`) và album lồng thư mục khi user chỉnh sửa thông tin album.
-  - `BrowserEditDialogs.kt`: thêm `imePadding()` + `heightIn(max = 260.dp)` cho cột nhập liệu trong `EditTrackDialog` & `EditAlbumDialog` để bàn phím Gboard không che mất nút `Save` / `Reset`.
+  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.4.3-release.apk` (`versionCode = 17`, `versionName = "1.4.3"`).
+  - Debug (cài & kiểm chứng trực tiếp trên Xiaomi 17T Pro): `dist/nichee-v1.4.3-debug.apk`.

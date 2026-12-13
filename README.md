@@ -105,7 +105,7 @@ Tested on **Xiaomi 17T Pro (Android 17)** with an **EPZ TP35 Pro USB-C DAC** and
 
 ## ⬇️ Download & Install
 
-1. Open the [**Latest Release**](https://github.com/namtit2932k/nichee/releases/latest) page and download **`nichee-v1.4.2-release.apk`** (~4 MB).
+1. Open the [**Latest Release**](https://github.com/namtit2932k/nichee/releases/latest) page and download **`nichee-v1.4.3-release.apk`** (~4 MB).
 2. Tap the downloaded APK on your Android phone (**Android 7.0 or newer**) to install.
 3. Grant **Music & Audio** permission when prompted — nichee never modifies or deletes your files.
 4. *(Tip for Xiaomi / HyperOS / MIUI users)*: set **Battery saver → No restrictions** for **nichee** so long screen-off listening never stops.

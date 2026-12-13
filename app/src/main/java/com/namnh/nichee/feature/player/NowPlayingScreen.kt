@@ -101,13 +101,13 @@ import kotlin.math.absoluteValue
 /**
  * Gesture-driven Now Playing screen inspired by Poweramp's fluid physics & Spotify's fullscreen lyrics:
  * - Swipe left/right on artwork carousel (HorizontalPager) to glide seamlessly between queue tracks
- * - Swipe down or swipe from left edge to right (or system Back) -> collapse & jump back to playing album
+ * - Swipe down or swipe from left edge to right (or system Back) -> collapse back to the previous screen
  * - Swipe up from bottom (or pull/tap the bottom lyrics pill) -> expand giant Spotify-style Lyrics screen
  */
 @Composable
 fun NowPlayingScreen(
     playbackState: PlaybackUiState,
-    onCollapseToAlbum: () -> Unit,
+    onDismiss: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -146,13 +146,13 @@ fun NowPlayingScreen(
         }
     }
 
-    // System back (including Android 14-17 left-edge gesture) closes Lyrics first, then returns to playing album.
+    // System back (including Android 14-17 left-edge gesture) closes Lyrics first, then returns to previous screen.
     BackHandler(
         onBack = {
             if (showLyrics) {
                 showLyrics = false
             } else {
-                onCollapseToAlbum()
+                onDismiss()
             }
         },
     )
@@ -188,7 +188,7 @@ fun NowPlayingScreen(
                             val current = dragOffsetY.value
                             when {
                                 current >= dismissDownThresholdPx -> {
-                                    onCollapseToAlbum()
+                                    onDismiss()
                                 }
                                 current <= -openLyricsUpThresholdPx -> {
                                     showLyrics = true
@@ -343,7 +343,7 @@ fun NowPlayingScreen(
             )
         }
 
-        // Dedicated left-edge swipe-right strip so dragging from left edge back to album feels instantaneous
+        // Dedicated left-edge swipe-right strip so dragging from left edge back feels instantaneous
         if (!showLyrics) {
             Box(
                 modifier = Modifier
@@ -358,7 +358,7 @@ fun NowPlayingScreen(
                             },
                             onDragEnd = {
                                 if (edgeOffsetX.value >= leftEdgeDismissThresholdPx) {
-                                    onCollapseToAlbum()
+                                    onDismiss()
                                 } else {
                                     scope.launch {
                                         edgeOffsetX.animateTo(
@@ -868,7 +868,7 @@ private fun NowPlayingScreenPreview() {
                 shuffleEnabled = true,
                 repeatMode = Player.REPEAT_MODE_ALL,
             ),
-            onCollapseToAlbum = {},
+            onDismiss = {},
             onTogglePlayPause = {},
             onSkipNext = {},
             onSkipPrevious = {},

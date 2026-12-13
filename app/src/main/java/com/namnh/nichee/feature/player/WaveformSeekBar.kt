@@ -15,7 +15,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +30,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -37,13 +40,65 @@ import com.namnh.nichee.domain.AudioTextFormatter
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
+ * Advances the visual playback clock using vsync frame delta (`dtMs`) while gently phase-locking
+ * onto MediaController's periodic position reports. Prevents 250ms Binder IPC jitter from snapping
+ * the playhead backwards or skipping frames during normal playback.
+ */
+internal fun advanceSmoothPlaybackPositionMs(
+    currentPosMs: Double,
+    dtMs: Double,
+    reportedPosMs: Long,
+    reportedAtElapsedMs: Long,
+    nowElapsedMs: Long,
+    durationMs: Long,
+    isPlaying: Boolean,
+): Double {
+    val maxDuration = durationMs.coerceAtLeast(1L).toDouble()
+    val extrapolated = if (isPlaying && reportedAtElapsedMs > 0L) {
+        val elapsedSinceReport = (nowElapsedMs - reportedAtElapsedMs).coerceAtLeast(0L)
+        reportedPosMs + elapsedSinceReport
+    } else {
+        reportedPosMs
+    }.toDouble().coerceIn(0.0, maxDuration)
+
+    if (!isPlaying) return extrapolated
+
+    val drift = extrapolated - currentPosMs
+    if (abs(drift) > HARD_RESYNC_DRIFT_MS) {
+        return extrapolated
+    }
+    // Gentle monotonic phase-lock (±8% speed trim): strictly forward, zero micro-jumps.
+    val rateCorrection = (drift / PHASE_LOCK_WINDOW_MS).coerceIn(-MAX_RATE_CORRECTION, MAX_RATE_CORRECTION)
+    val step = dtMs.coerceIn(0.0, MAX_FRAME_DELTA_MS) * (1.0 + rateCorrection)
+    return (currentPosMs + step).coerceIn(0.0, maxDuration)
+}
+
+internal fun computeInitialSmoothPositionMs(
+    positionMs: Long,
+    positionUpdatedAtElapsedMs: Long,
+    durationMs: Long,
+    isPlaying: Boolean,
+    nowElapsedMs: Long = SystemClock.elapsedRealtime(),
+): Double {
+    val maxDuration = durationMs.coerceAtLeast(1L).toDouble()
+    val base = if (isPlaying && positionUpdatedAtElapsedMs > 0L) {
+        positionMs + (nowElapsedMs - positionUpdatedAtElapsedMs).coerceAtLeast(0L)
+    } else {
+        positionMs
+    }
+    return base.toDouble().coerceIn(0.0, maxDuration)
+}
+
+/**
  * Poweramp-inspired center-playhead scrolling waveform seek bar running at display refresh rate (60/120fps):
  * - Fixed vertical playhead hairline in the center
- * - Smooth sub-pixel frame-synced conveyor scroll while playing (zero 500ms step stutter)
+ * - Vsync phase-locked sub-pixel conveyor scroll (zero 250ms IPC snaps, draw-phase only)
+ * - Exact pixel-level progressive fill as each bar glides across the center playhead needle
  * - Instant 1:1 finger tracking when dragging left (forward) or right (rewind)
  */
 @Composable
@@ -66,38 +121,71 @@ fun ScrollingWaveformSeekBar(
 
     var isScrubbing by remember(trackId) { mutableStateOf(false) }
     var scrubFraction by remember(trackId) { mutableFloatStateOf(0f) }
-    var livePosMs by remember(trackId) { mutableLongStateOf(positionMs.coerceIn(0L, safeDuration)) }
+    val smoothPosState = remember(trackId) {
+        mutableDoubleStateOf(
+            computeInitialSmoothPositionMs(
+                positionMs = positionMs,
+                positionUpdatedAtElapsedMs = positionUpdatedAtElapsedMs,
+                durationMs = safeDuration,
+                isPlaying = isPlaying,
+            ),
+        )
+    }
+    var seekGraceUntilElapsedMs by remember(trackId) { mutableLongStateOf(0L) }
 
-    // Frame-synced 60/120fps clock interpolation while playing so waveform glides seamlessly with zero stutter
-    LaunchedEffect(trackId, isPlaying, positionMs, positionUpdatedAtElapsedMs, safeDuration, isScrubbing) {
-        if (isScrubbing) return@LaunchedEffect
-        val basePos = positionMs.coerceIn(0L, safeDuration)
-        val anchorElapsed = if (positionUpdatedAtElapsedMs > 0L) {
-            positionUpdatedAtElapsedMs
-        } else {
-            SystemClock.elapsedRealtime()
+    val latestPositionMs by rememberUpdatedState(positionMs)
+    val latestUpdatedAtMs by rememberUpdatedState(positionUpdatedAtElapsedMs)
+    val latestDuration by rememberUpdatedState(safeDuration)
+    val latestOnSeekTo by rememberUpdatedState(onSeekTo)
+
+    // Keep static position synced while paused (e.g. external seek or session restore)
+    LaunchedEffect(trackId, positionMs, isPlaying, isScrubbing) {
+        if (!isPlaying && !isScrubbing && SystemClock.elapsedRealtime() >= seekGraceUntilElapsedMs) {
+            smoothPosState.doubleValue = positionMs.coerceIn(0L, safeDuration).toDouble()
         }
-        livePosMs = basePos
-        if (!isPlaying) return@LaunchedEffect
+    }
 
+    // Long-lived 60/120fps vsync loop: NEVER cancelled on 250ms position polls -> zero stutter/recomposition churn
+    LaunchedEffect(trackId, isPlaying, isScrubbing) {
+        if (!isPlaying || isScrubbing) return@LaunchedEffect
+        var lastFrameNanos = 0L
         while (isActive) {
-            withFrameNanos {
-                val delta = (SystemClock.elapsedRealtime() - anchorElapsed).coerceAtLeast(0L)
-                livePosMs = (basePos + delta).coerceIn(0L, safeDuration)
+            withFrameNanos { frameNanos ->
+                val dtMs = if (lastFrameNanos == 0L) {
+                    0.0
+                } else {
+                    ((frameNanos - lastFrameNanos) / 1_000_000.0).coerceIn(0.0, MAX_FRAME_DELTA_MS)
+                }
+                lastFrameNanos = frameNanos
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val dur = latestDuration
+                smoothPosState.doubleValue = if (nowElapsed < seekGraceUntilElapsedMs) {
+                    (smoothPosState.doubleValue + dtMs).coerceIn(0.0, dur.toDouble())
+                } else {
+                    advanceSmoothPlaybackPositionMs(
+                        currentPosMs = smoothPosState.doubleValue,
+                        dtMs = dtMs,
+                        reportedPosMs = latestPositionMs,
+                        reportedAtElapsedMs = latestUpdatedAtMs,
+                        nowElapsedMs = nowElapsed,
+                        durationMs = dur,
+                        isPlaying = true,
+                    )
+                }
             }
         }
     }
 
-    val playbackFraction = (livePosMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
-    val latestPlaybackFraction by rememberUpdatedState(playbackFraction)
-    val latestOnSeekTo by rememberUpdatedState(onSeekTo)
-    val latestDuration by rememberUpdatedState(safeDuration)
-
-    val displayFraction = if (isScrubbing) scrubFraction else playbackFraction
-    val displayPosMs = if (isScrubbing) {
-        (scrubFraction * safeDuration).toLong().coerceIn(0L, safeDuration)
-    } else {
-        livePosMs
+    // Only recompose the elapsed-time text when the displayed whole second changes (1 Hz instead of 120 Hz)
+    val displaySecond by remember(trackId, safeDuration) {
+        derivedStateOf {
+            val ms = if (isScrubbing) {
+                (scrubFraction * safeDuration).toLong().coerceIn(0L, safeDuration)
+            } else {
+                smoothPosState.doubleValue.toLong().coerceIn(0L, safeDuration)
+            }
+            ms / 1_000L
+        }
     }
 
     val density = LocalDensity.current
@@ -106,8 +194,8 @@ fun ScrollingWaveformSeekBar(
     val barStepPx = barWidthPx + barGapPx
     val totalWaveWidthPx = barStepPx * (bars.size - 1).coerceAtLeast(1)
 
-    val playheadColor = MaterialTheme.colorScheme.background.copy(alpha = 0.9f)
-    val playheadGlow = timeColor.copy(alpha = 0.25f)
+    val playheadColor = MaterialTheme.colorScheme.background.copy(alpha = 0.72f)
+    val playheadGlow = timeColor.copy(alpha = 0.24f)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
@@ -118,7 +206,9 @@ fun ScrollingWaveformSeekBar(
                     detectHorizontalDragGestures(
                         onDragStart = {
                             isScrubbing = true
-                            scrubFraction = latestPlaybackFraction
+                            scrubFraction = (smoothPosState.doubleValue / latestDuration.toDouble())
+                                .toFloat()
+                                .coerceIn(0f, 1f)
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
@@ -127,7 +217,8 @@ fun ScrollingWaveformSeekBar(
                         },
                         onDragEnd = {
                             val targetMs = (scrubFraction * latestDuration).toLong().coerceIn(0L, latestDuration)
-                            livePosMs = targetMs
+                            smoothPosState.doubleValue = targetMs.toDouble()
+                            seekGraceUntilElapsedMs = SystemClock.elapsedRealtime() + SEEK_GRACE_MS
                             latestOnSeekTo(targetMs)
                             isScrubbing = false
                         },
@@ -140,10 +231,14 @@ fun ScrollingWaveformSeekBar(
                     detectTapGestures { offset ->
                         val centerX = size.width / 2f
                         val dxFromCenter = offset.x - centerX
+                        val currentFrac = (smoothPosState.doubleValue / latestDuration.toDouble())
+                            .toFloat()
+                            .coerceIn(0f, 1f)
                         val deltaFraction = dxFromCenter / totalWaveWidthPx
-                        val targetFraction = (latestPlaybackFraction + deltaFraction).coerceIn(0f, 1f)
+                        val targetFraction = (currentFrac + deltaFraction).coerceIn(0f, 1f)
                         val targetMs = (targetFraction * latestDuration).toLong().coerceIn(0L, latestDuration)
-                        livePosMs = targetMs
+                        smoothPosState.doubleValue = targetMs.toDouble()
+                        seekGraceUntilElapsedMs = SystemClock.elapsedRealtime() + SEEK_GRACE_MS
                         latestOnSeekTo(targetMs)
                     }
                 },
@@ -151,11 +246,19 @@ fun ScrollingWaveformSeekBar(
             Canvas(modifier = Modifier.matchParentSize()) {
                 val width = size.width
                 val height = size.height
-                val centerX = width / 2f
+                // Lock playhead split to an exact physical pixel boundary so left/right clipped fills meet with 0px seam
+                val centerX = (width / 2f).roundToInt().toFloat()
                 val centerY = height / 2f
                 val maxBarHeight = height * 0.88f
                 val minBarHeight = barWidthPx * 1.15f
                 val corner = CornerRadius(barWidthPx / 2f, barWidthPx / 2f)
+
+                // Read smoothPosState ONLY in the draw phase -> zero per-frame recomposition
+                val displayFraction = if (isScrubbing) {
+                    scrubFraction
+                } else {
+                    (smoothPosState.doubleValue / safeDuration.toDouble()).toFloat().coerceIn(0f, 1f)
+                }
 
                 val currentBarFloat = displayFraction * (bars.size - 1)
                 val visibleHalfBars = (centerX / barStepPx).toInt() + 2
@@ -164,37 +267,82 @@ fun ScrollingWaveformSeekBar(
 
                 for (i in startIdx..endIdx) {
                     val xCenter = centerX + (i - currentBarFloat) * barStepPx
-                    if (xCenter < -barWidthPx || xCenter > width + barWidthPx) continue
+                    val barLeft = xCenter - barWidthPx / 2f
+                    val barRight = xCenter + barWidthPx / 2f
+                    if (barRight < 0f || barLeft > width) continue
 
                     val distRatio = (abs(xCenter - centerX) / centerX).coerceIn(0f, 1f)
                     val edgeAlpha = (1f - (distRatio * distRatio * 0.45f)).coerceIn(0.35f, 1f)
 
                     val amp = bars[i]
                     val barH = (minBarHeight + amp * (maxBarHeight - minBarHeight)).coerceAtMost(maxBarHeight)
-                    val isPlayed = xCenter < centerX
-                    val baseColor = if (isPlayed) playedColor else upcomingColor
-                    val alpha = (if (isPlayed) 0.42f else 0.92f) * edgeAlpha
+                    val barTop = centerY - barH / 2f
+                    val barSize = Size(barWidthPx, barH)
 
-                    drawRoundRect(
-                        color = baseColor.copy(alpha = alpha),
-                        topLeft = Offset(xCenter - barWidthPx / 2f, centerY - barH / 2f),
-                        size = Size(barWidthPx, barH),
-                        cornerRadius = corner,
-                    )
+                    val playedPaint = playedColor.copy(alpha = 0.36f * edgeAlpha)
+                    val upcomingPaint = upcomingColor.copy(alpha = 0.94f * edgeAlpha)
+
+                    when {
+                        barRight <= centerX -> {
+                            drawRoundRect(
+                                color = playedPaint,
+                                topLeft = Offset(barLeft, barTop),
+                                size = barSize,
+                                cornerRadius = corner,
+                            )
+                        }
+                        barLeft >= centerX -> {
+                            drawRoundRect(
+                                color = upcomingPaint,
+                                topLeft = Offset(barLeft, barTop),
+                                size = barSize,
+                                cornerRadius = corner,
+                            )
+                        }
+                        else -> {
+                            // Column is passing through the playhead needle: darken pixel-by-pixel right up to centerX
+                            clipRect(
+                                left = barLeft - 1f,
+                                top = barTop - 1f,
+                                right = centerX,
+                                bottom = barTop + barH + 1f,
+                            ) {
+                                drawRoundRect(
+                                    color = playedPaint,
+                                    topLeft = Offset(barLeft, barTop),
+                                    size = barSize,
+                                    cornerRadius = corner,
+                                )
+                            }
+                            clipRect(
+                                left = centerX,
+                                top = barTop - 1f,
+                                right = barRight + 1f,
+                                bottom = barTop + barH + 1f,
+                            ) {
+                                drawRoundRect(
+                                    color = upcomingPaint,
+                                    topLeft = Offset(barLeft, barTop),
+                                    size = barSize,
+                                    cornerRadius = corner,
+                                )
+                            }
+                        }
+                    }
                 }
 
-                // Fixed center playhead hairline
+                // Crisp slim center playhead hairline so progressive bar fill stays razor-clear
                 drawLine(
                     color = playheadGlow,
                     start = Offset(centerX, 2f),
                     end = Offset(centerX, height - 2f),
-                    strokeWidth = 3.5f,
+                    strokeWidth = 2.2f,
                 )
                 drawLine(
                     color = playheadColor,
                     start = Offset(centerX, 2f),
                     end = Offset(centerX, height - 2f),
-                    strokeWidth = 2f,
+                    strokeWidth = 1.2f,
                 )
             }
         }
@@ -206,7 +354,7 @@ fun ScrollingWaveformSeekBar(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = AudioTextFormatter.formatDuration(displayPosMs),
+                text = AudioTextFormatter.formatDuration(displaySecond * 1_000L),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = timeColor,
             )
@@ -242,3 +390,8 @@ private fun generateMusicalWaveform(trackId: Long, count: Int): FloatArray {
 }
 
 private const val BAR_COUNT = 150
+private const val HARD_RESYNC_DRIFT_MS = 350.0
+private const val PHASE_LOCK_WINDOW_MS = 400.0
+private const val MAX_RATE_CORRECTION = 0.08
+private const val MAX_FRAME_DELTA_MS = 100.0
+private const val SEEK_GRACE_MS = 450L
