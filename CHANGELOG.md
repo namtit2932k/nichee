@@ -1,4 +1,8 @@
 # Changelog
+## v1.3.1 (2026-12-13)
+- **Tối giản 2 nút Shuffle & Repeat:** bỏ nền tròn, giữ thiết kế sạch gọn (tắt = xám mờ, bật = trắng sáng trên OLED / đen đậm trên Light kèm chấm chỉ báo nhỏ và nhãn trạng thái 1.3 giây khi bấm).
+- **Sửa lỗi xuống dòng ô tìm kiếm:** rút gọn chữ gợi ý và khoá 1 dòng (`maxLines = 1`, `Ellipsis`) cho cả tab Tìm kiếm và hộp thoại tìm lời bài hát.
+
 ## v1.3.0 (2026-12-13)
 - **Giao diện Đen chuẩn OLED (`#000000`) + đổi Theme trong Cài đặt:** thay hoàn toàn bảng màu nâu/be cũ bằng màu đen tuyệt đối OLED cho chế độ Tối, bổ sung chế độ **Sáng** sắc nét và **Theo thiết bị** ngay trong Cài đặt (`AppThemeMode`), tự đồng bộ màu icon thanh trạng thái & điều hướng.
 - **Trạng thái Trộn bài (Shuffle) & Lặp lại (Repeat) cực kỳ rõ ràng:** nút bật được tô nền tương phản cao + chấm chỉ báo bên dưới + hiển thị nhãn trạng thái tức thì (`Shuffle on/off`, `Repeat all/one/off`) khi bấm.

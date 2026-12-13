@@ -1,10 +1,10 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-13, coder (phát hành **`v1.3.0`** — nền đen OLED `#000000` + tuỳ chọn giao diện Tối/Sáng/Theo thiết bị, trạng thái Shuffle/Repeat nổi bật rõ ràng, thanh tiến độ gọn trong Lyrics, hiệu ứng nhảy nhẹ cho `^ Lyrics`)
-- Trạng thái: pass 100% unit tests, `lintDebug` & `lintVitalRelease` 0 lỗi, build đủ `debug` + `release` APK (`versionCode = 12`, `versionName = "1.3.0"`). Chưa tự động cài đè lên điện thoại của user ở bản này (chờ user chọn cách test phù hợp — PC Emulator WHPX hoặc cài APK).
+- Cập nhật: 2026-12-13, coder (phát hành **`v1.3.1`** — kiểm chứng trên cả PC Emulator Android 17 WHPX lẫn **Xiaomi 17T Pro**)
+- Trạng thái: pass 100% unit tests, `lintDebug` & `lintVitalRelease` 0 lỗi, đã cài & kiểm tra trực tiếp trên **Xiaomi 17T Pro (Android 17)** và **PC Emulator `nichee_api37`**.
 - APK mới nhất:
-  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.3.0-release.apk` (`versionCode = 12`, `versionName = "1.3.0"`).
-  - Debug: `dist/nichee-v1.3.0-debug.apk`.
-- Tóm tắt thay đổi ở `v1.3.0`:
-  - `Color.kt`, `Theme.kt`, `colors.xml`, `MainActivity.kt`, `LibraryPreferences.kt`, `SettingsViewModel.kt`, `MenuAndAudioOutputScreen.kt`: thay toàn bộ tông nâu/be bằng **OLED Pure Black (`#000000`)**, thêm **Light theme** sắc nét và lựa chọn **Dark (OLED) / Light / System** trong Cài đặt kèm đổi màu system bar tự động.
-  - `NowPlayingScreen.kt`: nâng cấp nút Shuffle & Repeat (`TransportModeButton` nền tương phản đảo màu + chấm chỉ báo + thanh phản hồi trạng thái 1.3s khi bấm); đổi gợi ý `^ Lyrics` sang `LyricsBounceHint` (bỏ ripple sáng cả thanh, tăng cỡ chữ/mũi tên, thêm animation nhảy nhẹ).
-  - `LyricsPanel.kt`: bỏ màu nền nâu cứng để ăn theo theme OLED/Light; thay sóng âm ở đáy Lyrics sang `SlimLyricsProgressBar` mảnh gọn 60/120fps.
+  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.3.1-release.apk` (`versionCode = 13`, `versionName = "1.3.1"`).
+  - Debug (đã cài trên Xiaomi 17T Pro & Emulator): `dist/nichee-v1.3.1-debug.apk`.
+- Tóm tắt thay đổi ở `v1.3.1`:
+  - `NowPlayingScreen.kt`: tối giản 2 nút Shuffle & Repeat không nền tròn (tắt = xám mờ, bật = màu chính nổi bật + chấm nhỏ bên dưới + nhãn trạng thái tức thì khi bấm).
+  - `SearchScreen.kt`, `LyricsPanel.kt`, `strings.xml`, `values-vi/strings.xml`: rút gọn placeholder và khoá 1 dòng (`maxLines = 1`, `Ellipsis`) chống rớt dòng trên màn nhỏ.
+  - Môi trường PC đã bật **WHPX (`HypervisorPlatform`)**, chạy mượt máy ảo `nichee_api37` cho các vòng test UI nhanh về sau.
