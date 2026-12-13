@@ -7,6 +7,8 @@ import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.library.ReplayGainMode
+import com.namnh.nichee.domain.FolderExclusionHelper
+import com.namnh.nichee.domain.FolderFilterNode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +25,8 @@ data class SettingsUiState(
     val onlineLyricsEnabled: Boolean = true,
     val neteaseLyricsEnabled: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val folderFilterNodes: List<FolderFilterNode> = emptyList(),
+    val excludedFolders: Set<String> = emptySet(),
 )
 
 class SettingsViewModel(
@@ -35,11 +39,19 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
+            val folderFilterFlow = combine(
+                libraryRepository.folderFilterTreeFlow,
+                libraryRepository.excludedFoldersFlow,
+            ) { nodes, excluded -> nodes to excluded }
+
             val uiPrefsFlow = combine(
                 libraryPreferences.onlineLyricsEnabled,
                 libraryPreferences.neteaseLyricsEnabled,
                 libraryPreferences.themeMode,
-            ) { online, netease, theme -> Triple(online, netease, theme) }
+                folderFilterFlow,
+            ) { online, netease, theme, folderFilter ->
+                UiPrefsBundle(online, netease, theme, folderFilter.first, folderFilter.second)
+            }
 
             combine(
                 libraryRepository.rootFolderFlow,
@@ -54,8 +66,7 @@ class SettingsViewModel(
                 val available = values[1] as List<String>
                 @Suppress("UNCHECKED_CAST")
                 val tracks = values[2] as List<*>
-                @Suppress("UNCHECKED_CAST")
-                val uiPrefs = values[6] as Triple<Boolean, Boolean, AppThemeMode>
+                val uiPrefs = values[6] as UiPrefsBundle
                 SettingsUiState(
                     rootFolder = values[0] as String,
                     availableRootFolders = available,
@@ -63,9 +74,11 @@ class SettingsViewModel(
                     scanProgress = values[3] as ScanProgress,
                     replayGainMode = values[4] as ReplayGainMode,
                     bitPerfectEnabled = values[5] as Boolean,
-                    onlineLyricsEnabled = uiPrefs.first,
-                    neteaseLyricsEnabled = uiPrefs.second,
-                    themeMode = uiPrefs.third,
+                    onlineLyricsEnabled = uiPrefs.onlineLyrics,
+                    neteaseLyricsEnabled = uiPrefs.neteaseLyrics,
+                    themeMode = uiPrefs.themeMode,
+                    folderFilterNodes = uiPrefs.folderNodes,
+                    excludedFolders = uiPrefs.excludedFolders,
                 )
             }.collect { state ->
                 _uiState.value = state
@@ -100,4 +113,26 @@ class SettingsViewModel(
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch { libraryPreferences.setThemeMode(mode) }
     }
+
+    fun toggleFolderIncluded(folderPath: String) {
+        val current = _uiState.value
+        val nextExcluded = FolderExclusionHelper.toggleFolder(
+            targetPath = folderPath,
+            allNodes = current.folderFilterNodes,
+            currentExcluded = current.excludedFolders,
+        )
+        viewModelScope.launch { libraryRepository.setExcludedFolders(nextExcluded) }
+    }
+
+    fun clearExcludedFolders() {
+        viewModelScope.launch { libraryRepository.setExcludedFolders(emptySet()) }
+    }
+
+    private data class UiPrefsBundle(
+        val onlineLyrics: Boolean,
+        val neteaseLyrics: Boolean,
+        val themeMode: AppThemeMode,
+        val folderNodes: List<FolderFilterNode>,
+        val excludedFolders: Set<String>,
+    )
 }

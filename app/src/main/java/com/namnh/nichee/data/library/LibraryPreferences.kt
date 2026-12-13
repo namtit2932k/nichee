@@ -81,6 +81,10 @@ class LibraryPreferences(
         AppThemeMode.entries.firstOrNull { it.name == stored } ?: AppThemeMode.DARK
     }
 
+    val excludedFolders: Flow<Set<String>> = dataStore.data.map { prefs ->
+        prefs[KEY_EXCLUDED_FOLDERS].orEmpty()
+    }
+
     val mediaStoreSyncStamp: Flow<MediaStoreSyncStamp> = dataStore.data.map { prefs ->
         MediaStoreSyncStamp(
             version = prefs[KEY_MS_VERSION].orEmpty(),
@@ -142,6 +146,10 @@ class LibraryPreferences(
         dataStore.edit { it[KEY_THEME_MODE] = mode.name }
     }
 
+    suspend fun setExcludedFolders(paths: Set<String>) {
+        dataStore.edit { it[KEY_EXCLUDED_FOLDERS] = paths }
+    }
+
     suspend fun saveMediaStoreSyncStamp(stamp: MediaStoreSyncStamp) {
         dataStore.edit { prefs ->
             prefs[KEY_MS_VERSION] = stamp.version
@@ -173,6 +181,7 @@ class LibraryPreferences(
         private val KEY_ONLINE_LYRICS = booleanPreferencesKey("online_lyrics_enabled")
         private val KEY_NETEASE_LYRICS = booleanPreferencesKey("netease_lyrics_enabled")
         private val KEY_THEME_MODE = stringPreferencesKey("app_theme_mode")
+        private val KEY_EXCLUDED_FOLDERS = stringSetPreferencesKey("excluded_folders")
         private val KEY_LAST_QUEUE_IDS = stringPreferencesKey("last_queue_ids")
         private val KEY_LAST_QUEUE_INDEX = intPreferencesKey("last_queue_index")
         private val KEY_LAST_POSITION_MS = longPreferencesKey("last_position_ms")

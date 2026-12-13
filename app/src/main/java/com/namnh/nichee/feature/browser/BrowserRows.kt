@@ -1,7 +1,9 @@
 package com.namnh.nichee.feature.browser
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,17 +34,22 @@ import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.LibraryCategoryGroup
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FolderRow(
     folder: FolderNode,
     isSelectionMode: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

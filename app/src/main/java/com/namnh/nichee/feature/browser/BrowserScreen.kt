@@ -20,10 +20,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -33,9 +34,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -48,6 +53,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Album
+import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.domain.LibraryBrowseMode
@@ -73,39 +79,59 @@ fun BrowserScreen(
     onRescan: () -> Unit,
     onSelectBrowseMode: (LibraryBrowseMode) -> Unit = {},
     onOpenCategoryGroup: (LibraryCategoryGroup, ScrollAnchor) -> Unit = { _, _ -> },
+    onExcludeFolder: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val listState = rememberLazyListState()
+    val collapsibleRangePx = with(LocalDensity.current) { BrowserHeaderMetrics.CollapsibleRange.toPx() }
+    val listStateCache = remember { HashMap<String, LazyListState>() }
+    val headerOffsetCache = remember { HashMap<String, Float>() }
+    val headerOffsetState = remember { mutableFloatStateOf(0f) }
+    var lastDestinationKey by remember { mutableStateOf(state.destinationKey) }
+    var folderMenuTarget by remember { mutableStateOf<FolderNode?>(null) }
+
+    // Synchronously persist outgoing header offset & restore incoming destination's exact offset
+    if (lastDestinationKey != state.destinationKey) {
+        headerOffsetCache[lastDestinationKey] = headerOffsetState.floatValue
+        val isFreshAlbum = state.screenMode == BrowserScreenMode.ALBUM_DETAIL &&
+            state.pendingScrollAnchor.firstVisibleItemIndex == 0 &&
+            state.pendingScrollAnchor.firstVisibleItemScrollOffset == 0
+        if (isFreshAlbum) {
+            listStateCache[state.destinationKey] = LazyListState(0, 0)
+            headerOffsetState.floatValue = 0f
+        } else {
+            val savedOffset = headerOffsetCache[state.destinationKey]
+            headerOffsetState.floatValue = savedOffset?.coerceIn(-collapsibleRangePx, 0f) ?: 0f
+        }
+        lastDestinationKey = state.destinationKey
+    }
+
+    val activeListState = listStateCache.getOrPut(state.destinationKey) {
+        LazyListState(
+            firstVisibleItemIndex = state.pendingScrollAnchor.firstVisibleItemIndex.coerceAtLeast(0),
+            firstVisibleItemScrollOffset = state.pendingScrollAnchor.firstVisibleItemScrollOffset.coerceAtLeast(0),
+        )
+    }
+    val latestActiveListState by rememberUpdatedState(activeListState)
+
     val currentScrollAnchor: () -> ScrollAnchor = {
         ScrollAnchor(
-            firstVisibleItemIndex = listState.firstVisibleItemIndex,
-            firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
+            firstVisibleItemIndex = latestActiveListState.firstVisibleItemIndex,
+            firstVisibleItemScrollOffset = latestActiveListState.firstVisibleItemScrollOffset,
         )
     }
 
-    val collapsibleRangePx = with(LocalDensity.current) { BrowserHeaderMetrics.CollapsibleRange.toPx() }
-    val headerOffsetState = remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(state.destinationKey, state.scrollRestoreToken) {
-        val anchor = state.pendingScrollAnchor
-        listState.scrollToItem(
-            index = anchor.firstVisibleItemIndex.coerceAtLeast(0),
-            scrollOffset = anchor.firstVisibleItemScrollOffset.coerceAtLeast(0),
-        )
-        headerOffsetState.floatValue = if (anchor.firstVisibleItemIndex > 0 || anchor.firstVisibleItemScrollOffset > 0) {
-            -collapsibleRangePx
-        } else {
-            0f
-        }
+    SideEffect {
+        headerOffsetCache[state.destinationKey] = headerOffsetState.floatValue
     }
 
-    val headerNestedScroll = remember(listState, collapsibleRangePx) {
+    val headerNestedScroll = remember(collapsibleRangePx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 val dy = available.y
                 val current = headerOffsetState.floatValue
+                val list = latestActiveListState
                 // Scrolling up: smoothly collapse header pixel-for-pixel before scrolling list
-                if (dy < 0f && current > -collapsibleRangePx && (listState.canScrollForward || listState.canScrollBackward)) {
+                if (dy < 0f && current > -collapsibleRangePx && (list.canScrollForward || list.canScrollBackward)) {
                     val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
                     headerOffsetState.floatValue = next
                     return Offset(0f, next - current)
@@ -113,8 +139,8 @@ fun BrowserScreen(
                 // Pulling down at very top of list: smoothly expand header pixel-for-pixel
                 if (dy > 0f &&
                     current < 0f &&
-                    listState.firstVisibleItemIndex == 0 &&
-                    listState.firstVisibleItemScrollOffset == 0
+                    list.firstVisibleItemIndex == 0 &&
+                    list.firstVisibleItemScrollOffset == 0
                 ) {
                     val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
                     headerOffsetState.floatValue = next
@@ -238,8 +264,16 @@ fun BrowserScreen(
                 label = "browser_level_transition",
                 modifier = Modifier.fillMaxSize(),
             ) { pageState ->
+                val pageListState = remember(pageState.destinationKey) {
+                    listStateCache.getOrPut(pageState.destinationKey) {
+                        LazyListState(
+                            firstVisibleItemIndex = pageState.pendingScrollAnchor.firstVisibleItemIndex.coerceAtLeast(0),
+                            firstVisibleItemScrollOffset = pageState.pendingScrollAnchor.firstVisibleItemScrollOffset.coerceAtLeast(0),
+                        )
+                    }
+                }
                 LazyColumn(
-                    state = listState,
+                    state = pageListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
                 ) {
@@ -260,6 +294,11 @@ fun BrowserScreen(
                                             onToggleSelectKey(itemKey)
                                         } else {
                                             onOpenFolder(folder.path, currentScrollAnchor())
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (!pageState.isSelectionMode) {
+                                            folderMenuTarget = folder
                                         }
                                     },
                                 )
@@ -377,6 +416,36 @@ fun BrowserScreen(
                 }
             }
         }
+    }
+
+    val targetFolder = folderMenuTarget
+    if (targetFolder != null) {
+        AlertDialog(
+            onDismissRequest = { folderMenuTarget = null },
+            title = { Text(text = targetFolder.name) },
+            text = {
+                Text(
+                    text = stringResource(R.string.folder_exclude_confirm_body, targetFolder.path),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onExcludeFolder(targetFolder.path)
+                        folderMenuTarget = null
+                    },
+                ) {
+                    Text(text = stringResource(R.string.folder_action_exclude))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { folderMenuTarget = null }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 

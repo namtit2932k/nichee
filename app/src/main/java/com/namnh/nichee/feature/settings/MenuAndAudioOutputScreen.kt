@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,19 +13,37 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +51,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
@@ -41,6 +63,9 @@ import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.domain.AudioTextFormatter
+import com.namnh.nichee.domain.FolderExclusionHelper
+import com.namnh.nichee.domain.FolderFilterNode
+import com.namnh.nichee.domain.FolderSelectionState
 import com.namnh.nichee.playback.ActualOutputFormat
 import com.namnh.nichee.playback.AudioOutputInfo
 import com.namnh.nichee.playback.AudioRouteType
@@ -48,7 +73,7 @@ import com.namnh.nichee.playback.PlaybackUiState
 import com.namnh.nichee.playback.SupportedMixerFormat
 import com.namnh.nichee.playback.UsbMixerMode
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MenuAndAudioOutputScreen(
     settingsState: SettingsUiState,
@@ -60,12 +85,15 @@ fun MenuAndAudioOutputScreen(
     onToggleOnlineLyrics: (Boolean) -> Unit = {},
     onToggleNeteaseLyrics: (Boolean) -> Unit = {},
     onSelectThemeMode: (AppThemeMode) -> Unit = {},
+    onToggleFolderIncluded: (String) -> Unit = {},
+    onClearExcludedFolders: () -> Unit = {},
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
     onSelectLanguage: (AppLanguage) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val outputInfo = playbackState.audioOutputInfo
     val currentTrack = playbackState.currentTrack
+    var showFolderPicker by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -116,26 +144,59 @@ fun MenuAndAudioOutputScreen(
             }
         }
 
-        // Section 1: Library root folder & scan
+        // Section 1: Compact Music library entry -> opens dedicated subfolder picker sheet
         SectionCard(title = stringResource(R.string.menu_library_section)) {
-            Text(
-                text = "${stringResource(R.string.menu_root_folder)} (${stringResource(R.string.library_track_count, settingsState.totalTrackCount)})",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(top = 6.dp),
+            val rootDisplay = settingsState.rootFolder.ifBlank { stringResource(R.string.root_folder_all) }
+            val hiddenCount = settingsState.excludedFolders.size
+            val summaryText = if (hiddenCount > 0) {
+                stringResource(
+                    R.string.menu_folders_summary_excluded,
+                    rootDisplay,
+                    hiddenCount,
+                    settingsState.totalTrackCount,
+                )
+            } else {
+                stringResource(
+                    R.string.menu_folders_summary,
+                    rootDisplay,
+                    settingsState.totalTrackCount,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { showFolderPicker = true }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                settingsState.availableRootFolders.forEach { folder ->
-                    val label = folder.ifBlank { stringResource(R.string.root_folder_all) }
-                    FilterChip(
-                        selected = folder.equals(settingsState.rootFolder, ignoreCase = true),
-                        onClick = { onSelectRootFolder(folder) },
-                        label = { Text(text = label) },
+                Icon(
+                    imageVector = Icons.Rounded.Folder,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.menu_music_folders_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Spacer(modifier = Modifier.height(10.dp))
             Button(
@@ -356,6 +417,233 @@ fun MenuAndAudioOutputScreen(
                     enabled = settingsState.onlineLyricsEnabled,
                 )
             }
+        }
+    }
+
+    if (showFolderPicker) {
+        MusicFoldersPickerSheet(
+            rootFolder = settingsState.rootFolder,
+            availableRootFolders = settingsState.availableRootFolders,
+            nodes = settingsState.folderFilterNodes,
+            excludedFolders = settingsState.excludedFolders,
+            totalIncludedTracks = settingsState.totalTrackCount,
+            onSelectRootFolder = onSelectRootFolder,
+            onToggleFolderIncluded = onToggleFolderIncluded,
+            onResetAll = onClearExcludedFolders,
+            onDismiss = { showFolderPicker = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun MusicFoldersPickerSheet(
+    rootFolder: String,
+    availableRootFolders: List<String>,
+    nodes: List<FolderFilterNode>,
+    excludedFolders: Set<String>,
+    totalIncludedTracks: Int,
+    onSelectRootFolder: (String) -> Unit,
+    onToggleFolderIncluded: (String) -> Unit,
+    onResetAll: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var expandedPaths by remember(rootFolder) { mutableStateOf(emptySet<String>()) }
+
+    // Only display root-level children + descendants whose ancestors are all expanded
+    val visibleNodes = remember(nodes, expandedPaths) {
+        val visible = ArrayList<FolderFilterNode>()
+        nodes.forEach { node ->
+            if (node.depth == 0) {
+                visible.add(node)
+            } else {
+                var ancestor = node.parentPath
+                var allAncestorsExpanded = true
+                while (ancestor != null) {
+                    if (ancestor !in expandedPaths) {
+                        allAncestorsExpanded = false
+                        break
+                    }
+                    ancestor = nodes.firstOrNull { it.path == ancestor }?.parentPath
+                }
+                if (allAncestorsExpanded) visible.add(node)
+            }
+        }
+        visible
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .heightIn(max = 580.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.menu_music_folders_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = stringResource(R.string.library_track_count, totalIncludedTracks),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (excludedFolders.isNotEmpty()) {
+                    TextButton(onClick = onResetAll) {
+                        Text(text = stringResource(R.string.folder_picker_select_all))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.action_done))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.menu_root_folder),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
+            ) {
+                availableRootFolders.forEach { folder ->
+                    val label = folder.ifBlank { stringResource(R.string.root_folder_all) }
+                    FilterChip(
+                        selected = folder.equals(rootFolder, ignoreCase = true),
+                        onClick = { onSelectRootFolder(folder) },
+                        label = { Text(text = label) },
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            if (visibleNodes.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.folder_picker_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .padding(vertical = 6.dp),
+                ) {
+                    items(visibleNodes, key = { it.path }) { node ->
+                        val state = FolderExclusionHelper.selectionStateFor(
+                            nodePath = node.path,
+                            allNodes = nodes,
+                            excludedPaths = excludedFolders,
+                        )
+                        val toggleState = when (state) {
+                            FolderSelectionState.INCLUDED -> ToggleableState.On
+                            FolderSelectionState.PARTIAL -> ToggleableState.Indeterminate
+                            FolderSelectionState.EXCLUDED -> ToggleableState.Off
+                        }
+                        val isExpanded = node.path in expandedPaths
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (node.hasChildren) {
+                                        expandedPaths = if (isExpanded) {
+                                            expandedPaths - node.path
+                                        } else {
+                                            expandedPaths + node.path
+                                        }
+                                    } else {
+                                        onToggleFolderIncluded(node.path)
+                                    }
+                                }
+                                .padding(
+                                    start = (node.depth * 18).dp,
+                                    end = 4.dp,
+                                    top = 2.dp,
+                                    bottom = 2.dp,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (node.hasChildren) {
+                                IconButton(
+                                    onClick = {
+                                        expandedPaths = if (isExpanded) {
+                                            expandedPaths - node.path
+                                        } else {
+                                            expandedPaths + node.path
+                                        }
+                                    },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (isExpanded) {
+                                            Icons.Rounded.ExpandLess
+                                        } else {
+                                            Icons.Rounded.ExpandMore
+                                        },
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.width(34.dp))
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = node.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (state == FolderSelectionState.EXCLUDED) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onBackground
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(R.string.library_track_count, node.totalTrackCount),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            TriStateCheckbox(
+                                state = toggleState,
+                                onClick = { onToggleFolderIncluded(node.path) },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 }

@@ -5,6 +5,8 @@ import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.db.TrackDao
 import com.namnh.nichee.data.scanner.MediaStoreScanner
 import com.namnh.nichee.data.scanner.PathNormalizer
+import com.namnh.nichee.domain.FolderExclusionHelper
+import com.namnh.nichee.domain.FolderFilterNode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,20 +32,35 @@ class LibraryRepository(
 
     val rootFolderFlow: Flow<String> = preferences.rootFolderPath
     val folderViewModesFlow: Flow<Map<String, FolderViewMode>> = preferences.folderViewModes
+    val excludedFoldersFlow: Flow<Set<String>> = preferences.excludedFolders
 
     /**
-     * Tracks filtered by the user's selected root folder (default "Music").
+     * Tracks filtered by the user's selected root folder (default "Music") minus any excluded subfolders.
      */
     val libraryTracksFlow: Flow<List<Track>> = combine(
         allTracksFlow,
         rootFolderFlow,
+        excludedFoldersFlow,
+    ) { allTracks, rootFolder, excludedFolders ->
+        FolderExclusionHelper.filterTracks(
+            tracks = allTracks,
+            rootFolder = rootFolder,
+            excludedPaths = excludedFolders,
+        )
+    }
+
+    /**
+     * Full navigable subfolder tree under the selected root folder (including currently excluded folders)
+     * so the Settings folder picker lets users toggle any folder or subfolder cleanly.
+     */
+    val folderFilterTreeFlow: Flow<List<FolderFilterNode>> = combine(
+        allTracksFlow,
+        rootFolderFlow,
     ) { allTracks, rootFolder ->
-        if (rootFolder.isBlank()) {
-            allTracks
-        } else {
-            val filtered = allTracks.filter { PathNormalizer.isUnderRoot(it.relativeFolderPath, rootFolder) }
-            filtered
-        }
+        FolderExclusionHelper.buildFolderTreeNodes(
+            tracksInRoot = allTracks,
+            rootFolder = rootFolder,
+        )
     }
 
     /**
@@ -105,5 +122,24 @@ class LibraryRepository(
 
     suspend fun setFolderViewMode(folderPath: String, mode: FolderViewMode) {
         preferences.setFolderViewMode(PathNormalizer.normalizeRelativePath(folderPath), mode)
+    }
+
+    suspend fun setExcludedFolders(paths: Set<String>) {
+        val normalized = paths
+            .map { PathNormalizer.normalizeRelativePath(it) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        preferences.setExcludedFolders(normalized)
+    }
+
+    suspend fun excludeFolder(folderPath: String) {
+        val norm = PathNormalizer.normalizeRelativePath(folderPath)
+        if (norm.isEmpty()) return
+        val current = preferences.excludedFolders.first()
+        val updated = current
+            .filterNot { PathNormalizer.isUnderRoot(it, norm) }
+            .toMutableSet()
+            .apply { add(norm) }
+        preferences.setExcludedFolders(updated)
     }
 }

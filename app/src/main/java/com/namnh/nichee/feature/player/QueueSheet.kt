@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -76,7 +77,13 @@ fun QueueBottomSheet(
                     )
                 }
             } else {
-                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                val queueListState = rememberLazyListState(
+                    initialFirstVisibleItemIndex = (currentIndex - 1).coerceAtLeast(0),
+                )
+                LazyColumn(
+                    state = queueListState,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     itemsIndexed(
                         items = queue,
                         key = { index, track -> "${track.id}_$index" },

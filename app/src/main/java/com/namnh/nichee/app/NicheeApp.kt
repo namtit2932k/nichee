@@ -263,6 +263,7 @@ private fun NicheeMainContent(
                         onRescan = browserViewModel::rescanLibrary,
                         onSelectBrowseMode = browserViewModel::selectBrowseMode,
                         onOpenCategoryGroup = browserViewModel::openCategoryGroup,
+                        onExcludeFolder = browserViewModel::excludeFolder,
                     )
 
                     MainTab.EQUALIZER -> EqualizerPlaceholderScreen()
@@ -294,6 +295,8 @@ private fun NicheeMainContent(
                         onToggleOnlineLyrics = settingsViewModel::setOnlineLyricsEnabled,
                         onToggleNeteaseLyrics = settingsViewModel::setNeteaseLyricsEnabled,
                         onSelectThemeMode = settingsViewModel::setThemeMode,
+                        onToggleFolderIncluded = settingsViewModel::toggleFolderIncluded,
+                        onClearExcludedFolders = settingsViewModel::clearExcludedFolders,
                         currentLanguage = currentLanguage,
                         onSelectLanguage = onChangeLanguage,
                     )

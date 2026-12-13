@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -49,6 +50,8 @@ fun SearchScreen(
     onPlayTracks: (List<Track>, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val listState = rememberLazyListState()
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -129,6 +132,7 @@ fun SearchScreen(
 
             else -> {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
@@ -183,7 +187,9 @@ private fun SearchAlbumRow(album: Album, onClick: () -> Unit) {
     ) {
         TrackArtwork(trackUri = album.coverTrackUri, contentDescription = album.title, size = 50.dp)
         Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        val listState = rememberLazyListState()
+
+    Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = album.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -213,7 +219,9 @@ private fun SearchTrackRow(track: Track, isCurrent: Boolean, onClick: () -> Unit
     ) {
         TrackArtwork(trackUri = track.contentUri, contentDescription = track.title, size = 46.dp, iconSize = 18.dp)
         Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        val listState = rememberLazyListState()
+
+    Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.titleMedium,

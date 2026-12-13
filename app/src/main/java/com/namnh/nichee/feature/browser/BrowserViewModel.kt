@@ -237,6 +237,12 @@ class BrowserViewModel(
         }
     }
 
+    fun excludeFolder(folderPath: String) {
+        viewModelScope.launch {
+            libraryRepository.excludeFolder(folderPath)
+        }
+    }
+
     fun toggleSelectionMode() {
         val current = selectionState.value
         selectionState.value = if (current.active) {
