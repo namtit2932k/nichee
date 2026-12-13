@@ -2,7 +2,6 @@ package com.namnh.nichee.feature.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,12 +28,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.core.ui.EmptyStateMessage
+import com.namnh.nichee.core.ui.PlayingEqualizerBars
 import com.namnh.nichee.core.ui.TrackArtwork
+import com.namnh.nichee.core.ui.albumCoverCacheKey
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,6 +48,7 @@ fun QueueBottomSheet(
     onSelectIndex: (Int) -> Unit,
     onMoveItem: (Int, Int) -> Unit,
     onRemoveIndex: (Int) -> Unit,
+    isPlaying: Boolean = false,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -64,18 +68,10 @@ fun QueueBottomSheet(
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (queue.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.player_queue_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                EmptyStateMessage(
+                    text = stringResource(R.string.player_queue_empty),
+                    fillMaxSize = false,
+                )
             } else {
                 val queueListState = rememberLazyListState(
                     initialFirstVisibleItemIndex = (currentIndex - 1).coerceAtLeast(0),
@@ -94,7 +90,7 @@ fun QueueBottomSheet(
                                 .fillMaxWidth()
                                 .background(
                                     if (isCurrent) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)
                                     } else {
                                         MaterialTheme.colorScheme.surface
                                     },
@@ -108,12 +104,17 @@ fun QueueBottomSheet(
                                 contentDescription = track.title,
                                 size = 40.dp,
                                 iconSize = 18.dp,
+                                cacheKey = track.albumCoverCacheKey(),
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = track.title,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = if (isCurrent) {
+                                        MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                                    } else {
+                                        MaterialTheme.typography.bodyMedium
+                                    },
                                     color = if (isCurrent) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
@@ -129,6 +130,11 @@ fun QueueBottomSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                            if (isCurrent) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                PlayingEqualizerBars(isPlaying = isPlaying)
+                                Spacer(modifier = Modifier.width(4.dp))
                             }
                             IconButton(
                                 onClick = { if (index > 0) onMoveItem(index, index - 1) },

@@ -7,6 +7,7 @@ import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.library.FolderViewMode
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryGroup
+import com.namnh.nichee.domain.LibrarySortMode
 import com.namnh.nichee.domain.ScrollAnchor
 
 enum class BrowserScreenMode {
@@ -40,16 +41,7 @@ data class BrowserUiState(
     val selectedKeys: Set<String> = emptySet(),
     val scanProgress: ScanProgress = ScanProgress(),
     val pendingScrollAnchor: ScrollAnchor = ScrollAnchor(),
-    val scrollRestoreToken: Int = 0,
     val folderAliases: Map<String, String> = emptyMap(),
     val overriddenTrackIds: Set<Long> = emptySet(),
-) {
-    val allVisibleTracks: List<Track>
-        get() = when (screenMode) {
-            BrowserScreenMode.ALBUM_DETAIL -> activeAlbum?.tracks.orEmpty()
-            BrowserScreenMode.GROUPED_ALBUMS -> albums.flatMap { it.tracks }
-            BrowserScreenMode.TREE -> treeContent?.directTracks.orEmpty()
-            BrowserScreenMode.ALL_TRACKS -> flatTracks
-            BrowserScreenMode.CATEGORY_GROUPS -> categoryGroups.flatMap { it.tracks }
-        }
-}
+    val sortMode: LibrarySortMode = LibrarySortMode.DEFAULT,
+)

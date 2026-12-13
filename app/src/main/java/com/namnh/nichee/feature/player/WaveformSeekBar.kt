@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -99,11 +100,98 @@ internal fun computeInitialSmoothPositionMs(
 }
 
 /**
- * Poweramp-inspired center-playhead scrolling waveform seek bar running at display refresh rate (60/120fps):
+ * Vsync-driven playback clock shared by seek bars (Now Playing waveform & Lyrics slim bar).
+ * Exposes `positionMsState` so Canvas draws read sub-millisecond progress without recomposing parents.
+ */
+@Stable
+internal class SmoothPlaybackClock(initialPositionMs: Double) {
+    val positionMsState = mutableDoubleStateOf(initialPositionMs)
+    var seekGraceUntilElapsedMs: Long = 0L
+
+    fun commitSeek(targetMs: Long, graceMs: Long = SEEK_GRACE_MS) {
+        positionMsState.doubleValue = targetMs.toDouble()
+        seekGraceUntilElapsedMs = SystemClock.elapsedRealtime() + graceMs
+    }
+
+    fun resetTo(positionMs: Double) {
+        seekGraceUntilElapsedMs = 0L
+        positionMsState.doubleValue = positionMs
+    }
+}
+
+@Composable
+internal fun rememberSmoothPlaybackClock(
+    trackId: Long,
+    positionMs: Long,
+    positionUpdatedAtElapsedMs: Long,
+    durationMs: Long,
+    isPlaying: Boolean,
+    isUserScrubbing: Boolean,
+    resetOnTrackChange: Boolean = true,
+): SmoothPlaybackClock {
+    val safeDuration = durationMs.coerceAtLeast(1L)
+    val clock = remember(if (resetOnTrackChange) trackId else Unit) {
+        SmoothPlaybackClock(
+            computeInitialSmoothPositionMs(
+                positionMs = positionMs,
+                positionUpdatedAtElapsedMs = positionUpdatedAtElapsedMs,
+                durationMs = safeDuration,
+                isPlaying = isPlaying,
+            ),
+        )
+    }
+
+    val latestPositionMs by rememberUpdatedState(positionMs)
+    val latestUpdatedAtMs by rememberUpdatedState(positionUpdatedAtElapsedMs)
+    val latestDuration by rememberUpdatedState(safeDuration)
+
+    // Keep static position synced while paused (e.g. external seek or session restore)
+    LaunchedEffect(trackId, positionMs, isPlaying, isUserScrubbing) {
+        if (!isPlaying && !isUserScrubbing && SystemClock.elapsedRealtime() >= clock.seekGraceUntilElapsedMs) {
+            clock.positionMsState.doubleValue = positionMs.coerceIn(0L, safeDuration).toDouble()
+        }
+    }
+
+    // Long-lived display-refresh loop: never cancelled on 250ms position polls
+    LaunchedEffect(trackId, isPlaying, isUserScrubbing) {
+        if (!isPlaying || isUserScrubbing) return@LaunchedEffect
+        var lastFrameNanos = 0L
+        while (isActive) {
+            withFrameNanos { frameNanos ->
+                val dtMs = if (lastFrameNanos == 0L) {
+                    0.0
+                } else {
+                    ((frameNanos - lastFrameNanos) / 1_000_000.0).coerceIn(0.0, MAX_FRAME_DELTA_MS)
+                }
+                lastFrameNanos = frameNanos
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val dur = latestDuration
+                clock.positionMsState.doubleValue = if (nowElapsed < clock.seekGraceUntilElapsedMs) {
+                    (clock.positionMsState.doubleValue + dtMs).coerceIn(0.0, dur.toDouble())
+                } else {
+                    advanceSmoothPlaybackPositionMs(
+                        currentPosMs = clock.positionMsState.doubleValue,
+                        dtMs = dtMs,
+                        reportedPosMs = latestPositionMs,
+                        reportedAtElapsedMs = latestUpdatedAtMs,
+                        nowElapsedMs = nowElapsed,
+                        durationMs = dur,
+                        isPlaying = true,
+                    )
+                }
+            }
+        }
+    }
+
+    return clock
+}
+
+/**
+ * Center-playhead scrolling waveform seek bar running at display refresh rate (60/120fps):
  * - Fixed vertical playhead hairline in the center
  * - Vsync phase-locked sub-pixel conveyor scroll (zero 250ms IPC snaps, draw-phase only)
  * - Exact pixel-level progressive fill as each bar glides across the center playhead needle
- * - Fluid vertical bar-height morph ("growing/shrinking columns") when switching tracks
+ * - Fluid vertical bar-height morph when switching tracks
  * - Instant 1:1 finger tracking when dragging left (forward) or right (rewind)
  */
 @Composable
@@ -126,17 +214,16 @@ fun ScrollingWaveformSeekBar(
 
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
-    val smoothPosState = remember {
-        mutableDoubleStateOf(
-            computeInitialSmoothPositionMs(
-                positionMs = positionMs,
-                positionUpdatedAtElapsedMs = positionUpdatedAtElapsedMs,
-                durationMs = safeDuration,
-                isPlaying = isPlaying,
-            ),
-        )
-    }
-    var seekGraceUntilElapsedMs by remember { mutableLongStateOf(0L) }
+    val clock = rememberSmoothPlaybackClock(
+        trackId = trackId,
+        positionMs = positionMs,
+        positionUpdatedAtElapsedMs = positionUpdatedAtElapsedMs,
+        durationMs = safeDuration,
+        isPlaying = isPlaying,
+        isUserScrubbing = isScrubbing,
+        resetOnTrackChange = false,
+    )
+    val smoothPosState = clock.positionMsState
 
     // Atomic rendered state: Canvas ALWAYS reads renderedBars/renderedDuration so Frame 0 on a
     // track change NEVER flashes NEW -> OLD -> NEW before LaunchedEffect snaps barMorph to 0f.
@@ -182,12 +269,13 @@ fun ScrollingWaveformSeekBar(
             renderedBars = incomingBars
             renderedDuration = safeDuration
             isScrubbing = false
-            seekGraceUntilElapsedMs = 0L
-            smoothPosState.doubleValue = computeInitialSmoothPositionMs(
-                positionMs = latestPositionMs,
-                positionUpdatedAtElapsedMs = latestUpdatedAtMs,
-                durationMs = safeDuration,
-                isPlaying = isPlaying,
+            clock.resetTo(
+                computeInitialSmoothPositionMs(
+                    positionMs = latestPositionMs,
+                    positionUpdatedAtElapsedMs = latestUpdatedAtMs,
+                    durationMs = safeDuration,
+                    isPlaying = isPlaying,
+                ),
             )
             barMorph.snapTo(0f)
             barMorph.animateTo(
@@ -199,44 +287,6 @@ fun ScrollingWaveformSeekBar(
             )
         } else {
             renderedDuration = safeDuration
-        }
-    }
-
-    // Keep static position synced while paused (e.g. external seek or session restore)
-    LaunchedEffect(trackId, positionMs, isPlaying, isScrubbing) {
-        if (!isPlaying && !isScrubbing && SystemClock.elapsedRealtime() >= seekGraceUntilElapsedMs) {
-            smoothPosState.doubleValue = positionMs.coerceIn(0L, safeDuration).toDouble()
-        }
-    }
-
-    // Long-lived 60/120fps vsync loop: NEVER cancelled on 250ms position polls -> zero stutter/recomposition churn
-    LaunchedEffect(trackId, isPlaying, isScrubbing) {
-        if (!isPlaying || isScrubbing) return@LaunchedEffect
-        var lastFrameNanos = 0L
-        while (isActive) {
-            withFrameNanos { frameNanos ->
-                val dtMs = if (lastFrameNanos == 0L) {
-                    0.0
-                } else {
-                    ((frameNanos - lastFrameNanos) / 1_000_000.0).coerceIn(0.0, MAX_FRAME_DELTA_MS)
-                }
-                lastFrameNanos = frameNanos
-                val nowElapsed = SystemClock.elapsedRealtime()
-                val dur = latestDuration
-                smoothPosState.doubleValue = if (nowElapsed < seekGraceUntilElapsedMs) {
-                    (smoothPosState.doubleValue + dtMs).coerceIn(0.0, dur.toDouble())
-                } else {
-                    advanceSmoothPlaybackPositionMs(
-                        currentPosMs = smoothPosState.doubleValue,
-                        dtMs = dtMs,
-                        reportedPosMs = latestPositionMs,
-                        reportedAtElapsedMs = latestUpdatedAtMs,
-                        nowElapsedMs = nowElapsed,
-                        durationMs = dur,
-                        isPlaying = true,
-                    )
-                }
-            }
         }
     }
 
@@ -282,8 +332,7 @@ fun ScrollingWaveformSeekBar(
                         },
                         onDragEnd = {
                             val targetMs = (scrubFraction * latestDuration).toLong().coerceIn(0L, latestDuration)
-                            smoothPosState.doubleValue = targetMs.toDouble()
-                            seekGraceUntilElapsedMs = SystemClock.elapsedRealtime() + SEEK_GRACE_MS
+                            clock.commitSeek(targetMs)
                             latestOnSeekTo(targetMs)
                             isScrubbing = false
                         },
@@ -302,8 +351,7 @@ fun ScrollingWaveformSeekBar(
                         val deltaFraction = dxFromCenter / totalWaveWidthPx
                         val targetFraction = (currentFrac + deltaFraction).coerceIn(0f, 1f)
                         val targetMs = (targetFraction * latestDuration).toLong().coerceIn(0L, latestDuration)
-                        smoothPosState.doubleValue = targetMs.toDouble()
-                        seekGraceUntilElapsedMs = SystemClock.elapsedRealtime() + SEEK_GRACE_MS
+                        clock.commitSeek(targetMs)
                         latestOnSeekTo(targetMs)
                     }
                 },
@@ -332,7 +380,7 @@ fun ScrollingWaveformSeekBar(
                 val morphT = barMorph.value
 
                 if (morphT < 0.999f) {
-                    // Fluid Poweramp-style vertical bar morphing across track changes (zero Frame-0 flash)
+                    // Fluid vertical bar morphing across track changes (zero Frame-0 flash)
                     val baseIdx = currentBarFloat.roundToInt()
                     val subOffset = (baseIdx - currentBarFloat) * barStepPx
                     for (slot in -visibleHalfBars..visibleHalfBars) {

@@ -1,5 +1,7 @@
 package com.namnh.nichee.feature.settings
 
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,7 +32,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -40,6 +43,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
@@ -52,13 +57,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
 import com.namnh.nichee.app.AppLanguage
+import com.namnh.nichee.core.ui.EmptyStateMessage
+import com.namnh.nichee.core.ui.NicheePillButton
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.ReplayGainMode
@@ -144,8 +153,33 @@ fun MenuAndAudioOutputScreen(
             }
         }
 
-        // Section 1: Compact Music library entry -> opens dedicated subfolder picker sheet
-        SectionCard(title = stringResource(R.string.menu_library_section)) {
+        // Section 1: Music library with compact inline Rescan button
+        SectionCard(
+            title = stringResource(R.string.menu_library_section),
+            headerAction = {
+                val rescanEnabled = !settingsState.scanProgress.isScanning
+                val contentAlpha = if (rescanEnabled) 1f else 0.45f
+                NicheePillButton(
+                    onClick = onRescanLibrary,
+                    enabled = rescanEnabled,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.action_rescan),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = contentAlpha),
+                    )
+                }
+            },
+        ) {
             val rootDisplay = settingsState.rootFolder.ifBlank { stringResource(R.string.root_folder_all) }
             val hiddenCount = settingsState.excludedFolders.size
             val summaryText = if (hiddenCount > 0) {
@@ -198,15 +232,8 @@ fun MenuAndAudioOutputScreen(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Button(
-                onClick = onRescanLibrary,
-                enabled = !settingsState.scanProgress.isScanning,
-            ) {
-                Text(text = stringResource(R.string.scan_library))
-            }
             if (settingsState.scanProgress.isScanning) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text(
                     text = stringResource(
@@ -281,29 +308,13 @@ fun MenuAndAudioOutputScreen(
                 modifier = Modifier.padding(vertical = 10.dp),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = stringResource(R.string.output_bit_perfect_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = stringResource(R.string.output_bit_perfect_subtitle),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = settingsState.bitPerfectEnabled,
-                    onCheckedChange = onToggleBitPerfect,
-                    enabled = outputInfo.bitPerfectApiSupported,
-                )
-            }
+            SettingSwitchRow(
+                title = stringResource(R.string.output_bit_perfect_title),
+                subtitle = stringResource(R.string.output_bit_perfect_subtitle),
+                checked = settingsState.bitPerfectEnabled,
+                onCheckedChange = onToggleBitPerfect,
+                enabled = outputInfo.bitPerfectApiSupported,
+            )
 
             val bitPerfectStatus = when {
                 !outputInfo.bitPerfectApiSupported -> stringResource(R.string.output_bit_perfect_old_api)
@@ -364,60 +375,26 @@ fun MenuAndAudioOutputScreen(
 
         // Section 4: Lyrics sources & offline mode control
         SectionCard(title = stringResource(R.string.menu_lyrics_section)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = stringResource(R.string.menu_lyrics_online_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = stringResource(R.string.menu_lyrics_online_subtitle),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = settingsState.onlineLyricsEnabled,
-                    onCheckedChange = onToggleOnlineLyrics,
-                )
-            }
+            SettingSwitchRow(
+                title = stringResource(R.string.menu_lyrics_online_title),
+                subtitle = stringResource(R.string.menu_lyrics_online_subtitle),
+                checked = settingsState.onlineLyricsEnabled,
+                onCheckedChange = onToggleOnlineLyrics,
+            )
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant,
                 modifier = Modifier.padding(vertical = 10.dp),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = stringResource(R.string.menu_lyrics_netease_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (settingsState.onlineLyricsEnabled) {
-                            MaterialTheme.colorScheme.onBackground
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                    Text(
-                        text = stringResource(R.string.menu_lyrics_netease_subtitle),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = settingsState.neteaseLyricsEnabled,
-                    onCheckedChange = onToggleNeteaseLyrics,
-                    enabled = settingsState.onlineLyricsEnabled,
-                )
-            }
+            SettingSwitchRow(
+                title = stringResource(R.string.menu_lyrics_netease_title),
+                subtitle = stringResource(R.string.menu_lyrics_netease_subtitle),
+                checked = settingsState.neteaseLyricsEnabled,
+                onCheckedChange = onToggleNeteaseLyrics,
+                enabled = settingsState.onlineLyricsEnabled,
+            )
         }
+
+        AppAboutFooter()
     }
 
     if (showFolderPicker) {
@@ -536,18 +513,10 @@ private fun MusicFoldersPickerSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             if (visibleNodes.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.folder_picker_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                EmptyStateMessage(
+                    text = stringResource(R.string.folder_picker_empty),
+                    fillMaxSize = false,
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier
@@ -649,8 +618,107 @@ private fun MusicFoldersPickerSheet(
 }
 
 @Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onBackground
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            colors = nicheeSwitchColors(),
+        )
+    }
+}
+
+@Composable
+private fun nicheeSwitchColors(): SwitchColors {
+    val cs = MaterialTheme.colorScheme
+    return SwitchDefaults.colors(
+        checkedThumbColor = cs.onPrimary,
+        checkedTrackColor = cs.primary,
+        checkedBorderColor = cs.primary,
+        uncheckedThumbColor = cs.onSurfaceVariant,
+        uncheckedTrackColor = cs.surfaceVariant,
+        uncheckedBorderColor = cs.outline,
+        disabledCheckedThumbColor = cs.onPrimary.copy(alpha = 0.5f),
+        disabledCheckedTrackColor = cs.primary.copy(alpha = 0.35f),
+        disabledUncheckedThumbColor = cs.onSurfaceVariant.copy(alpha = 0.45f),
+        disabledUncheckedTrackColor = cs.surfaceVariant.copy(alpha = 0.5f),
+        disabledUncheckedBorderColor = cs.outline.copy(alpha = 0.4f),
+    )
+}
+
+@Composable
+private fun AppAboutFooter() {
+    val context = LocalContext.current
+    val versionName = remember(context) {
+        try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(0),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            info.versionName.orEmpty().ifBlank { "1.0" }
+        } catch (_: Exception) {
+            "1.0"
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.about_app_version, stringResource(R.string.app_name), versionName),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.about_developer, DEVELOPER_HANDLE),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+        )
+    }
+}
+
+private const val DEVELOPER_HANDLE = "sickyturtlez"
+
+@Composable
 private fun SectionCard(
     title: String,
+    headerAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Surface(
@@ -659,12 +727,23 @@ private fun SectionCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = 10.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (headerAction != null) {
+                    headerAction()
+                }
+            }
             content()
         }
     }

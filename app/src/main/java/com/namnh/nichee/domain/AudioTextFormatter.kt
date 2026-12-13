@@ -28,8 +28,7 @@ object AudioTextFormatter {
     }
 
     /**
-     * Formats the Now Playing technical line per PROJECT.md:
-     * e.g. "FLAC · 24 bit · 96 kHz · 2840 kbps"
+     * Formats the Now Playing technical line: e.g. "FLAC · 24 bit · 96 kHz · 2840 kbps"
      */
     fun formatTechnicalLine(track: Track): String {
         val parts = ArrayList<String>(4)
@@ -39,4 +38,24 @@ object AudioTextFormatter {
         if (track.bitrateKbps > 0) parts.add("${track.bitrateKbps} kbps")
         return parts.joinToString(" · ")
     }
+
+    /**
+     * Formats a compact row format badge (e.g. "FLAC · 24 bit" or "MP3").
+     */
+    fun formatTrackFormatBadge(track: Track): String = buildString {
+        append(track.formatLabel)
+        if (track.bitDepth > 0) append(" · ${track.bitDepth} bit")
+    }
+
+    /**
+     * Joins artist and album consistently across Library, Search, and Now Playing.
+     */
+    fun formatTrackSubtitle(
+        track: Track,
+        unknownArtist: String,
+        separator: String = " - ",
+    ): String = listOf(track.effectiveArtist, track.album)
+        .filter { it.isNotBlank() }
+        .joinToString(separator)
+        .ifBlank { unknownArtist }
 }

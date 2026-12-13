@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/assets/banner.png" alt="nichee — Pure Local Music Player for Android" width="100%" />
+<img src="docs/assets/banner.png" alt="nichee local music player for Android" width="100%" />
 
 <br />
 
 # nichee
 
-**A fast, warm, ad-free local music player for Android — built for people who own their music.**
+**A simple, fast offline music player for Android. No ads, no accounts, and under 4 MB.**
 
 <p>
   <b>🌐 Language:</b> <b>English</b> · <a href="README.vi.md">Tiếng Việt</a>
@@ -25,103 +25,101 @@
 </p>
 
 <p>
-  <a href="#-download--install">⬇️ Download APK</a> •
-  <a href="#-what-makes-nichee-special">✨ Highlights</a> •
-  <a href="#-screenshots">📱 Screenshots</a> •
-  <a href="#-hi-res-usb-dac-ready">🎧 USB DAC</a>
+  <a href="#-download">⬇️ Download</a> ·
+  <a href="#-what-it-does">✨ Features</a> ·
+  <a href="#-screenshots">📱 Screenshots</a> ·
+  <a href="#-usb-c-dac-support">🎧 USB DAC</a>
 </p>
 
 </div>
 
 ---
 
-## 💡 Meet **nichee**
+## 👋 About nichee
 
-If you keep your own library of **FLAC, MP3, M4A, or WAV** songs neatly organized in folders on your phone, **nichee** is made for you.
+If you keep your own FLAC, MP3, M4A, or WAV music in folders on your phone, **nichee** lets you play it without clutter.
 
-No accounts, no ads, no clutter, and it takes less than **4 MB** of storage. Your music files stay completely untouched — **nichee** only reads them so you can sit back and listen.
+It opens a 3,500-song library in under a second, plays smoothly at 120Hz, and never touches your files. Everything stays on your phone.
 
 ---
 
-## ✨ What makes nichee special?
+## ✨ What it does
 
-- 🗂️ **Instant Folder & Album Browsing**
-  - Open any folder (like `Modern` or `Prog`) and see every album inside right away — no endless tapping through nested folders.
-  - Multi-disc albums (`CD1/CD2`, `Disc 1/2`, `(One)/(Two)`, `Side A/B`) are automatically combined into one clean album with proper track order.
-  - Switch anytime between **Folders** (default), **All Tracks**, **Albums**, **Artists**, **Genres**, and **Years**, plus instant search across thousands of songs.
+### 🗂️ Organizes your folders the way you expect
+- Keeps your folder structure intact and groups albums cleanly inside each folder.
+- Merges multi-disc albums (`CD1/CD2`, `Part 1/2`, `Side A/B`) into one album automatically.
+- Browse by **Folders**, **All tracks**, **Albums**, **Artists**, **Genres**, or **Years**, with instant search and sort options.
+- Pick exactly which subfolders to show or hide in **Settings > Music folders**.
 
-- 🎧 **Studio-Quality Sound & USB-C DAC Support**
-  - Plays high-resolution **FLAC** (16-bit & 24-bit up to 192 kHz) seamlessly without gaps between songs.
-  - Plug in an external **USB-C DAC or headphones** (Android 14+) and turn on **Original quality for USB-C DAC** in Settings to keep your music's original quality intact without Android altering it.
-  - Built-in **Volume Leveling** keeps overly loud songs comfortable between tracks.
+### ✏️ Fix names without touching your files
+- Long-press any **folder** to rename it inside the app or hide it from the library.
+- Long-press any **album** or **song** to fix titles, artists, years, or genres.
+- Every edit is saved inside nichee only. Your original music files and folders are never modified, moved, or deleted.
 
-- 🎤 **Fullscreen Synced Lyrics**
-  - Swipe up from the bottom of Now Playing for a **big, clean, Spotify-style fullscreen lyrics view** — tap any line to jump straight to that part of the song.
-  - Works with your local `.lrc` files and embedded song tags first, and can optionally find synced lyrics online (including word-by-word lyrics) and save them on your phone for offline listening next time.
+### 🎵 Clean player, dark OLED look, and full landscape mode
+- Pure black **OLED Dark** theme, crisp **Light** theme, or **Follow device** in Settings.
+- Smooth scrolling waveform seek bar and swipeable album covers.
+- Full **landscape layout** for both phones and tablets.
+- Switch between **English** and **Tiếng Việt** directly in Settings.
 
-- 🌊 **Smooth Scrolling Waveform & Fluid Gestures**
-  - Scrub through any song with a responsive **center-playhead scrolling waveform bar** — drag left or right to glide straight to your favorite moment.
-  - Large near-edge-to-edge album art with smooth swipe animations, true pitch-black **OLED Dark** mode, plus crisp **Light** and **System** themes in Settings.
+### 🎤 Synced lyrics
+- Reads local `.lrc` files and embedded lyrics first.
+- Optionally finds synced lyrics online and caches them on your phone for offline listening next time.
+- Turn online lyrics off in Settings anytime to keep the app 100% offline.
 
-- ⚡ **Fast, Lightweight & Private**
-  - Opens a 3,500+ song library in **under 1 second** and skips unnecessary rescanning when your music hasn't changed.
-  - **English & Tiếng Việt** built in — switch languages anytime in Settings.
-  - Zero ads, zero analytics, zero accounts. Turn off online lyrics in Settings to run **100% offline**.
+### 🎧 Clear sound for headphones and USB-C DACs
+- Plays gapless FLAC up to 24-bit / 192 kHz with optional volume leveling between loud and quiet songs.
+- On Android 14+, sends native sample rates straight to external USB-C DACs without forcing audio to 48 kHz.
 
 ---
 
 ## 📱 Screenshots
 
-*Captured directly on a real phone with a 3,500+ FLAC library and external USB-C DAC:*
-
 <div align="center">
 <table>
   <tr>
-    <td align="center"><img src="docs/assets/screenshots/01_library_folders.png" width="210" alt="Library & 6 Browse Modes" /><br /><sub><b>🗂️ Library & 6 Browse Modes</b></sub></td>
-    <td align="center"><img src="docs/assets/screenshots/02_modern_albums.png" width="210" alt="Clean Album Grouping" /><br /><sub><b>💿 Clean Album Grouping</b></sub></td>
-    <td align="center"><img src="docs/assets/screenshots/03_now_playing.png" width="210" alt="Now Playing with Waveform" /><br /><sub><b>🌊 Now Playing & Waveform</b></sub></td>
+    <td align="center"><img src="docs/assets/screenshots/01_library_folders.png" width="210" alt="Library and browse modes" /><br /><sub><b>🗂️ Library & Browse Modes</b></sub></td>
+    <td align="center"><img src="docs/assets/screenshots/02_album_tracks.png" width="210" alt="Album view and active track highlight" /><br /><sub><b>💿 Album View</b></sub></td>
+    <td align="center"><img src="docs/assets/screenshots/03_now_playing.png" width="210" alt="Now Playing screen" /><br /><sub><b>🌊 Now Playing</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/assets/screenshots/04_synced_lyrics.png" width="210" alt="Fullscreen Synced Lyrics" /><br /><sub><b>🎤 Fullscreen Synced Lyrics</b></sub></td>
-    <td align="center"><img src="docs/assets/screenshots/05_usb_dac_output.png" width="210" alt="USB-C DAC Output" /><br /><sub><b>🎧 Hi-Res USB-C DAC</b></sub></td>
-    <td align="center"><img src="docs/assets/icon.png" width="170" alt="nichee App Icon" /><br /><sub><b>✨ nichee Icon</b></sub></td>
+    <td align="center"><img src="docs/assets/screenshots/04_synced_lyrics.png" width="210" alt="Synced lyrics" /><br /><sub><b>🎤 Synced Lyrics</b></sub></td>
+    <td align="center"><img src="docs/assets/screenshots/05_settings.png" width="210" alt="Settings and audio output" /><br /><sub><b>⚙️ Settings & Audio Output</b></sub></td>
+    <td align="center"><img src="docs/assets/icon.png" width="170" alt="nichee icon" /><br /><sub><b>✨ App Icon</b></sub></td>
   </tr>
 </table>
 </div>
 
 ---
 
-## 🎧 Hi-Res USB DAC Ready
+## 🎧 USB-C DAC Support
 
-Tested on **Xiaomi 17T Pro (Android 17)** with an **EPZ TP35 Pro USB-C DAC** and **Truthear Pure** earphones — nichee automatically matches your song's native sample rate and bit depth with **zero 48 kHz resampling**:
+Verified on Android 14+ with external USB-C Hi-Res DACs:
 
-| Song Quality | Output Sent to USB DAC | Resampled? |
+| Original File | Output to USB DAC | Keeps Original Quality? |
 |---|---|---|
-| CD-Quality FLAC (`16-bit · 44.1 kHz`) | **`44.1 kHz · 16-bit`** | ✅ No |
-| Hi-Res FLAC (`24-bit · 96 kHz`) | **`96 kHz · 24-bit`** | ✅ No |
-| Studio Master FLAC (`24-bit · 192 kHz`) | **`192 kHz · 24-bit`** | ✅ No |
+| CD FLAC (`16-bit · 44.1 kHz`) | **`44.1 kHz · 16-bit`** | ✅ Yes |
+| Hi-Res FLAC (`24-bit · 96 kHz`) | **`96 kHz · 24-bit`** | ✅ Yes |
+| Studio Master FLAC (`24-bit · 192 kHz`) | **`192 kHz · 24-bit`** | ✅ Yes |
 
 ---
 
-## ⬇️ Download & Install
+## ⬇️ Download
 
-1. Open the [**Latest Release**](https://github.com/namtit2932k/nichee/releases/latest) page and download **`nichee-v1.5.3-release.apk`** (~4 MB).
-2. Tap the downloaded APK on your Android phone (**Android 7.0 or newer**) to install.
-3. Grant **Music & Audio** permission when prompted — nichee never modifies or deletes your files.
-4. *(Tip for Xiaomi / HyperOS / MIUI users)*: set **Battery saver → No restrictions** for **nichee** so long screen-off listening never stops.
+1. Go to the [**Latest Release**](https://github.com/namtit2932k/nichee/releases/latest) page and download the `.apk` file (~4 MB).
+2. Open the downloaded file on your Android phone (**Android 7.0 or newer**) to install.
+3. Allow **Music & Audio** access when asked. nichee only reads your files.
+4. On phones with aggressive battery optimization, set **Battery > Unrestricted** for nichee so playback stays active when the screen is off.
 
 ---
 
 <details>
-<summary>🛠️ <b>For developers: building from source</b></summary>
+<summary>🛠️ <b>Building from source</b></summary>
 
-Built with Kotlin, Jetpack Compose (Material 3), Media3 ExoPlayer, Room, DataStore, and Coil 3 (`minSdk 24`, `targetSdk 37`).
+Written in Kotlin with Jetpack Compose, Media3 ExoPlayer, Room, DataStore, and Coil (`minSdk 24`, `targetSdk 37`).
 
 ```bash
-# Run unit tests & Android Lint
 ./gradlew testDebugUnitTest lintDebug
-
-# Build signed/minified Release APK
 ./gradlew assembleRelease
 ```
 
@@ -131,4 +129,4 @@ Built with Kotlin, Jetpack Compose (Material 3), Media3 ExoPlayer, Room, DataSto
 
 ## 📄 License
 
-Open-source under the [MIT License](LICENSE).
+MIT License. See [LICENSE](LICENSE) for details.

@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Requests the highest native refresh rate (e.g. 120Hz/144Hz on HyperOS/LTPO displays)
+     * Requests the highest native refresh rate (e.g. 120Hz/144Hz on LTPO displays)
      * matching the current display resolution so scrolling and animations run at full smoothness.
      */
     private fun requestHighestRefreshRate() {

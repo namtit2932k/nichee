@@ -12,3 +12,6 @@ globs: "**/*.kt"
 - Comment giải thích "vì sao", không lặp lại code.
 - Logic trong `domain/` bắt buộc có unit test.
 - Không tạo interface chỉ có một implementation, trừ khi cần fake trong test.
+- Tái sử dụng trước khi viết mới: luôn dùng các component/token dùng chung trong `core/ui/` (`NicheeMotion`, `DismissibleOverlaySheet`, `NicheeComponents`, `MediaRows`, `AudioCoverArt`) và `AudioTextFormatter`; không import chéo giữa các `feature/*`.
+- Giữ 120fps: mọi đọc trạng thái cuộn/kéo/pager theo từng khung hình phải nằm trong `.graphicsLayer`, `.layout` hoặc `.drawBehind`, không gây recompose cây UI.
+- Không nhắc tên ứng dụng nghe nhạc bên thứ ba hoặc model thiết bị cá nhân trong tên hàm, comment hay test.

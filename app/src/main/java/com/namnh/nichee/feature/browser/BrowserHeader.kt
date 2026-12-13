@@ -1,24 +1,24 @@
 package com.namnh.nichee.feature.browser
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -37,11 +37,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
@@ -49,6 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import com.namnh.nichee.R
+import com.namnh.nichee.core.ui.NicheeCircleIconButton
+import com.namnh.nichee.core.ui.NicheePillButton
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.data.library.FolderViewMode
 import com.namnh.nichee.domain.AudioTextFormatter
@@ -72,7 +72,10 @@ fun BrowserHeader(
     onPlayAll: () -> Unit,
     onOpenSearch: () -> Unit,
     onToggleSelect: () -> Unit,
+    onPlaySelected: () -> Unit = {},
+    onClearSelection: () -> Unit = onToggleSelect,
     onToggleViewMode: () -> Unit,
+    onOpenSort: () -> Unit = {},
     onRescan: () -> Unit,
     modifier: Modifier = Modifier,
     compactLandscape: Boolean = false,
@@ -92,132 +95,94 @@ fun BrowserHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (state.canNavigateUp) {
-                    HeaderChip(onClick = onNavigateUp) {
-                        Icon(
-                            imageVector = Icons.Rounded.ArrowUpward,
-                            contentDescription = stringResource(R.string.action_up),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
+                if (state.isSelectionMode) {
+                    SelectionHeaderRowContent(
+                        selectedCount = state.selectedKeys.size,
+                        onCancel = onClearSelection,
+                        onPlaySelected = onPlaySelected,
+                    )
+                } else {
+                    if (state.canNavigateUp) {
+                        NicheePillButton(onClick = onNavigateUp) {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowUpward,
+                                contentDescription = stringResource(R.string.action_up),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = state.parentTitle ?: stringResource(R.string.action_up),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp),
+                    ) {
                         Text(
-                            text = state.parentTitle ?: stringResource(R.string.action_up),
-                            style = MaterialTheme.typography.labelMedium,
+                            text = state.title,
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                } else {
-                    HeaderChip(onClick = null) {
                         Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = stringResource(
+                                R.string.folder_summary_stats,
+                                state.trackCount,
+                                AudioTextFormatter.formatDuration(state.totalDurationMs),
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp),
-                ) {
-                    Text(
-                        text = state.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    NicheeCircleIconButton(
+                        icon = Icons.Rounded.Shuffle,
+                        contentDescription = stringResource(R.string.action_shuffle),
+                        onClick = onShuffleAll,
+                        highlighted = true,
                     )
-                    Text(
-                        text = stringResource(
-                            R.string.folder_summary_stats,
-                            state.trackCount,
-                            AudioTextFormatter.formatDuration(state.totalDurationMs),
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    NicheeCircleIconButton(
+                        icon = Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(R.string.action_play),
+                        onClick = onPlayAll,
+                        highlighted = true,
                     )
-                }
+                    NicheeCircleIconButton(
+                        icon = Icons.Rounded.Search,
+                        contentDescription = stringResource(R.string.action_search),
+                        onClick = onOpenSearch,
+                    )
+                    SelectEnterChip(onClick = onToggleSelect)
 
-                ActionIconPill(
-                    icon = Icons.Rounded.Shuffle,
-                    contentDescription = stringResource(R.string.action_shuffle),
-                    onClick = onShuffleAll,
-                    highlighted = true,
-                )
-                ActionIconPill(
-                    icon = Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(R.string.action_play),
-                    onClick = onPlayAll,
-                    highlighted = true,
-                )
-                ActionIconPill(
-                    icon = Icons.Rounded.Search,
-                    contentDescription = stringResource(R.string.action_search),
-                    onClick = onOpenSearch,
-                )
-                HeaderChip(
-                    onClick = onToggleSelect,
-                    containerColor = if (state.isSelectionMode) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckBox,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.action_select),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-
-                Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = stringResource(R.string.action_more),
-                            tint = MaterialTheme.colorScheme.onBackground,
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        if (state.canToggleViewMode) {
-                            val targetLabel = if (state.currentFolderViewMode == FolderViewMode.GROUPED_ALBUMS) {
-                                stringResource(R.string.view_mode_tree)
-                            } else {
-                                stringResource(R.string.view_mode_grouped)
-                            }
-                            DropdownMenuItem(
-                                text = { Text(text = targetLabel) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onToggleViewMode()
-                                },
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = stringResource(R.string.action_more),
+                                tint = MaterialTheme.colorScheme.onBackground,
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.scan_library)) },
-                            onClick = {
-                                menuExpanded = false
-                                onRescan()
-                            },
+                        BrowserOverflowMenu(
+                            expanded = menuExpanded,
+                            state = state,
+                            onDismiss = { menuExpanded = false },
+                            onOpenSort = onOpenSort,
+                            onToggleViewMode = onToggleViewMode,
+                            onRescan = onRescan,
                         )
                     }
                 }
@@ -299,7 +264,7 @@ fun BrowserHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (state.canNavigateUp) {
-                    HeaderChip(onClick = onNavigateUp) {
+                    NicheePillButton(onClick = onNavigateUp) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
                             contentDescription = stringResource(R.string.action_up),
@@ -315,14 +280,6 @@ fun BrowserHeader(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                } else {
-                    HeaderChip(onClick = null) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
                 }
 
                 Text(
@@ -333,7 +290,7 @@ fun BrowserHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 10.dp)
+                        .padding(start = if (state.canNavigateUp) 10.dp else 0.dp)
                         .graphicsLayer {
                             val f = collapseFractionProvider().coerceIn(0f, 1f)
                             val titleAlpha = ((f - 0.52f) / 0.48f).coerceIn(0f, 1f)
@@ -355,7 +312,7 @@ fun BrowserHeader(
                         translationY = -f * 34f
                     },
             ) {
-                HeaderChip(onClick = null) {
+                NicheePillButton(onClick = null) {
                     Text(
                         text = state.title,
                         style = MaterialTheme.typography.headlineMedium,
@@ -364,7 +321,7 @@ fun BrowserHeader(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                HeaderChip(onClick = null) {
+                NicheePillButton(onClick = null) {
                     Text(
                         text = stringResource(
                             R.string.folder_summary_stats,
@@ -377,7 +334,7 @@ fun BrowserHeader(
                 }
             }
 
-            // 3. Bottom Action row (always rides smoothly at the bottom edge of header)
+            // 3. Bottom Action row (transforms cleanly in-place into Selection controls — zero duplicate Cancel or extra bar!)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -385,78 +342,48 @@ fun BrowserHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                ActionIconPill(
-                    icon = Icons.Rounded.Shuffle,
-                    contentDescription = stringResource(R.string.action_shuffle),
-                    onClick = onShuffleAll,
-                    highlighted = true,
-                )
-                ActionIconPill(
-                    icon = Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(R.string.action_play),
-                    onClick = onPlayAll,
-                    highlighted = true,
-                )
-                ActionIconPill(
-                    icon = Icons.Rounded.Search,
-                    contentDescription = stringResource(R.string.action_search),
-                    onClick = onOpenSearch,
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                HeaderChip(
-                    onClick = onToggleSelect,
-                    containerColor = if (state.isSelectionMode) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckBox,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp),
+                if (state.isSelectionMode) {
+                    SelectionHeaderRowContent(
+                        selectedCount = state.selectedKeys.size,
+                        onCancel = onClearSelection,
+                        onPlaySelected = onPlaySelected,
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = stringResource(R.string.action_select),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
+                } else {
+                    NicheeCircleIconButton(
+                        icon = Icons.Rounded.Shuffle,
+                        contentDescription = stringResource(R.string.action_shuffle),
+                        onClick = onShuffleAll,
+                        highlighted = true,
                     )
-                }
+                    NicheeCircleIconButton(
+                        icon = Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(R.string.action_play),
+                        onClick = onPlayAll,
+                        highlighted = true,
+                    )
+                    NicheeCircleIconButton(
+                        icon = Icons.Rounded.Search,
+                        contentDescription = stringResource(R.string.action_search),
+                        onClick = onOpenSearch,
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    SelectEnterChip(onClick = onToggleSelect)
 
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = stringResource(R.string.action_more),
-                            tint = MaterialTheme.colorScheme.onBackground,
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        if (state.canToggleViewMode) {
-                            val targetLabel = if (state.currentFolderViewMode == FolderViewMode.GROUPED_ALBUMS) {
-                                stringResource(R.string.view_mode_tree)
-                            } else {
-                                stringResource(R.string.view_mode_grouped)
-                            }
-                            DropdownMenuItem(
-                                text = { Text(text = targetLabel) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onToggleViewMode()
-                                },
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = stringResource(R.string.action_more),
+                                tint = MaterialTheme.colorScheme.onBackground,
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.scan_library)) },
-                            onClick = {
-                                menuExpanded = false
-                                onRescan()
-                            },
+                        BrowserOverflowMenu(
+                            expanded = menuExpanded,
+                            state = state,
+                            onDismiss = { menuExpanded = false },
+                            onOpenSort = onOpenSort,
+                            onToggleViewMode = onToggleViewMode,
+                            onRescan = onRescan,
                         )
                     }
                 }
@@ -466,61 +393,126 @@ fun BrowserHeader(
 }
 
 @Composable
-private fun HeaderChip(
-    onClick: (() -> Unit)?,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-    content: @Composable () -> Unit,
+private fun SelectEnterChip(
+    onClick: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = containerColor,
-        modifier = if (onClick != null) {
-            Modifier
-                .clip(RoundedCornerShape(50))
-                .clickable(onClick = onClick)
-        } else {
-            Modifier
-        },
+    NicheePillButton(onClick = onClick) {
+        Icon(
+            imageVector = Icons.Rounded.Checklist,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = stringResource(R.string.action_select),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+    }
+}
+
+/**
+ * Single-row selection bar integrated directly into the header action row:
+ * [×]  "N selected"          [▶ Play]
+ */
+@Composable
+private fun RowScope.SelectionHeaderRowContent(
+    selectedCount: Int,
+    onCancel: () -> Unit,
+    onPlaySelected: () -> Unit,
+) {
+    NicheeCircleIconButton(
+        icon = Icons.Rounded.Close,
+        contentDescription = stringResource(R.string.action_cancel),
+        onClick = onCancel,
+    )
+    Spacer(modifier = Modifier.width(4.dp))
+    Text(
+        text = stringResource(R.string.selection_count, selectedCount),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f),
+    )
+    val enabled = selectedCount > 0
+    val playContainer = if (enabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    }
+    val playContent = if (enabled) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    }
+    NicheePillButton(
+        onClick = if (enabled) onPlaySelected else null,
+        containerColor = playContainer,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            content()
-        }
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = null,
+            tint = playContent,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = stringResource(R.string.action_play),
+            style = MaterialTheme.typography.labelLarge,
+            color = playContent,
+        )
     }
 }
 
 @Composable
-private fun ActionIconPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    highlighted: Boolean = false,
+private fun BrowserOverflowMenu(
+    expanded: Boolean,
+    state: BrowserUiState,
+    onDismiss: () -> Unit,
+    onOpenSort: () -> Unit,
+    onToggleViewMode: () -> Unit,
+    onRescan: () -> Unit,
 ) {
-    Surface(
-        shape = CircleShape,
-        color = if (highlighted) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-        },
-        modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = if (highlighted) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onBackground
+        DropdownMenuItem(
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Sort,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            text = { Text(text = stringResource(R.string.action_sort)) },
+            onClick = {
+                onDismiss()
+                onOpenSort()
+            },
+        )
+        if (state.canToggleViewMode) {
+            val targetLabel = if (state.currentFolderViewMode == FolderViewMode.GROUPED_ALBUMS) {
+                stringResource(R.string.view_mode_tree)
+            } else {
+                stringResource(R.string.view_mode_grouped)
+            }
+            DropdownMenuItem(
+                text = { Text(text = targetLabel) },
+                onClick = {
+                    onDismiss()
+                    onToggleViewMode()
                 },
-                modifier = Modifier.size(20.dp),
             )
         }
+        DropdownMenuItem(
+            text = { Text(text = stringResource(R.string.scan_library)) },
+            onClick = {
+                onDismiss()
+                onRescan()
+            },
+        )
     }
 }

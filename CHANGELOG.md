@@ -1,14 +1,26 @@
 # Changelog
+## v1.5.4 (2026-12-13)
+- **Tinh gọn & đồng bộ giao diện toàn ứng dụng:**
+  - Bỏ nhãn `nichee` dư thừa ở thanh trên các màn duyệt thư viện; gộp chế độ chọn nhiều (`Select`) vào đúng 1 hàng trên header (`[×] N selected [▶ Play]`, không còn trùng 2 nút `Cancel`).
+  - Làm nổi bật bài đang phát gọn sạch bằng nền màu dịu tràn đều hàng, tiêu đề đậm và 3 cột equalizer nhịp sống (không khung, không vạch dọc), đồng bộ cả ở Thư viện, Tìm kiếm và Hàng đợi.
+  - Thêm chế độ **Sắp xếp (`Sort by`)** trong menu `⋮` cho toàn bộ màn duyệt (`Mặc định`, `A–Z`, `Z–A`, `Năm mới/cũ nhất`, `Thời lượng`, `Nhiều bài nhất`).
+  - Cải thiện tương phản công tắc `Switch` ở trạng thái tắt trên nền đen OLED; gộp nút `Rescan` nhỏ gọn lên cùng dòng `Music library`; thêm chân trang thông tin ứng dụng (`nichee · v1.5.4`, nhà phát triển `sickyturtlez`) ở đáy Settings.
+  - Dời nhãn trạng thái `Repeat / Shuffle` xuống khoảng trống thoáng dưới cụm nút phát trên màn Đang phát.
+- **Thống nhất hiệu ứng đóng/mở & refactor toàn dự án (chuẩn `ponytail`):**
+  - Hợp nhất cơ chế vuốt đóng nền đặc bo góc (`0 → 28dp`) kèm làm mờ nền (`DismissibleOverlaySheet`) và bảng thông số chuyển động (`NicheeMotion`) cho cả **Now Playing** lẫn **Lyrics**.
+  - Tập trung nút bấm, dòng danh sách và bộ đếm nhịp phát vào `core/ui/` (`NicheeComponents`, `MediaRows`, `rememberSmoothPlaybackClock`, `AudioTextFormatter`), sửa lỗi cấp phát thừa trong `SearchScreen` & thiếu `bitDepth`, bổ sung cache bìa album cho `QueueSheet` và dọn sạch code/chuỗi chết (~509 dòng giảm).
+- **Cập nhật tài liệu & README công khai:** viết lại `README.md` / `README.vi.md` dễ hiểu, chụp mới toàn bộ 5 ảnh giao diện OLED, xóa sạch thông tin thiết bị cá nhân và các tên sản phẩm bên thứ ba khỏi mã nguồn và tài liệu.
+
 ## v1.5.3 (2026-12-13)
 - **Tối ưu hiệu năng 120Hz toàn ứng dụng (mượt hơn, nhẹ CPU & RAM hơn):**
-  - Mở khoá tần số quét tối đa của màn hình (`requestHighestRefreshRate`) trên HyperOS/LTPO.
+  - Mở khoá tần số quét tối đa của màn hình (`requestHighestRefreshRate`) trên màn hình LTPO tần số quét cao.
   - Thay `SubcomposeAsyncImage` bằng `AsyncImage` nhẹ + downsample đúng kích cỡ hiển thị (~192 px cho danh sách, 900 px cho Now Playing), bật RAM cache 25% + Disk cache 64 MB + chia sẻ cache ảnh bìa theo album (`albumCoverCacheKey`) và cache kết quả bài không có bìa.
   - Tách luồng cập nhật vị trí 250 ms (`positionState`) khỏi `PlaybackUiState` để không còn recompose toàn app mỗi 250 ms.
   - Dời hiệu ứng thu gọn `BrowserHeader` và thu phóng `HorizontalPager` hoàn toàn vào pha `.layout` / `.drawBehind` / `.graphicsLayer` (0 recompose theo khung hình khi cuộn menu `Music` hay bấm Next trượt bìa); dùng trượt nền đặc sạch sẽ khi mở/đóng Now Playing.
 - **Bấm bài hát mở thẳng Now Playing & không restart bài đang phát:** bấm bất kỳ bài nào trong Thư viện hoặc Tìm kiếm sẽ phát và mở ngay màn Đang phát; bấm lại đúng bài đang phát chỉ mở màn Đang phát mà giữ nguyên vị trí giây đang nghe.
 
 ## v1.5.2 (2026-12-13)
-- **Tinh chỉnh nhịp animation chuyển bài chậm rãi, êm ái kiểu Poweramp (đã duyệt trực tiếp trên giả lập PC):**
+- **Tinh chỉnh nhịp animation chuyển bài chậm rãi, êm ái (đã duyệt trực tiếp trên giả lập PC):**
   - **Chữ đứng yên tại chỗ (`Crossfade` 340 ms):** bỏ trượt ngang ở tên bài / nghệ sĩ / thông số FLAC để chữ chuyển mờ êm đúng vị trí cũ, không còn xê dịch.
   - **Bìa album trượt sang chậm rãi rõ nét (`580 ms`):** kéo dài thời gian trượt với đường cong giảm tốc mềm và chiều sâu thu phóng (`scale 0.87 ↔ 1.0`, `alpha 0.50 ↔ 1.0`).
   - **Cột sóng âm co xuống rồi vươn lên từ từ (`760 ms`):** thêm nhịp thở đàn hồi mềm (`breath` 36%, mượt bậc 5, lan từ kim giữa ra 2 bên) cho từng cột sóng mỗi khi đổi bài.
@@ -24,7 +36,7 @@
   - Chuyển thanh điều hướng đáy sang thanh **NavigationRail bên trái** trên màn hình ngang/tablet, giải phóng hoàn toàn 80 dp chiều cao cho danh sách nhạc, tìm kiếm và cài đặt.
   - Thu gọn **BrowserHeader** thành thanh công cụ 1 dòng sắc nét & **MiniPlayerBar** 1 dòng gọn gàng trong chế độ ngang để danh sách Thư viện hiển thị 4–5 dòng và cuộn lên xuống thoải mái không còn bị che khuất.
   - Thiết kế lại **Now Playing** và **Lyrics** riêng cho màn hình ngang điện thoại (`compactHeight`): ảnh bìa bên trái kèm gợi ý Lyrics gọn, cột điều khiển bên phải cân đối với cụm nút **Play/Pause tròn chuẩn 52 dp**, Prev/Next, Shuffle & Repeat đầy đủ không bao giờ bị bẹp nút; màn Lyrics gộp thanh tua và nút phát thành 1 hàng gọn.
-- **Hiệu ứng chuyển bài & cột sóng âm mượt kiểu Poweramp:**
+- **Hiệu ứng chuyển bài & cột sóng âm co giãn mượt:**
   - Khi sang bài (Next/Prev hoặc tự chuyển bài), từng cột sóng âm trên màn hình **co ngắn / vươn dài mượt theo làn sóng (`barMorph` 400 ms)** từ hình dạng bài cũ sang bài mới thay vì giật bật đột ngột.
   - Thêm chuyển cảnh trượt có hướng (`AnimatedContent`) cho tên bài / nghệ sĩ / thông số FLAC, tối ưu `HorizontalPager` (thêm `key`, bỏ chặn khi bấm Next liên tiếp, cache `ImageRequest` trong `TrackArtwork`) giúp sang bài mượt tuyệt đối.
 
@@ -35,7 +47,7 @@
 - **Vuốt thoát Now Playing quay thẳng về đúng vị trí cũ:** vuốt xuống, vuốt từ viền trái sang phải hoặc bấm Back trên màn Đang phát chỉ đóng màn Đang phát để trả về đúng tab/màn hình/vị trí cuộn trước đó thay vì ép nhảy sang album của bài đang hát.
 
 ## v1.4.2 (2026-12-13)
-- **Hiển thị ngay kết quả chỉnh sửa Album cho cả nhóm Bài lẻ (`Loose tracks`) lẫn Album lồng thư mục:** sửa `FolderAlbumGrouper` để ưu tiên hiển thị tên album, nghệ sĩ và năm vừa chỉnh sửa ngay ở danh sách thư mục (phát hiện khi kiểm thử thực tế trên `Others` của Xiaomi 17T Pro).
+- **Hiển thị ngay kết quả chỉnh sửa Album cho cả nhóm Bài lẻ (`Loose tracks`) lẫn Album lồng thư mục:** sửa `FolderAlbumGrouper` để ưu tiên hiển thị tên album, nghệ sĩ và năm vừa chỉnh sửa ngay ở danh sách thư mục.
 - **Hộp thoại sửa bài hát/album gọn không bị bàn phím che nút Lưu:** thêm `imePadding()` và giới hạn chiều cao cuộn gọn cho `EditTrackDialog` / `EditAlbumDialog` để nút `Save` / `Cancel` / `Reset` luôn hiện rõ phía trên bàn phím.
 
 ## v1.4.1 (2026-12-13)
@@ -69,13 +81,13 @@
 ## v1.2.0 (2026-12-13)
 - **Mặc định Tiếng Anh + tuỳ chọn Tiếng Việt:** chuyển toàn bộ chuỗi giao diện mặc định sang Tiếng Anh (`values/strings.xml`) và lưu bản Tiếng Việt tại `values-vi/strings.xml`, kèm nút chọn **English / Tiếng Việt** ngay trong Cài đặt (`AppLocaleManager`, hỗ trợ API 24–37).
 - **Trang giới thiệu khách hàng song ngữ:** viết lại `README.md` (tiếng Anh mặc định, dễ hiểu cho người không chuyên, thêm icon bắt mắt) và bổ sung `README.vi.md` (tiếng Việt).
-- **Thanh tiến độ sóng âm cuộn giữa (`ScrollingWaveformSeekBar`):** thay thanh tua chuẩn bằng sóng âm cột tròn cuộn qua kim giữa giống mẫu Poweramp (bên trái mờ, bên phải sáng, kéo trái/phải tua trực tiếp theo tay).
+- **Thanh tiến độ sóng âm cuộn giữa (`ScrollingWaveformSeekBar`):** thay thanh tua chuẩn bằng sóng âm cột tròn cuộn qua kim giữa (bên trái mờ, bên phải sáng, kéo trái/phải tua trực tiếp theo tay).
 - **Phóng to ảnh bìa & tinh chỉnh Lyrics:** mở rộng ảnh bìa trên màn Đang phát gần sát 2 cạnh; thu nhỏ & làm mờ gợi ý `^ Lyrics` ở đáy màn hình; hỗ trợ vuốt xuống mượt từ danh sách lời bài hát (nested scroll + thanh trên/dưới) để quay thẳng về màn Đang phát.
 
 ## v1.1.0 (2026-12-13)
 - **Gộp album đa phần triệt để:** mở rộng `FolderAlbumGrouper` tự gộp `(One)/(Two)`, `Side A/B`, `Part 1/2`, `LP1/LP2`, số La Mã và mọi thư mục con cùng cấp trùng tag `ALBUM` (khắc phục lỗi *Lift Yr. Skinny Fists Like Antennas to Heaven!* bị tách làm 2 album).
-- **Animation mượt kiểu Poweramp:** thêm `HorizontalPager` trượt ảnh bìa theo tay kèm hiệu ứng chiều sâu/scale khi vuốt đổi bài trên Now Playing, và chuyển cảnh zoom/fade mượt (`AnimatedContent`) giữa các màn duyệt thư viện.
-- **Điều khiển hoàn toàn bằng thao tác vuốt & Lyrics toàn màn hình kiểu Spotify:** bỏ 2 nút Lyrics và Album khỏi thanh trên Now Playing; **vuốt xuống** hoặc **vuốt từ viền trái sang phải** tự thu nhỏ và quay thẳng về album đang nghe; **vuốt từ dưới lên** mở màn hình Lyrics cỡ chữ lớn kiểu Spotify (bỏ nhãn nguồn kỹ thuật `Đồng bộ từng dòng · LRCLIB`).
+- **Animation chuyển cảnh mượt:** thêm `HorizontalPager` trượt ảnh bìa theo tay kèm hiệu ứng chiều sâu/scale khi vuốt đổi bài trên Now Playing, và chuyển cảnh zoom/fade mượt (`AnimatedContent`) giữa các màn duyệt thư viện.
+- **Điều khiển hoàn toàn bằng thao tác vuốt & Lyrics toàn màn hình:** bỏ 2 nút Lyrics và Album khỏi thanh trên Now Playing; **vuốt xuống** hoặc **vuốt từ viền trái sang phải** tự thu nhỏ mượt; **vuốt từ dưới lên** mở màn hình Lyrics cỡ chữ lớn (bỏ nhãn nguồn kỹ thuật).
 - **Cài đặt dễ hiểu cho người không chuyên:** viết lại toàn bộ tiêu đề & mô tả Cài đặt bằng ngôn ngữ đời thường, thu gọn danh sách thông số PCM kỹ thuật của DAC vào mục mở rộng tuỳ chọn.
 
 ## v1.0.0 (2026-12-13)
@@ -91,17 +103,17 @@
   - Ưu tiên offline (tệp `.lrc` cạnh bài & tag `LYRICS`/`SYNCEDLYRICS` trong FLAC) → cache vĩnh viễn trong Room → **LRCLIB** + tuỳ chọn **NetEase YRC** + **Tìm lời thủ công**; có công tắc bật/tắt mạng riêng trong Menu.
 - **M9 (T-21):**
   - Thiết kế bộ **Adaptive App Icon** mới (đủ mật độ API 24–37) và **Hero Banner** tông nâu espresso ấm.
-  - Hoàn thiện `README.md` kèm ảnh chụp thực tế từ Xiaomi 17T Pro, giấy phép `MIT`, cấu hình bản ký **Release APK** (R8 minify = `3.92 MB`) và phát hành lên `https://github.com/namtit2932k/nichee`.
+  - Hoàn thiện `README.md` kèm ảnh chụp giao diện, giấy phép `MIT`, cấu hình bản ký **Release APK** (R8 minify = `3.92 MB`) và phát hành lên `https://github.com/namtit2932k/nichee`.
 
 ## v0.5.1 (2026-12-12)
-- Lọc trùng danh sách định dạng mixer USB DAC trên Android 14+ (ưu tiên `channelMask` chuẩn thay vì trùng lặp với channel index mask, rút gọn từ 36 dòng xuống 18 dòng rõ ràng trên `EPZ TP35 Pro`).
+- Lọc trùng danh sách định dạng mixer USB DAC trên Android 14+ (ưu tiên `channelMask` chuẩn thay vì trùng lặp với channel index mask, rút gọn từ 36 dòng xuống 18 dòng rõ ràng).
 - Tự động mở lại `AudioTrack` ngay khi bật/tắt công tắc `Bit-perfect USB DAC (Android 14+)` trong `PlaybackService` (vẫn giữ nguyên gapless khi chuyển bài cùng tần số).
-- Hoàn tất nghiệm thu thực tế **T-13 & T-14** trên Xiaomi 17T Pro + USB DAC `EPZ TP35 Pro` + `Truthear Pure` qua Wi-Fi ADB: xác nhận `AudioFlinger` chuyển luồng USB HAL chuẩn theo tần số gốc `44.1 kHz / 16-bit`, `96 kHz / 24-bit` và `192 kHz / 24-bit` không resample 48 kHz.
+- Hoàn tất nghiệm thu thực tế **T-13 & T-14** trên máy Android 17 với USB-C DAC rời: xác nhận `AudioFlinger` chuyển luồng USB HAL chuẩn theo tần số gốc `44.1 kHz / 16-bit`, `96 kHz / 24-bit` và `192 kHz / 24-bit` không resample 48 kHz.
 
 ## v0.5.0 (2026-12-12)
-- Hoàn thiện kiến trúc đường ra âm thanh M5 (T-13, T-14): thêm `UsbMixerFormatSelector` (+ unit test) chọn tối ưu định dạng mixer USB DAC theo tần số lấy mẫu & bit depth, tự động căn chỉnh `DefaultAudioSink` giữa float PCM và integer PCM khi USB DAC dùng `MIXER_BEHAVIOR_BIT_PERFECT` PCM nguyên, và hỗ trợ khớp tần số gốc (`HIFI_NATIVE_RATE`) trên cổng `hifi_playback` có `mixerBehaviors: 0` như Xiaomi 17T Pro.
+- Hoàn thiện kiến trúc đường ra âm thanh M5 (T-13, T-14): thêm `UsbMixerFormatSelector` (+ unit test) chọn tối ưu định dạng mixer USB DAC theo tần số lấy mẫu & bit depth, tự động căn chỉnh `DefaultAudioSink` giữa float PCM và integer PCM khi USB DAC dùng `MIXER_BEHAVIOR_BIT_PERFECT` PCM nguyên, và hỗ trợ khớp tần số gốc (`HIFI_NATIVE_RATE`) trên cổng `hifi_playback` có `mixerBehaviors: 0`.
 - Phân biệt trung thực 3 trạng thái trên màn Thông tin đường ra âm thanh: Bit-perfect USB, Hi-Res USB Mixer (khớp tần số gốc), và Mixer hệ thống (float PCM).
-- Ghi nhận kết quả khảo sát USB Audio HAL trên Xiaomi 17T Pro và xác minh FLAC API 24 vào `DECISIONS.md`; kiểm chứng giao diện Tablet `1024×768` và 0 cảnh báo `NewApi` cho API 24–37 (T-15).
+- Ghi nhận kết quả khảo sát USB Audio HAL trên Android 17 và xác minh FLAC API 24 vào `DECISIONS.md`; kiểm chứng giao diện Tablet `1024×768` và 0 cảnh báo `NewApi` cho API 24–37 (T-15).
 
 ## v0.4.3 (2026-12-12)
 - Tự ẩn bàn phím ảo khi chọn kết quả Tìm kiếm, chuyển tab hoặc mở Now Playing.
@@ -110,14 +122,14 @@
 - Ghi log `AudioOutputInspector` chi tiết các định dạng mixer USB DAC hỗ trợ trên Android 14+.
 
 ## v0.4.1 (2026-12-12)
-- Sửa khoảng cách khi `BrowserHeader` thu gọn dưới thanh trạng thái cao (phát hiện khi test trực tiếp trên Xiaomi 17T Pro).
+- Sửa khoảng cách khi `BrowserHeader` thu gọn dưới thanh trạng thái cao.
 - Chuẩn hoá hiển thị tần số lấy mẫu sang dấu chấm (`44.1 kHz`) theo chuẩn kỹ thuật âm thanh.
 
 ## v0.4.0 (2026-12-12)
 - Quét thư viện nhạc offline qua MediaStore (API 24–37), đọc header FLAC (16/24-bit, sample rate, ReplayGain) + Media3 MetadataRetriever, cache tăng dần vào Room DB (T-02).
 - `PlaybackService` (`MediaSessionService`) hỗ trợ phát nền Android 17 (giữ foreground 10 phút khi tạm dừng), xuất PCM float (`setEnableFloatOutput(true)`), gapless theo album, tự tạm dừng khi rút tai nghe (T-03).
 - `FolderAlbumGrouper` thuần Kotlin với đủ 8 quy tắc gộp album + natural sort + gộp `CD1/Disc 2` + nhóm `Bài lẻ` + giữ vị trí cuộn khi bấm `↑` (T-04, T-05).
-- Giao diện nền tối nâu ấm kiểu Poweramp: header ảnh bìa thu gọn kèm chip bo tròn, ảnh bìa nhúng tải bằng Coil 3, bottom bar 4 nút, Mini Player nổi, màn Now Playing vuốt đổi bài kèm dòng thông tin kỹ thuật `FLAC · bit · kHz · kbps` (T-06, T-07).
+- Giao diện nền tối với header ảnh bìa thu gọn kèm chip bo tròn, ảnh bìa nhúng tải bằng Coil 3, bottom bar 4 nút, Mini Player nổi, màn Now Playing vuốt đổi bài kèm dòng thông tin kỹ thuật `FLAC · bit · kHz · kbps` (T-06, T-07).
 - Hàng đợi (Queue sheet xem/sắp xếp/xoá), Shuffle, Repeat (Tắt/Tất cả/1 bài), nhớ bài & vị trí cuối khi mở lại app (T-08).
 - Tìm kiếm nhanh bài hát & album trong thư viện (T-09).
 - ReplayGain (Tắt / Track / Album) áp qua `player.volume` (chỉ giảm âm, tự bỏ qua khi bật Bit-perfect USB) (T-10).
@@ -128,4 +140,4 @@
 
 ## Chưa phát hành
 - Tạo bộ tài liệu dự án.
-- Thiết lập môi trường phát triển Android trên Windows (Android Studio, JBR/JDK 25, Android CLI, Android SDK API 37 trên ổ D, AVD API 24 & 37, scrcpy) và xác nhận kết nối `adb` với Xiaomi 17T Pro (T-00).
+- Thiết lập môi trường phát triển Android trên Windows (Android Studio, JBR/JDK 25, Android CLI, Android SDK API 37 trên ổ D, AVD API 24 & 37, scrcpy) và xác nhận kết nối `adb` với máy test Android 17 (T-00).

@@ -18,7 +18,7 @@ Quy trình: `docs/WORKFLOW.md`. Code convention: `.agents/rules/kotlin.md`.
 - Chỉ dùng quyền `INTERNET` cho tính năng tải lời bài hát (Lyrics M8, có công tắc bật/tắt trong Menu, cache offline vào Room). Không thêm tracking, quảng cáo, streaming hay tải ảnh từ mạng.
 - Không nói "đã xong / đã chạy được" nếu chưa chạy lệnh kiểm tra. Chưa test trên máy thật thì ghi rõ "CHƯA TEST TRÊN MÁY".
 - Test fail: sửa code, không sửa/xoá test cho qua. Nếu test sai, giải thích trước khi sửa.
-- Không dùng logo, icon, ảnh, tên của Poweramp. Chỉ học bố cục và cách thao tác.
+- Không dùng logo, icon, ảnh, tên hay nhãn hiệu của ứng dụng nghe nhạc bên thứ ba.
 - Trả lời user bằng tiếng Việt. Tên biến, comment, commit bằng tiếng Anh.
 
 ## Plugin

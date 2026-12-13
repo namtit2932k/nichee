@@ -40,13 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 @Composable
 fun MiniPlayerBar(
     playbackState: PlaybackUiState,
-    positionStateFlow: StateFlow<PlaybackPositionState> = MutableStateFlow(
-        PlaybackPositionState(
-            positionMs = playbackState.positionMs,
-            updatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
-            durationMs = playbackState.durationMs,
-        ),
-    ),
+    positionStateFlow: StateFlow<PlaybackPositionState> = MutableStateFlow(playbackState.toPositionState()),
     onOpenNowPlaying: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,

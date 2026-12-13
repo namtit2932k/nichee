@@ -27,7 +27,7 @@ data class UsbMixerSelection(
  *
  * Priority:
  * 1. True MIXER_BEHAVIOR_BIT_PERFECT matching sample rate & preferred bit depth.
- * 2. Fallback to MIXER_BEHAVIOR_DEFAULT dynamic hi-res USB mixer (e.g. hifi_playback on HyperOS)
+ * 2. Fallback to MIXER_BEHAVIOR_DEFAULT dynamic hi-res USB mixer (e.g. hifi_playback on Android 14+ AIDL HALs)
  *    matching exact sample rate to avoid 48 kHz resampling, clearly reported as HIFI_NATIVE_RATE.
  */
 object UsbMixerFormatSelector {

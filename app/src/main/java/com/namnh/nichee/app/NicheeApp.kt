@@ -5,13 +5,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,6 +49,7 @@ import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.MainTab
 import com.namnh.nichee.core.ui.NicheeBottomBar
 import com.namnh.nichee.core.ui.NicheeNavigationRail
+import com.namnh.nichee.core.ui.OverlaySheetVisibility
 import com.namnh.nichee.domain.ScrollAnchor
 import com.namnh.nichee.feature.browser.BrowserLocalizedLabels
 import com.namnh.nichee.feature.browser.BrowserScreen
@@ -236,6 +230,7 @@ private fun NicheeMainContent(
                     MainTab.LIBRARY -> BrowserScreen(
                         state = browserState,
                         activeTrackId = playbackState.currentTrack?.id,
+                        isPlaying = playbackState.isPlaying,
                         isCompactHeight = isCompactHeight,
                         onOpenFolder = browserViewModel::openFolder,
                         onOpenAlbum = browserViewModel::openAlbum,
@@ -261,6 +256,7 @@ private fun NicheeMainContent(
                         },
                         onClearSelection = browserViewModel::clearSelection,
                         onToggleViewMode = browserViewModel::toggleFolderViewMode,
+                        onSelectSortMode = browserViewModel::selectSortMode,
                         onRescan = browserViewModel::rescanLibrary,
                         onSelectBrowseMode = browserViewModel::selectBrowseMode,
                         onOpenCategoryGroup = browserViewModel::openCategoryGroup,
@@ -281,6 +277,7 @@ private fun NicheeMainContent(
                         query = searchQuery,
                         result = searchResult,
                         activeTrackId = playbackState.currentTrack?.id,
+                        isPlaying = playbackState.isPlaying,
                         isCompactHeight = isCompactHeight,
                         onQueryChange = searchViewModel::updateQuery,
                         onClearQuery = searchViewModel::clearQuery,
@@ -377,23 +374,9 @@ private fun NicheeMainContent(
             }
         }
 
-        // Pure opaque slide transition (no translucent fade bleed-through or double GPU overdraw)
-        AnimatedVisibility(
+        // Pure opaque slide transition shared with LyricsPanel via OverlaySheetVisibility
+        OverlaySheetVisibility(
             visible = isNowPlayingOpen && playbackState.currentTrack != null,
-            enter = slideInVertically(
-                initialOffsetY = { it },
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-            ),
-            exit = slideOutVertically(
-                targetOffsetY = { it },
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-            ),
         ) {
             NowPlayingScreen(
                 playbackState = playbackState,

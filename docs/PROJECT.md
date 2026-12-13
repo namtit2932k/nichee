@@ -16,7 +16,7 @@ Số liệu tham chiếu (từ video của user): Modern 312 bài, Game OST 1447
 Thiết kế và kiểm thử cho ít nhất 10.000 bài.
 
 ## Thiết bị và cách nghe
-- Máy chính: Xiaomi 17T Pro, Android 17 (HyperOS).
+- Máy test chính: điện thoại Android 17.
 - Chạy được trên nhiều máy nhất: minSdk 24 (Android 7.0), điện thoại và tablet, mọi ABI. Layout co giãn theo màn hình, hỗ trợ edge-to-edge và xoay ngang.
 - Ba cách nghe, đều phải test: USB DAC + tai nghe dây; tai nghe dây (không DAC rời); tai nghe không dây (Bluetooth).
 - Tính năng mới hơn minSdk phải kiểm tra API level, máy cũ thì ẩn hoặc fallback, không crash.
@@ -37,7 +37,7 @@ Quy tắc (phải có unit test cho từng dòng):
 Mỗi dòng album: ảnh bìa, tên album, tên nghệ sĩ, số bài | tổng thời lượng.
 Chế độ: màn gốc `Music/` hiện dạng cây (7 thư mục); các thư mục con mặc định "Gộp album". Menu ⋮ đổi sang "Cây thư mục", nhớ theo từng thư mục.
 
-## Giao diện (kiểu Poweramp, asset tự làm)
+## Giao diện (tự thiết kế hoàn toàn)
 Theo video tham chiếu:
 - Nền tối tông nâu ấm; màu nhấn kem/hồng nhạt; sau này có thể lấy màu từ ảnh bìa.
 - Header ảnh bìa lớn, trên đó là các "chip" bo tròn: nút ↑ + tên thư mục cha, tên thư mục, số bài | thời lượng.

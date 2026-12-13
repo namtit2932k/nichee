@@ -8,6 +8,7 @@
     <string name="permission_audio_description">nichee only reads your local music files and never edits or deletes them. Internet is only used if you turn on lyrics lookup.</string>
     <string name="permission_audio_grant">Allow music access</string>
     <string name="scan_library">Rescan library</string>
+    <string name="action_rescan">Rescan</string>
     <string name="scanning_progress">Scanning: %1$d / %2$d tracks</string>
     <string name="library_track_count">%1$d tracks</string>
     <string name="library_empty">No music files found in %1$s</string>
@@ -26,12 +27,20 @@
     <string name="action_play">Play</string>
     <string name="action_search">Search</string>
     <string name="action_select">Select</string>
+    <string name="selection_count">%1$d selected</string>
     <string name="action_more">More options</string>
+    <string name="action_sort">Sort by</string>
+    <string name="sort_default">Default</string>
+    <string name="sort_name_asc">Name (A to Z)</string>
+    <string name="sort_name_desc">Name (Z to A)</string>
+    <string name="sort_year_desc">Year (Newest first)</string>
+    <string name="sort_year_asc">Year (Oldest first)</string>
+    <string name="sort_duration_desc">Duration (Longest first)</string>
+    <string name="sort_track_count_desc">Most tracks</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_done">Done</string>
     <string name="action_save">Save</string>
     <string name="action_reset">Reset</string>
-    <string name="action_play_selected">Play %1$d selected</string>
     <string name="view_mode_grouped">Grouped albums</string>
     <string name="view_mode_tree">Folder tree</string>
     <string name="browse_mode_folders">Folders</string>
@@ -66,8 +75,6 @@
     <string name="player_move_up">Move up</string>
     <string name="player_move_down">Move down</string>
     <string name="player_collapse">Collapse</string>
-    <string name="player_go_to_album">Go to album</string>
-    <string name="player_swipe_hint">Swipe artwork left or right to change track</string>
 
     <!-- Search -->
     <string name="search_placeholder">Search songs, albums, artists…</string>
@@ -132,7 +139,6 @@
     <string name="output_bit_perfect_supported">Your USB DAC supports this mode (currently off).</string>
     <string name="output_bit_perfect_unsupported">Applies when a USB-C DAC is plugged in. Still playing at high quality.</string>
     <string name="output_bit_perfect_old_api">Requires Android 14 or newer.</string>
-    <string name="output_usb_formats_title">DAC technical details</string>
     <string name="output_usb_formats_show">View DAC technical details (%1$d formats) ▾</string>
     <string name="output_usb_formats_hide">Hide DAC technical details ▴</string>
     <string name="output_bluetooth_note">Bluetooth audio quality depends on the wireless codec supported by your headphones and phone.</string>
@@ -153,4 +159,8 @@
     <string name="menu_lyrics_online_subtitle">Automatically fetches synced lyrics and saves them on your phone for offline listening next time. Turn off to stay 100% offline.</string>
     <string name="menu_lyrics_netease_title">Extra word-by-word lyrics source</string>
     <string name="menu_lyrics_netease_subtitle">Improves word-by-word karaoke lyrics coverage, especially for Japanese music, Anime, and Game soundtracks.</string>
+
+    <!-- About Footer -->
+    <string name="about_app_version">%1$s · v%2$s</string>
+    <string name="about_developer">Developed by %1$s</string>
 </resources>

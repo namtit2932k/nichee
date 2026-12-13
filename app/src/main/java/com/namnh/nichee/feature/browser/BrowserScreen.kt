@@ -2,34 +2,33 @@ package com.namnh.nichee.feature.browser
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
@@ -52,15 +51,21 @@ import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.core.ui.AlbumRow
+import com.namnh.nichee.core.ui.EmptyStateMessage
+import com.namnh.nichee.core.ui.NicheeMotion
+import com.namnh.nichee.core.ui.TrackRow
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryGroup
+import com.namnh.nichee.domain.LibrarySortMode
 import com.namnh.nichee.domain.ScrollAnchor
 
 @Composable
 fun BrowserScreen(
     state: BrowserUiState,
     activeTrackId: Long?,
+    isPlaying: Boolean = false,
     isCompactHeight: Boolean = false,
     onOpenFolder: (String, ScrollAnchor) -> Unit,
     onOpenAlbum: (Album, ScrollAnchor) -> Unit,
@@ -74,6 +79,7 @@ fun BrowserScreen(
     onPlaySelected: () -> Unit,
     onClearSelection: () -> Unit,
     onToggleViewMode: () -> Unit,
+    onSelectSortMode: (LibrarySortMode) -> Unit = {},
     onRescan: () -> Unit,
     onSelectBrowseMode: (LibraryBrowseMode) -> Unit = {},
     onOpenCategoryGroup: (LibraryCategoryGroup, ScrollAnchor) -> Unit = { _, _ -> },
@@ -99,6 +105,7 @@ fun BrowserScreen(
     var folderExcludeTarget by remember { mutableStateOf<FolderNode?>(null) }
     var editAlbumTarget by remember { mutableStateOf<Album?>(null) }
     var editTrackTarget by remember { mutableStateOf<Track?>(null) }
+    var showSortDialog by remember { mutableStateOf(false) }
 
     // Freshly opening an album starts cleanly at top with expanded header,
     // while every other destination keeps its exact independent LazyListState & header offset.
@@ -141,11 +148,7 @@ fun BrowserScreen(
     AnimatedContent(
         targetState = state,
         contentKey = { it.destinationKey },
-        transitionSpec = {
-            (fadeIn(animationSpec = tween(170)) +
-                scaleIn(initialScale = 0.985f, animationSpec = tween(170)))
-                .togetherWith(fadeOut(animationSpec = tween(120)))
-        },
+        transitionSpec = { NicheeMotion.browserPageTransition() },
         label = "browser_level_transition",
         modifier = modifier
             .fillMaxSize()
@@ -226,7 +229,10 @@ fun BrowserScreen(
                 onPlayAll = onPlayAll,
                 onOpenSearch = onOpenSearch,
                 onToggleSelect = onToggleSelectMode,
+                onPlaySelected = onPlaySelected,
+                onClearSelection = onClearSelection,
                 onToggleViewMode = onToggleViewMode,
+                onOpenSort = { showSortDialog = true },
                 onRescan = onRescan,
             )
 
@@ -255,27 +261,8 @@ fun BrowserScreen(
                 )
             }
 
-            if (pageState.isSelectionMode) {
-                SelectionActionStrip(
-                    selectedCount = pageState.selectedKeys.size,
-                    onPlaySelected = onPlaySelected,
-                    onCancel = onClearSelection,
-                )
-            }
-
             if (pageState.trackCount == 0 && !pageState.scanProgress.isScanning) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.library_empty, pageState.title),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                EmptyStateMessage(text = stringResource(R.string.library_empty, pageState.title))
             } else {
                 LazyColumn(
                     state = pageListState,
@@ -308,31 +295,16 @@ fun BrowserScreen(
                                     },
                                 )
                             }
-                            val directTracks = tree?.directTracks.orEmpty()
-                            itemsIndexed(
-                                items = directTracks,
-                                key = { _, track -> "track:${track.id}" },
-                            ) { index, track ->
-                                val itemKey = "track:${track.id}"
-                                TrackRow(
-                                    track = track,
-                                    isCurrent = track.id == activeTrackId,
-                                    isSelectionMode = pageState.isSelectionMode,
-                                    isSelected = itemKey in pageState.selectedKeys,
-                                    onClick = {
-                                        if (pageState.isSelectionMode) {
-                                            onToggleSelectKey(itemKey)
-                                        } else {
-                                            onPlayTracks(directTracks, index, false)
-                                        }
-                                    },
-                                    onLongClick = {
-                                        if (!pageState.isSelectionMode) {
-                                            editTrackTarget = track
-                                        }
-                                    },
-                                )
-                            }
+                            trackListItems(
+                                tracks = tree?.directTracks.orEmpty(),
+                                activeTrackId = activeTrackId,
+                                isPlaying = isPlaying,
+                                isSelectionMode = pageState.isSelectionMode,
+                                selectedKeys = pageState.selectedKeys,
+                                onToggleSelectKey = onToggleSelectKey,
+                                onPlayTracks = onPlayTracks,
+                                onEditTrack = { editTrackTarget = it },
+                            )
                         }
 
                         BrowserScreenMode.GROUPED_ALBUMS -> {
@@ -362,59 +334,29 @@ fun BrowserScreen(
                         }
 
                         BrowserScreenMode.ALBUM_DETAIL -> {
-                            val albumTracks = pageState.activeAlbum?.tracks.orEmpty()
-                            itemsIndexed(
-                                items = albumTracks,
-                                key = { _, track -> "track:${track.id}" },
-                            ) { index, track ->
-                                val itemKey = "track:${track.id}"
-                                TrackRow(
-                                    track = track,
-                                    isCurrent = track.id == activeTrackId,
-                                    isSelectionMode = pageState.isSelectionMode,
-                                    isSelected = itemKey in pageState.selectedKeys,
-                                    onClick = {
-                                        if (pageState.isSelectionMode) {
-                                            onToggleSelectKey(itemKey)
-                                        } else {
-                                            onPlayTracks(albumTracks, index, false)
-                                        }
-                                    },
-                                    onLongClick = {
-                                        if (!pageState.isSelectionMode) {
-                                            editTrackTarget = track
-                                        }
-                                    },
-                                )
-                            }
+                            trackListItems(
+                                tracks = pageState.activeAlbum?.tracks.orEmpty(),
+                                activeTrackId = activeTrackId,
+                                isPlaying = isPlaying,
+                                isSelectionMode = pageState.isSelectionMode,
+                                selectedKeys = pageState.selectedKeys,
+                                onToggleSelectKey = onToggleSelectKey,
+                                onPlayTracks = onPlayTracks,
+                                onEditTrack = { editTrackTarget = it },
+                            )
                         }
 
                         BrowserScreenMode.ALL_TRACKS -> {
-                            val tracks = pageState.flatTracks
-                            itemsIndexed(
-                                items = tracks,
-                                key = { _, track -> "track:${track.id}" },
-                            ) { index, track ->
-                                val itemKey = "track:${track.id}"
-                                TrackRow(
-                                    track = track,
-                                    isCurrent = track.id == activeTrackId,
-                                    isSelectionMode = pageState.isSelectionMode,
-                                    isSelected = itemKey in pageState.selectedKeys,
-                                    onClick = {
-                                        if (pageState.isSelectionMode) {
-                                            onToggleSelectKey(itemKey)
-                                        } else {
-                                            onPlayTracks(tracks, index, false)
-                                        }
-                                    },
-                                    onLongClick = {
-                                        if (!pageState.isSelectionMode) {
-                                            editTrackTarget = track
-                                        }
-                                    },
-                                )
-                            }
+                            trackListItems(
+                                tracks = pageState.flatTracks,
+                                activeTrackId = activeTrackId,
+                                isPlaying = isPlaying,
+                                isSelectionMode = pageState.isSelectionMode,
+                                selectedKeys = pageState.selectedKeys,
+                                onToggleSelectKey = onToggleSelectKey,
+                                onPlayTracks = onPlayTracks,
+                                onEditTrack = { editTrackTarget = it },
+                            )
                         }
 
                         BrowserScreenMode.CATEGORY_GROUPS -> {
@@ -528,6 +470,120 @@ fun BrowserScreen(
             onDismiss = { editTrackTarget = null },
         )
     }
+
+    if (showSortDialog) {
+        SortModeDialog(
+            currentMode = state.sortMode,
+            screenMode = state.screenMode,
+            onSelectMode = { mode ->
+                onSelectSortMode(mode)
+                showSortDialog = false
+            },
+            onDismiss = { showSortDialog = false },
+        )
+    }
+}
+
+private fun LazyListScope.trackListItems(
+    tracks: List<Track>,
+    activeTrackId: Long?,
+    isPlaying: Boolean,
+    isSelectionMode: Boolean,
+    selectedKeys: Set<String>,
+    onToggleSelectKey: (String) -> Unit,
+    onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
+    onEditTrack: (Track) -> Unit,
+) {
+    itemsIndexed(
+        items = tracks,
+        key = { _, track -> "track:${track.id}" },
+    ) { index, track ->
+        val itemKey = "track:${track.id}"
+        TrackRow(
+            track = track,
+            isCurrent = track.id == activeTrackId,
+            isPlaying = isPlaying,
+            isSelectionMode = isSelectionMode,
+            isSelected = itemKey in selectedKeys,
+            onClick = {
+                if (isSelectionMode) {
+                    onToggleSelectKey(itemKey)
+                } else {
+                    onPlayTracks(tracks, index, false)
+                }
+            },
+            onLongClick = {
+                if (!isSelectionMode) {
+                    onEditTrack(track)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SortModeDialog(
+    currentMode: LibrarySortMode,
+    screenMode: BrowserScreenMode,
+    onSelectMode: (LibrarySortMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val options = buildList {
+        add(LibrarySortMode.DEFAULT to R.string.sort_default)
+        add(LibrarySortMode.NAME_ASC to R.string.sort_name_asc)
+        add(LibrarySortMode.NAME_DESC to R.string.sort_name_desc)
+        if (screenMode != BrowserScreenMode.TREE) {
+            add(LibrarySortMode.YEAR_DESC to R.string.sort_year_desc)
+            add(LibrarySortMode.YEAR_ASC to R.string.sort_year_asc)
+        }
+        add(LibrarySortMode.DURATION_DESC to R.string.sort_duration_desc)
+        if (screenMode == BrowserScreenMode.TREE ||
+            screenMode == BrowserScreenMode.GROUPED_ALBUMS ||
+            screenMode == BrowserScreenMode.CATEGORY_GROUPS
+        ) {
+            add(LibrarySortMode.TRACK_COUNT_DESC to R.string.sort_track_count_desc)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.action_sort)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                options.forEach { (mode, labelRes) ->
+                    val selected = mode == currentMode
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectMode(mode) }
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onSelectMode(mode) },
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onBackground
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @Composable
@@ -566,36 +622,6 @@ private fun LibraryBrowseModeStrip(
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ),
             )
-        }
-    }
-}
-
-@Composable
-private fun SelectionActionStrip(
-    selectedCount: Int,
-    onPlaySelected: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            TextButton(onClick = onCancel) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-            Button(
-                onClick = onPlaySelected,
-                enabled = selectedCount > 0,
-            ) {
-                Text(text = stringResource(R.string.action_play_selected, selectedCount))
-            }
         }
     }
 }

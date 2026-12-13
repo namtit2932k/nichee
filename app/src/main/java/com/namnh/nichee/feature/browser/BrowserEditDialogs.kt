@@ -3,10 +3,10 @@ package com.namnh.nichee.feature.browser
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -82,6 +82,222 @@ fun FolderActionsDialog(
 }
 
 @Composable
+fun RenameFolderDialog(
+    folder: FolderNode,
+    hasCustomAlias: Boolean,
+    onSave: (String) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var nameInput by remember(folder.path) { mutableStateOf(folder.name) }
+
+    MetadataEditDialog(
+        titleRes = R.string.folder_action_rename,
+        canSave = nameInput.isNotBlank(),
+        showReset = hasCustomAlias,
+        onSave = { onSave(nameInput) },
+        onReset = onReset,
+        onDismiss = onDismiss,
+    ) {
+        DialogTextField(
+            value = nameInput,
+            onValueChange = { nameInput = it },
+            labelRes = R.string.edit_field_folder_name,
+        )
+    }
+}
+
+@Composable
+fun EditAlbumDialog(
+    album: Album,
+    hasOverrides: Boolean,
+    onSave: (title: String, artist: String, year: Int, genre: String) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val firstTrack = album.tracks.firstOrNull()
+    var titleInput by remember(album.id) { mutableStateOf(album.title) }
+    var artistInput by remember(album.id) { mutableStateOf(album.artistName) }
+    var yearInput by remember(album.id) {
+        mutableStateOf(if (album.year > 0) album.year.toString() else "")
+    }
+    var genreInput by remember(album.id) { mutableStateOf(firstTrack?.genre.orEmpty()) }
+
+    MetadataEditDialog(
+        titleRes = R.string.edit_album_title,
+        canSave = titleInput.isNotBlank(),
+        showReset = hasOverrides,
+        onSave = { onSave(titleInput, artistInput, yearInput.toIntOrNull() ?: 0, genreInput) },
+        onReset = onReset,
+        onDismiss = onDismiss,
+    ) {
+        DialogTextField(value = titleInput, onValueChange = { titleInput = it }, labelRes = R.string.edit_field_album)
+        DialogTextField(value = artistInput, onValueChange = { artistInput = it }, labelRes = R.string.edit_field_artist)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DialogTextField(
+                value = yearInput,
+                onValueChange = { next -> yearInput = next.filter { it.isDigit() }.take(4) },
+                labelRes = R.string.edit_field_year,
+                keyboardType = KeyboardType.Number,
+                modifier = Modifier.weight(0.42f),
+            )
+            DialogTextField(
+                value = genreInput,
+                onValueChange = { genreInput = it },
+                labelRes = R.string.edit_field_genre,
+                modifier = Modifier.weight(0.58f),
+            )
+        }
+    }
+}
+
+@Composable
+fun EditTrackDialog(
+    track: Track,
+    hasOverride: Boolean,
+    onSave: (title: String, artist: String, album: String, year: Int, genre: String, trackNumber: Int) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var titleInput by remember(track.id) { mutableStateOf(track.title) }
+    var artistInput by remember(track.id) { mutableStateOf(track.effectiveArtist) }
+    var albumInput by remember(track.id) { mutableStateOf(track.album) }
+    var yearInput by remember(track.id) {
+        mutableStateOf(if (track.year > 0) track.year.toString() else "")
+    }
+    var trackNumInput by remember(track.id) {
+        mutableStateOf(if (track.trackNumber > 0) track.trackNumber.toString() else "")
+    }
+    var genreInput by remember(track.id) { mutableStateOf(track.genre) }
+
+    MetadataEditDialog(
+        titleRes = R.string.edit_track_title,
+        canSave = titleInput.isNotBlank(),
+        showReset = hasOverride,
+        onSave = {
+            onSave(
+                titleInput,
+                artistInput,
+                albumInput,
+                yearInput.toIntOrNull() ?: 0,
+                genreInput,
+                trackNumInput.toIntOrNull() ?: 0,
+            )
+        },
+        onReset = onReset,
+        onDismiss = onDismiss,
+    ) {
+        DialogTextField(value = titleInput, onValueChange = { titleInput = it }, labelRes = R.string.edit_field_title)
+        DialogTextField(value = artistInput, onValueChange = { artistInput = it }, labelRes = R.string.edit_field_artist)
+        DialogTextField(value = albumInput, onValueChange = { albumInput = it }, labelRes = R.string.edit_field_album)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DialogTextField(
+                value = yearInput,
+                onValueChange = { next -> yearInput = next.filter { it.isDigit() }.take(4) },
+                labelRes = R.string.edit_field_year,
+                keyboardType = KeyboardType.Number,
+                modifier = Modifier.weight(1f),
+            )
+            DialogTextField(
+                value = trackNumInput,
+                onValueChange = { next -> trackNumInput = next.filter { it.isDigit() }.take(3) },
+                labelRes = R.string.edit_field_track_number,
+                keyboardType = KeyboardType.Number,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        DialogTextField(value = genreInput, onValueChange = { genreInput = it }, labelRes = R.string.edit_field_genre)
+    }
+}
+
+/**
+ * Shared IME-aware dialog chrome for read-only local metadata overrides (folder, album, track).
+ */
+@Composable
+private fun MetadataEditDialog(
+    titleRes: Int,
+    canSave: Boolean,
+    showReset: Boolean,
+    onSave: () -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+    fields: @Composable ColumnScope.() -> Unit,
+) {
+    AlertDialog(
+        modifier = Modifier.imePadding(),
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(titleRes)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                fields()
+                Text(
+                    text = stringResource(R.string.edit_local_only_note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onSave()
+                    onDismiss()
+                },
+                enabled = canSave,
+            ) {
+                Text(text = stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            Row {
+                if (showReset) {
+                    TextButton(
+                        onClick = {
+                            onReset()
+                            onDismiss()
+                        },
+                    ) {
+                        Text(text = stringResource(R.string.action_reset))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun DialogTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    labelRes: Int,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    keyboardType: KeyboardType = KeyboardType.Text,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        label = { Text(text = stringResource(labelRes)) },
+        modifier = modifier,
+    )
+}
+
+@Composable
 private fun ActionMenuRow(
     icon: ImageVector,
     label: String,
@@ -108,293 +324,4 @@ private fun ActionMenuRow(
             color = MaterialTheme.colorScheme.onBackground,
         )
     }
-}
-
-@Composable
-fun RenameFolderDialog(
-    folder: FolderNode,
-    hasCustomAlias: Boolean,
-    onSave: (String) -> Unit,
-    onReset: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var nameInput by remember(folder.path) { mutableStateOf(folder.name) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.folder_action_rename)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    singleLine = true,
-                    label = { Text(text = stringResource(R.string.edit_field_folder_name)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = stringResource(R.string.edit_local_only_note),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onSave(nameInput)
-                    onDismiss()
-                },
-                enabled = nameInput.isNotBlank(),
-            ) {
-                Text(text = stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            Row {
-                if (hasCustomAlias) {
-                    TextButton(
-                        onClick = {
-                            onReset()
-                            onDismiss()
-                        },
-                    ) {
-                        Text(text = stringResource(R.string.action_reset))
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            }
-        },
-    )
-}
-
-@Composable
-fun EditAlbumDialog(
-    album: Album,
-    hasOverrides: Boolean,
-    onSave: (title: String, artist: String, year: Int, genre: String) -> Unit,
-    onReset: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val firstTrack = album.tracks.firstOrNull()
-    var titleInput by remember(album.id) { mutableStateOf(album.title) }
-    var artistInput by remember(album.id) { mutableStateOf(album.artistName) }
-    var yearInput by remember(album.id) {
-        mutableStateOf(if (album.year > 0) album.year.toString() else "")
-    }
-    var genreInput by remember(album.id) { mutableStateOf(firstTrack?.genre.orEmpty()) }
-
-    AlertDialog(
-        modifier = Modifier.imePadding(),
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.edit_album_title)) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 260.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = titleInput,
-                    onValueChange = { titleInput = it },
-                    singleLine = true,
-                    label = { Text(text = stringResource(R.string.edit_field_album)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = artistInput,
-                    onValueChange = { artistInput = it },
-                    singleLine = true,
-                    label = { Text(text = stringResource(R.string.edit_field_artist)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = yearInput,
-                        onValueChange = { next -> yearInput = next.filter { it.isDigit() }.take(4) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        label = { Text(text = stringResource(R.string.edit_field_year)) },
-                        modifier = Modifier.weight(0.42f),
-                    )
-                    OutlinedTextField(
-                        value = genreInput,
-                        onValueChange = { genreInput = it },
-                        singleLine = true,
-                        label = { Text(text = stringResource(R.string.edit_field_genre)) },
-                        modifier = Modifier.weight(0.58f),
-                    )
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.edit_local_only_note),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onSave(
-                        titleInput,
-                        artistInput,
-                        yearInput.toIntOrNull() ?: 0,
-                        genreInput,
-                    )
-                    onDismiss()
-                },
-                enabled = titleInput.isNotBlank(),
-            ) {
-                Text(text = stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            Row {
-                if (hasOverrides) {
-                    TextButton(
-                        onClick = {
-                            onReset()
-                            onDismiss()
-                        },
-                    ) {
-                        Text(text = stringResource(R.string.action_reset))
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            }
-        },
-    )
-}
-
-@Composable
-fun EditTrackDialog(
-    track: Track,
-    hasOverride: Boolean,
-    onSave: (title: String, artist: String, album: String, year: Int, genre: String, trackNumber: Int) -> Unit,
-    onReset: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var titleInput by remember(track.id) { mutableStateOf(track.title) }
-    var artistInput by remember(track.id) { mutableStateOf(track.effectiveArtist) }
-    var albumInput by remember(track.id) { mutableStateOf(track.album) }
-    var yearInput by remember(track.id) {
-        mutableStateOf(if (track.year > 0) track.year.toString() else "")
-    }
-    var trackNumInput by remember(track.id) {
-        mutableStateOf(if (track.trackNumber > 0) track.trackNumber.toString() else "")
-    }
-    var genreInput by remember(track.id) { mutableStateOf(track.genre) }
-
-    AlertDialog(
-        modifier = Modifier.imePadding(),
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.edit_track_title)) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 260.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = titleInput,
-                    onValueChange = { titleInput = it },
-                    singleLine = true,
-                    label = { Text(text = stringResource(R.string.edit_field_title)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = artistInput,
-                    onValueChange = { artistInput = it },
-                    singleLine = true,
-                    label = { Text(text = stringResource(R.string.edit_field_artist)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = albumInput,
-                    onValueChange = { albumInput = it },
-                    singleLine = true,
-                    label = { Text(text = stringResource(R.string.edit_field_album)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = yearInput,
-                        onValueChange = { next -> yearInput = next.filter { it.isDigit() }.take(4) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        label = { Text(text = stringResource(R.string.edit_field_year)) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = trackNumInput,
-                        onValueChange = { next -> trackNumInput = next.filter { it.isDigit() }.take(3) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        label = { Text(text = stringResource(R.string.edit_field_track_number)) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                OutlinedTextField(
-                    value = genreInput,
-                    onValueChange = { genreInput = it },
-                    singleLine = true,
-                    label = { Text(text = stringResource(R.string.edit_field_genre)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = stringResource(R.string.edit_local_only_note),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onSave(
-                        titleInput,
-                        artistInput,
-                        albumInput,
-                        yearInput.toIntOrNull() ?: 0,
-                        genreInput,
-                        trackNumInput.toIntOrNull() ?: 0,
-                    )
-                    onDismiss()
-                },
-                enabled = titleInput.isNotBlank(),
-            ) {
-                Text(text = stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            Row {
-                if (hasOverride) {
-                    TextButton(
-                        onClick = {
-                            onReset()
-                            onDismiss()
-                        },
-                    ) {
-                        Text(text = stringResource(R.string.action_reset))
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            }
-        },
-    )
 }

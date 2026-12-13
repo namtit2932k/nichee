@@ -63,5 +63,22 @@ Hệ thống siết âm thanh chạy nền. Bắt buộc:
 - Test trên máy thật: pause, khoá màn hình, bấm play trên tai nghe.
 - Kiểm tra: https://developer.android.com/about/versions/17/changes/bg-audio
 
-## Hiệu năng
-Cuộn 60fps với 10.000 bài; `LazyColumn` có `key`; ảnh bìa tải đúng kích thước, có cache; mở app lần 2 hiện thư viện dưới 1 giây từ Room.
+## Thành phần dùng chung (bắt buộc tái sử dụng, không copy-paste)
+Mọi màn hình mới hoặc chỉnh sửa UI phải kiểm tra danh mục này trước khi viết composable mới (áp dụng quy tắc `ponytail`: tái sử dụng và xóa code thừa trước khi thêm mới):
+
+- `core/ui/NicheeMotion.kt`: nguồn chuẩn duy nhất cho mọi spring, easing và thời lượng animation (`SheetEnterSpring`, `SheetExitSpring`, `SnapBackSpring`, `CoverGlideSpec`, `MetadataCrossfadeSpec`, `browserPageTransition`). Không hardcode số animation rải rác.
+- `core/ui/DismissibleOverlaySheet.kt`: khung sheet toàn màn hình nền đặc (`OverlaySheetVisibility`, `DismissibleOverlaySheet`, `rememberDismissibleOverlaySheetState`, `sheetVerticalDismissDrag`, `computeSheetDragTransform` có unit test). Dùng chung cho mọi overlay vuốt đóng (Now Playing, Lyrics): trượt nền đặc, thu phóng bo góc `0 → 28dp`, làm mờ nền phía sau, hỗ trợ nested scroll và vuốt từ viền trái.
+- `core/ui/NicheeComponents.kt`:
+  - `PlayPauseCircleButton`: nút phát/tạm dừng tròn chuẩn (`requiredSize`, không bị bẹp khi xoay ngang).
+  - `NicheePillButton` & `NicheeCircleIconButton`: nút pill bo tròn và nút icon tròn chuẩn cho header, thanh hành động (`Rescan`, `Select`, `Play`) và trạng thái rỗng.
+  - `SheetDragHandle`, `EmptyStateMessage`, `PlayingEqualizerBars` (3 cột equalizer nhịp sống cho bài đang phát ở Library, Search và Queue).
+- `core/ui/MediaRows.kt`: `MediaListRow`, `AlbumRow`, `TrackRow` dùng chung giữa Thư viện và Tìm kiếm (đảm bảo highlight bài đang phát và badge định dạng luôn đồng bộ).
+- `core/ui/AudioCoverArt.kt`: `TrackArtwork` dùng `AsyncImage` nhẹ có downsample + disk/RAM cache; luôn truyền `cacheKey = track.albumCoverCacheKey()` ở danh sách, tìm kiếm và hàng đợi.
+- `feature/player/WaveformSeekBar.kt`: `rememberSmoothPlaybackClock` / `advanceSmoothPlaybackPositionMs` (vòng lặp `withFrameNanos` khoá pha mềm dùng chung cho mọi thanh tiến độ).
+- `domain/AudioTextFormatter.kt`: nguồn duy nhất định dạng thời lượng, tần số kHz, dòng kỹ thuật FLAC, badge định dạng (`formatTrackFormatBadge`) và phụ đề nghệ sĩ–album (`formatTrackSubtitle`).
+- `playback/PlaybackController.kt`: tách `positionState` (nhịp 250 ms) khỏi `PlaybackUiState` để không recompose toàn app; dùng `PlaybackUiState.toPositionState()` khi cần giá trị mặc định cho preview/test.
+
+## Hiệu năng (120Hz)
+- Mở khoá tần số quét tối đa trong `MainActivity.requestHighestRefreshRate()`.
+- Cuộn 60/120fps với 10.000 bài; `LazyColumn` có `key`; đọc offset cuộn/kéo/pager trực tiếp trong pha `.layout`, `.drawBehind` hoặc `.graphicsLayer` (0 recompose theo khung hình).
+- Ảnh bìa tải đúng kích thước bằng `AsyncImage` + `albumCoverCacheKey()`; mở app lần 2 hiện thư viện dưới 1 giây từ Room.

@@ -22,11 +22,14 @@ Mỗi agent một git worktree và một task. Không hai task cùng sửa một
 ## Bug
 Ghi vào ROADMAP mục Bugs: bước tái hiện, mong đợi, thực tế. Sửa nguyên nhân gốc, thêm test tái hiện nếu được. Sửa 2 lần không xong: dừng, ghi những gì đã thử vào HANDOFF.
 
-## Test
+## Test & Quy tắc duyệt trước khi phát hành
+- **Preview trên máy ảo PC trước (bắt buộc với thay đổi UI/animation):** build nhanh `assembleDebug`, cài và kiểm tra trên AVD `nichee_api37` để user duyệt trước khi bump version, build bản Release APK, cài lên máy thật hoặc đẩy lên GitHub.
+- **Máy thật chạy bản Release APK ký sẵn:** khi user đã duyệt, build `assembleRelease` (R8 minify cho độ mượt 120Hz tối đa) và cài đè bằng `adb install -r dist/nichee-v<ver>-release.apk` (không tự gỡ app để giữ nguyên Room DB và Cài đặt).
+- **Quyền riêng tư & bản quyền (bắt buộc):** không ghi tên model điện thoại, DAC rời, tai nghe cá nhân, serial ADB hay ảnh chụp lộ thanh trạng thái/thiết bị cá nhân vào bất kỳ file công khai nào trong repo (`README*`, `CHANGELOG.md`, `docs/`, code, test). Không dùng tên sản phẩm nghe nhạc bên thứ ba trong tên hàm, comment hay tài liệu. Trang `README` khách hàng viết ngắn gọn, tự nhiên, không dùng dấu `—`.
 - Máy thật là chuẩn cho âm thanh, gapless, chạy nền. Cài qua USB hoặc Wireless debugging: `adb install -r`. Muốn xem màn hình điện thoại trên PC: `scrcpy`.
-- Emulator (Android Studio) chỉ để kiểm tra UI và quét thư viện. Chép nhạc mẫu: `adb push <thu_muc> /sdcard/Music/`. Không dùng để đánh giá chất lượng âm.
+- Emulator (Android Studio) để kiểm tra UI, animation và quét thư viện. Chép nhạc mẫu: `adb push <thu_muc> /sdcard/Music/`. Không dùng để đánh giá chất lượng âm.
 - File mẫu cho test tự động phải tự sinh (vd ffmpeg tạo sóng sine 16/44.1 và 24/96). Không commit nhạc có bản quyền.
-- Máy Xiaomi/HyperOS và một số hãng hay tắt app chạy nền: khi test phát nền, đặt pin "Không hạn chế".
+- Một số máy hay tắt app chạy nền mạnh tay: khi test phát nền, đặt pin "Không hạn chế".
 
 ## Lịch sử
 - `CHANGELOG.md`: người dùng thấy gì thay đổi, theo version.

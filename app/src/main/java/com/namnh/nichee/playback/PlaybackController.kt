@@ -43,7 +43,13 @@ data class PlaybackUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val audioOutputInfo: AudioOutputInfo = AudioOutputInfo(),
-)
+) {
+    fun toPositionState(): PlaybackPositionState = PlaybackPositionState(
+        positionMs = positionMs,
+        updatedAtElapsedMs = positionUpdatedAtElapsedMs,
+        durationMs = durationMs,
+    )
+}
 
 /**
  * UI-facing bridge to PlaybackService via Media3 MediaController.

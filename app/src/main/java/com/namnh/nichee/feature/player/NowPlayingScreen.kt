@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -17,12 +15,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -50,8 +44,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
@@ -78,7 +70,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -91,8 +82,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.core.ui.DismissibleOverlaySheet
+import com.namnh.nichee.core.ui.NicheeMotion
+import com.namnh.nichee.core.ui.NicheePillButton
+import com.namnh.nichee.core.ui.OverlaySheetVisibility
+import com.namnh.nichee.core.ui.PlayPauseCircleButton
+import com.namnh.nichee.core.ui.SheetDragHandle
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.core.ui.albumCoverCacheKey
+import com.namnh.nichee.core.ui.rememberDismissibleOverlaySheetState
+import com.namnh.nichee.core.ui.sheetVerticalDismissDrag
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.data.lyrics.LyricsCandidate
 import com.namnh.nichee.domain.AudioTextFormatter
@@ -107,21 +106,15 @@ import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
 /**
- * Gesture-driven Now Playing screen inspired by Poweramp's fluid physics & Spotify's fullscreen lyrics:
- * - Swipe left/right on artwork carousel (HorizontalPager) to glide seamlessly between queue tracks
- * - Swipe down or swipe from left edge to right (or system Back) -> collapse back to the previous screen
- * - Swipe up from bottom (or pull/tap the bottom lyrics pill) -> expand giant Spotify-style Lyrics screen
+ * Gesture-driven full-screen player:
+ * - Horizontal artwork pager to glide seamlessly between queue tracks
+ * - Swipe down or swipe from left edge (or system Back) to collapse back to the previous screen
+ * - Swipe up or tap the bottom Lyrics cue to open the full-screen synced Lyrics sheet
  */
 @Composable
 fun NowPlayingScreen(
     playbackState: PlaybackUiState,
-    positionStateFlow: StateFlow<PlaybackPositionState> = MutableStateFlow(
-        PlaybackPositionState(
-            positionMs = playbackState.positionMs,
-            updatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
-            durationMs = playbackState.durationMs,
-        ),
-    ),
+    positionStateFlow: StateFlow<PlaybackPositionState> = MutableStateFlow(playbackState.toPositionState()),
     onDismiss: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -145,13 +138,8 @@ fun NowPlayingScreen(
     var lyricsLoading by remember(track.id) { mutableStateOf(false) }
     var lyricsReloadNonce by remember(track.id) { mutableIntStateOf(0) }
 
-    val dragOffsetY = remember { Animatable(0f) }
-    val edgeOffsetX = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val dismissDownThresholdPx = with(density) { 120.dp.toPx() }
-    val openLyricsUpThresholdPx = with(density) { 96.dp.toPx() }
-    val leftEdgeDismissThresholdPx = with(density) { 88.dp.toPx() }
+    val sheetState = rememberDismissibleOverlaySheetState(onDismiss = onDismiss)
 
     LaunchedEffect(track.id, showLyrics, lyricsReloadNonce) {
         if (showLyrics && (lyricsDoc == null || lyricsReloadNonce > 0)) {
@@ -161,7 +149,7 @@ fun NowPlayingScreen(
         }
     }
 
-    // System back (including Android 14-17 left-edge gesture) closes Lyrics first, then returns to previous screen.
+    // System back closes Lyrics first, then returns to the previous screen.
     BackHandler(
         onBack = {
             if (showLyrics) {
@@ -172,282 +160,168 @@ fun NowPlayingScreen(
         },
     )
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val isCompactHeight = maxHeight < 500.dp
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val y = dragOffsetY.value
-                    val x = edgeOffsetX.value
-                    translationY = if (y > 0f) y else y * 0.25f
-                    translationX = x
-                    val dismissProgress = maxOf(
-                        (y / (dismissDownThresholdPx * 3.2f)).coerceIn(0f, 1f),
-                        (x / (leftEdgeDismissThresholdPx * 3.2f)).coerceIn(0f, 1f),
-                    )
-                    val scale = 1f - dismissProgress * 0.06f
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = 1f - dismissProgress * 0.22f
-                }
-                .background(MaterialTheme.colorScheme.background)
-                .pointerInput(showLyrics) {
-                    if (showLyrics) return@pointerInput
-                    detectVerticalDragGestures(
-                        onVerticalDrag = { _, dragAmount ->
-                            scope.launch {
-                                dragOffsetY.snapTo(dragOffsetY.value + dragAmount)
-                            }
-                        },
-                        onDragEnd = {
-                            val current = dragOffsetY.value
-                            when {
-                                current >= dismissDownThresholdPx -> {
-                                    onDismiss()
-                                }
-                                current <= -openLyricsUpThresholdPx -> {
-                                    showLyrics = true
-                                    scope.launch {
-                                        dragOffsetY.animateTo(
-                                            0f,
-                                            spring(
-                                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                                stiffness = Spring.StiffnessMedium,
-                                            ),
-                                        )
-                                    }
-                                }
-                                else -> {
-                                    scope.launch {
-                                        dragOffsetY.animateTo(
-                                            0f,
-                                            spring(
-                                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                                stiffness = Spring.StiffnessMedium,
-                                            ),
-                                        )
-                                    }
-                                }
-                            }
-                        },
-                        onDragCancel = {
-                            scope.launch { dragOffsetY.animateTo(0f) }
-                        },
-                    )
-                }
-                .safeDrawingPadding()
-                .padding(vertical = if (isCompactHeight) 0.dp else 4.dp),
+    Box(modifier = modifier.fillMaxSize()) {
+        DismissibleOverlaySheet(
+            state = sheetState,
+            enableLeftEdgeDismiss = !showLyrics,
+            sheetModifier = Modifier.sheetVerticalDismissDrag(
+                state = sheetState,
+                enabled = !showLyrics,
+                allowUpwardDrag = true,
+                onSwipeUpTriggered = { showLyrics = true },
+            ),
         ) {
-            if (!isCompactHeight) {
-                // Subtle top swipe-down handle pill
-                Box(
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val isCompactHeight = maxHeight < 500.dp
+
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 2.dp),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxSize()
+                        .safeDrawingPadding()
+                        .padding(vertical = if (isCompactHeight) 0.dp else 4.dp),
                 ) {
+                    if (!isCompactHeight) {
+                        SheetDragHandle()
+                    }
+
+                    // Compact top bar so controls keep full vertical breathing room in landscape
                     Box(
                         modifier = Modifier
-                            .width(38.dp)
-                            .height(3.5.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.outlineVariant),
-                    )
-                }
-            }
-
-            // Ultra-clean top bar (compact in landscape so controls get full vertical breathing room)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isCompactHeight) 32.dp else 40.dp)
-                    .padding(horizontal = 12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.player_now_playing),
-                    style = if (isCompactHeight) {
-                        MaterialTheme.typography.titleSmall
-                    } else {
-                        MaterialTheme.typography.titleMedium
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-                IconButton(
-                    onClick = { showQueue = true },
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .size(if (isCompactHeight) 34.dp else 44.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                        contentDescription = stringResource(R.string.player_queue),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(if (isCompactHeight) 22.dp else 24.dp),
-                    )
-                }
-            }
-
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                val isWide = maxWidth >= 600.dp
-                if (isWide) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(
-                                horizontal = if (isCompactHeight) 14.dp else 20.dp,
-                                vertical = if (isCompactHeight) 2.dp else 6.dp,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 18.dp else 24.dp),
+                            .fillMaxWidth()
+                            .height(if (isCompactHeight) 32.dp else 40.dp)
+                            .padding(horizontal = 12.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxHeight(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            PowerampCoverCarousel(
-                                queue = playbackState.queue,
-                                currentIndex = playbackState.currentIndex,
-                                fallbackTrack = track,
-                                onSelectIndex = onSelectQueueIndex,
-                                contentHorizontalPadding = if (isCompactHeight) 6.dp else 12.dp,
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .fillMaxHeight(if (isCompactHeight) 0.84f else 0.90f)
-                                    .aspectRatio(1f),
-                            )
-                            if (isCompactHeight) {
-                                LyricsBounceHint(
-                                    onClick = { showLyrics = true },
-                                    compact = true,
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
-                            }
-                        }
-                        PlayerControlsColumn(
-                            track = track,
-                            playbackState = playbackState,
-                            positionStateFlow = positionStateFlow,
-                            compact = isCompactHeight,
-                            onTogglePlayPause = onTogglePlayPause,
-                            onSkipNext = onSkipNext,
-                            onSkipPrevious = onSkipPrevious,
-                            onSeekTo = onSeekTo,
-                            onToggleShuffle = onToggleShuffle,
-                            onCycleRepeat = onCycleRepeat,
-                            onOpenAudioOutputInfo = onOpenAudioOutputInfo,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Top,
-                    ) {
-                        // Large near-edge-to-edge album artwork (Poweramp proportions)
-                        PowerampCoverCarousel(
-                            queue = playbackState.queue,
-                            currentIndex = playbackState.currentIndex,
-                            fallbackTrack = track,
-                            onSelectIndex = onSelectQueueIndex,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(1.02f),
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        PlayerControlsColumn(
-                            track = track,
-                            playbackState = playbackState,
-                            positionStateFlow = positionStateFlow,
-                            compact = false,
-                            onTogglePlayPause = onTogglePlayPause,
-                            onSkipNext = onSkipNext,
-                            onSkipPrevious = onSkipPrevious,
-                            onSeekTo = onSeekTo,
-                            onToggleShuffle = onToggleShuffle,
-                            onCycleRepeat = onCycleRepeat,
-                            onOpenAudioOutputInfo = onOpenAudioOutputInfo,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-
-            if (!isCompactHeight) {
-                // Subtle gently-bouncing "Lyrics" hint (no full-bar touch highlight)
-                LyricsBounceHint(
-                    onClick = { showLyrics = true },
-                    compact = false,
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = 4.dp, bottom = 6.dp),
-                )
-            }
-        }
-
-        // Dedicated left-edge swipe-right strip so dragging from left edge back feels instantaneous
-        if (!showLyrics) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxHeight()
-                    .width(34.dp)
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onHorizontalDrag = { _, dragAmount ->
-                                val next = (edgeOffsetX.value + dragAmount).coerceAtLeast(0f)
-                                scope.launch { edgeOffsetX.snapTo(next) }
+                        Text(
+                            text = stringResource(R.string.player_now_playing),
+                            style = if (isCompactHeight) {
+                                MaterialTheme.typography.titleSmall
+                            } else {
+                                MaterialTheme.typography.titleMedium
                             },
-                            onDragEnd = {
-                                if (edgeOffsetX.value >= leftEdgeDismissThresholdPx) {
-                                    onDismiss()
-                                } else {
-                                    scope.launch {
-                                        edgeOffsetX.animateTo(
-                                            0f,
-                                            spring(
-                                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                                stiffness = Spring.StiffnessMedium,
-                                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                        IconButton(
+                            onClick = { showQueue = true },
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .size(if (isCompactHeight) 34.dp else 44.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                contentDescription = stringResource(R.string.player_queue),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(if (isCompactHeight) 22.dp else 24.dp),
+                            )
+                        }
+                    }
+
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        val isWide = maxWidth >= 600.dp
+                        if (isWide) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        horizontal = if (isCompactHeight) 14.dp else 20.dp,
+                                        vertical = if (isCompactHeight) 2.dp else 6.dp,
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 18.dp else 24.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxHeight(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    CoverArtCarousel(
+                                        queue = playbackState.queue,
+                                        currentIndex = playbackState.currentIndex,
+                                        fallbackTrack = track,
+                                        onSelectIndex = onSelectQueueIndex,
+                                        contentHorizontalPadding = if (isCompactHeight) 6.dp else 12.dp,
+                                        modifier = Modifier
+                                            .weight(1f, fill = false)
+                                            .fillMaxHeight(if (isCompactHeight) 0.84f else 0.90f)
+                                            .aspectRatio(1f),
+                                    )
+                                    if (isCompactHeight) {
+                                        LyricsBounceHint(
+                                            onClick = { showLyrics = true },
+                                            compact = true,
+                                            modifier = Modifier.padding(top = 2.dp),
                                         )
                                     }
                                 }
-                            },
-                            onDragCancel = {
-                                scope.launch { edgeOffsetX.animateTo(0f) }
-                            },
+                                PlayerControlsColumn(
+                                    track = track,
+                                    playbackState = playbackState,
+                                    positionStateFlow = positionStateFlow,
+                                    compact = isCompactHeight,
+                                    onTogglePlayPause = onTogglePlayPause,
+                                    onSkipNext = onSkipNext,
+                                    onSkipPrevious = onSkipPrevious,
+                                    onSeekTo = onSeekTo,
+                                    onToggleShuffle = onToggleShuffle,
+                                    onCycleRepeat = onCycleRepeat,
+                                    onOpenAudioOutputInfo = onOpenAudioOutputInfo,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Top,
+                            ) {
+                                CoverArtCarousel(
+                                    queue = playbackState.queue,
+                                    currentIndex = playbackState.currentIndex,
+                                    fallbackTrack = track,
+                                    onSelectIndex = onSelectQueueIndex,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1.02f),
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                PlayerControlsColumn(
+                                    track = track,
+                                    playbackState = playbackState,
+                                    positionStateFlow = positionStateFlow,
+                                    compact = false,
+                                    onTogglePlayPause = onTogglePlayPause,
+                                    onSkipNext = onSkipNext,
+                                    onSkipPrevious = onSkipPrevious,
+                                    onSeekTo = onSeekTo,
+                                    onToggleShuffle = onToggleShuffle,
+                                    onCycleRepeat = onCycleRepeat,
+                                    onOpenAudioOutputInfo = onOpenAudioOutputInfo,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    if (!isCompactHeight) {
+                        LyricsBounceHint(
+                            onClick = { showLyrics = true },
+                            compact = false,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(top = 4.dp, bottom = 6.dp),
                         )
-                    },
-            )
+                    }
+                }
+            }
         }
 
-        // Giant Spotify-style Fullscreen Lyrics overlay sliding smoothly up from bottom
-        AnimatedVisibility(
-            visible = showLyrics,
-            enter = slideInVertically(
-                initialOffsetY = { it },
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-            ) + fadeIn(),
-            exit = slideOutVertically(
-                targetOffsetY = { it },
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-            ) + fadeOut(),
-        ) {
+        // Full-screen synced Lyrics overlay reusing the exact same opaque slide transition
+        OverlaySheetVisibility(visible = showLyrics) {
             LyricsPanel(
                 track = track,
                 playbackState = playbackState,
@@ -474,6 +348,7 @@ fun NowPlayingScreen(
         QueueBottomSheet(
             queue = playbackState.queue,
             currentIndex = playbackState.currentIndex,
+            isPlaying = playbackState.isPlaying,
             onDismiss = { showQueue = false },
             onSelectIndex = { idx ->
                 onSelectQueueIndex(idx)
@@ -486,11 +361,11 @@ fun NowPlayingScreen(
 }
 
 /**
- * Poweramp-inspired fluid cover art carousel using Compose HorizontalPager:
- * adjacent covers peek & scale smoothly as you swipe horizontally to change tracks.
+ * Fluid album artwork carousel using HorizontalPager:
+ * adjacent covers peek and scale smoothly on horizontal swipe.
  */
 @Composable
-private fun PowerampCoverCarousel(
+private fun CoverArtCarousel(
     queue: List<Track>,
     currentIndex: Int,
     fallbackTrack: Track,
@@ -519,17 +394,14 @@ private fun PowerampCoverCarousel(
         }
     }
 
-    // Sync external track changes (Next/Prev buttons or auto-advance) with a slow, graceful Poweramp glide.
-    // Always clears userInitiatedSwipe so a prior micro-touch can NEVER ping-pong the track back.
+    // Sync external track changes (Next/Prev buttons or auto-advance) with a calm decelerating glide.
+    // Always clears userInitiatedSwipe so a prior micro-touch can never bounce the track back.
     LaunchedEffect(safeIndex, pages.size) {
         userInitiatedSwipe = false
         if (pagerState.currentPage != safeIndex) {
             pagerState.animateScrollToPage(
                 page = safeIndex,
-                animationSpec = tween(
-                    durationMillis = 580,
-                    easing = PowerampEaseOut,
-                ),
+                animationSpec = NicheeMotion.CoverGlideSpec,
             )
         }
     }
@@ -608,10 +480,10 @@ private fun PlayerControlsColumn(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        // Stationary in-place crossfade (0px horizontal shift — clean and calm like Poweramp)
+        // Stationary in-place crossfade (0px horizontal shift to keep text steady during track switches)
         Crossfade(
             targetState = track,
-            animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+            animationSpec = NicheeMotion.MetadataCrossfadeSpec,
             label = "now_playing_metadata",
             modifier = Modifier.fillMaxWidth(),
         ) { displayedTrack ->
@@ -633,12 +505,12 @@ private fun PlayerControlsColumn(
                     modifier = Modifier.padding(horizontal = if (compact) 12.dp else 20.dp),
                 )
                 Spacer(modifier = Modifier.height(if (compact) 2.dp else 3.dp))
-                val subtitle = listOf(displayedTrack.effectiveArtist, displayedTrack.album)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" — ")
-                    .ifBlank { stringResource(R.string.unknown_artist) }
                 Text(
-                    text = subtitle,
+                    text = AudioTextFormatter.formatTrackSubtitle(
+                        track = displayedTrack,
+                        unknownArtist = stringResource(R.string.unknown_artist),
+                        separator = " — ",
+                    ),
                     style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -674,8 +546,8 @@ private fun PlayerControlsColumn(
 
         Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
 
-        // Poweramp-style 120fps center-playhead scrolling & morphing waveform seek bar
-        // Isolated position observer so 250ms ticks ONLY touch the waveform leaf, never parent controls/pager!
+        // Display-refresh scrolling & morphing waveform seek bar
+        // Isolated position observer so 250ms ticks only touch the waveform leaf, never parent controls/pager.
         LiveWaveformHost(
             trackId = track.id,
             fallbackDurationMs = playbackState.durationMs,
@@ -687,6 +559,7 @@ private fun PlayerControlsColumn(
 
         // Ephemeral mode status feedback pill when tapping Shuffle or Repeat
         var modeFeedbackRes by remember { mutableStateOf<Int?>(null) }
+        var lastFeedbackRes by remember { mutableStateOf<Int?>(null) }
         var modeFeedbackNonce by remember { mutableIntStateOf(0) }
         LaunchedEffect(modeFeedbackNonce) {
             if (modeFeedbackNonce > 0) {
@@ -695,31 +568,7 @@ private fun PlayerControlsColumn(
             }
         }
 
-        Box(
-            modifier = Modifier.height(if (compact) 16.dp else 22.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = modeFeedbackRes != null,
-                enter = fadeIn(tween(140)),
-                exit = fadeOut(tween(260)),
-            ) {
-                val res = modeFeedbackRes
-                if (res != null) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                    ) {
-                        Text(
-                            text = stringResource(res),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
-        }
+        Spacer(modifier = Modifier.height(if (compact) 6.dp else 14.dp))
 
         // Transport controls (strictly circular, never squished in compact landscape!)
         val playButtonSize = if (compact) 52.dp else 68.dp
@@ -743,7 +592,9 @@ private fun PlayerControlsColumn(
                 compact = compact,
                 onClick = {
                     val nextEnabled = !playbackState.shuffleEnabled
-                    modeFeedbackRes = if (nextEnabled) R.string.player_shuffle_on else R.string.player_shuffle_off
+                    val feedback = if (nextEnabled) R.string.player_shuffle_on else R.string.player_shuffle_off
+                    modeFeedbackRes = feedback
+                    lastFeedbackRes = feedback
                     modeFeedbackNonce++
                     onToggleShuffle()
                 },
@@ -756,25 +607,12 @@ private fun PlayerControlsColumn(
                     modifier = Modifier.size(skipIconSize),
                 )
             }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .requiredSize(playButtonSize)
-                    .clip(CircleShape)
-                    .clickable(onClick = onTogglePlayPause),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(
-                            if (playbackState.isPlaying) R.string.player_pause else R.string.player_play,
-                        ),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(playIconSize),
-                    )
-                }
-            }
+            PlayPauseCircleButton(
+                isPlaying = playbackState.isPlaying,
+                onClick = onTogglePlayPause,
+                buttonSize = playButtonSize,
+                iconSize = playIconSize,
+            )
             IconButton(onClick = onSkipNext, modifier = Modifier.requiredSize(skipButtonSize)) {
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
@@ -800,10 +638,40 @@ private fun PlayerControlsColumn(
                         else -> R.string.player_repeat_off
                     }
                     modeFeedbackRes = nextFeedback
+                    lastFeedbackRes = nextFeedback
                     modeFeedbackNonce++
                     onCycleRepeat()
                 },
             )
+        }
+
+        // Clean breathing space below transport buttons so status pill never crowds Play/Pause
+        Box(
+            modifier = Modifier
+                .padding(top = if (compact) 6.dp else 16.dp)
+                .height(if (compact) 22.dp else 28.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = modeFeedbackRes != null,
+                enter = fadeIn(tween(140)),
+                exit = fadeOut(tween(260)),
+            ) {
+                val res = modeFeedbackRes ?: lastFeedbackRes
+                if (res != null) {
+                    NicheePillButton(
+                        onClick = null,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(res),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -962,8 +830,6 @@ private fun LiveWaveformHost(
         modifier = Modifier.fillMaxWidth(),
     )
 }
-
-private val PowerampEaseOut = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Preview(showBackground = true, name = "Tablet", widthDp = 1024, heightDp = 768)

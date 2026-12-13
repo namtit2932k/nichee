@@ -8,6 +8,7 @@
     <string name="permission_audio_description">nichee chỉ đọc thư viện nhạc trên máy, không sửa hay xoá tệp. Kết nối mạng chỉ dùng khi bạn bật tải lời bài hát.</string>
     <string name="permission_audio_grant">Cấp quyền đọc nhạc</string>
     <string name="scan_library">Quét lại thư viện</string>
+    <string name="action_rescan">Quét lại</string>
     <string name="scanning_progress">Đang quét: %1$d / %2$d bài</string>
     <string name="library_track_count">%1$d bài</string>
     <string name="library_empty">Chưa tìm thấy tệp nhạc trong thư mục %1$s</string>
@@ -26,12 +27,20 @@
     <string name="action_play">Phát</string>
     <string name="action_search">Tìm kiếm</string>
     <string name="action_select">Chọn</string>
+    <string name="selection_count">Đã chọn %1$d</string>
     <string name="action_more">Tuỳ chọn</string>
+    <string name="action_sort">Sắp xếp theo</string>
+    <string name="sort_default">Mặc định</string>
+    <string name="sort_name_asc">Tên (A đến Z)</string>
+    <string name="sort_name_desc">Tên (Z đến A)</string>
+    <string name="sort_year_desc">Năm (Mới nhất)</string>
+    <string name="sort_year_asc">Năm (Cũ nhất)</string>
+    <string name="sort_duration_desc">Thời lượng (Dài nhất)</string>
+    <string name="sort_track_count_desc">Nhiều bài nhất</string>
     <string name="action_cancel">Huỷ</string>
     <string name="action_done">Xong</string>
     <string name="action_save">Lưu</string>
     <string name="action_reset">Khôi phục gốc</string>
-    <string name="action_play_selected">Phát %1$d mục đã chọn</string>
     <string name="view_mode_grouped">Gộp album</string>
     <string name="view_mode_tree">Cây thư mục</string>
     <string name="browse_mode_folders">Thư mục</string>
@@ -66,8 +75,6 @@
     <string name="player_move_up">Đưa lên</string>
     <string name="player_move_down">Đưa xuống</string>
     <string name="player_collapse">Thu gọn</string>
-    <string name="player_go_to_album">Mở album đang nghe</string>
-    <string name="player_swipe_hint">Vuốt trái hoặc phải ảnh bìa để đổi bài</string>
 
     <!-- Search -->
     <string name="search_placeholder">Tìm bài hát, album, nghệ sĩ…</string>
@@ -132,7 +139,6 @@
     <string name="output_bit_perfect_supported">DAC rời của bạn hỗ trợ chế độ này (hiện đang tắt).</string>
     <string name="output_bit_perfect_unsupported">Chỉ áp dụng khi cắm DAC rời USB-C. Hiện máy vẫn đang phát ở chất lượng cao.</string>
     <string name="output_bit_perfect_old_api">Tính năng này cần Android 14 trở lên.</string>
-    <string name="output_usb_formats_title">Chi tiết kỹ thuật DAC</string>
     <string name="output_usb_formats_show">Xem chi tiết kỹ thuật DAC (%1$d định dạng) ▾</string>
     <string name="output_usb_formats_hide">Ẩn chi tiết kỹ thuật DAC ▴</string>
     <string name="output_bluetooth_note">Chất lượng qua Bluetooth phụ thuộc vào chuẩn kết nối của tai nghe và điện thoại.</string>
@@ -153,4 +159,8 @@
     <string name="menu_lyrics_online_subtitle">Tự tải lời chạy theo nhạc rồi lưu sẵn vào máy để lần sau nghe không cần mạng. Tắt đi nếu muốn app chạy offline hoàn toàn.</string>
     <string name="menu_lyrics_netease_title">Mở rộng tìm lời chạy từng chữ</string>
     <string name="menu_lyrics_netease_subtitle">Tăng tỷ lệ có lời sáng từng chữ kiểu karaoke, đặc biệt hữu ích cho nhạc Nhật, Anime và nhạc game.</string>
+
+    <!-- About Footer -->
+    <string name="about_app_version">%1$s · v%2$s</string>
+    <string name="about_developer">Phát triển bởi %1$s</string>
 </resources>
