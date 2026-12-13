@@ -198,6 +198,28 @@ class FolderAlbumGrouperTest {
         assertFalse(albums[0].isLooseTracks)
     }
 
+    @Test
+    fun editedLooseTracksAndOverriddenAlbumArtistReflectInAlbumList() {
+        val looseEdited = listOf(
+            track(1, folder = "Music/Others", file = "a.mp3", album = "Custom Mix", albumArtist = "Curator", year = 2026),
+            track(2, folder = "Music/Others", file = "b.mp3", album = "Custom Mix", albumArtist = "Curator", year = 2026),
+        )
+        val looseAlbum = FolderAlbumGrouper.groupAlbums("Music/Others", looseEdited).single()
+        assertEquals("Custom Mix", looseAlbum.title)
+        assertEquals("Curator", looseAlbum.artistName)
+        assertEquals(2026, looseAlbum.year)
+
+        val nestedOverridden = listOf(
+            track(10, folder = "Music/Modern/FolderArtist/2022 - Ants", file = "01.flac", album = "Ants", albumArtist = "Edited Band"),
+        )
+        val nestedAlbum = FolderAlbumGrouper.groupAlbums(
+            currentFolder = "Music/Modern",
+            tracks = nestedOverridden,
+            overriddenTrackIds = setOf(10L),
+        ).single()
+        assertEquals("Edited Band", nestedAlbum.artistName)
+    }
+
     // Rule 7: Inside album: sort by disc, track number; missing tag falls back to filename (natural sort).
     @Test
     fun rule7_tracksInsideAlbumSortedByDiscTrackThenFilenameFallback() {

@@ -48,6 +48,7 @@ object FolderAlbumGrouper {
         currentFolder: String,
         tracks: List<Track>,
         looseTracksLabel: String = DEFAULT_LOOSE_TRACKS_LABEL,
+        overriddenTrackIds: Set<Long> = emptySet(),
     ): List<Album> {
         val normCurrent = normalizePath(currentFolder)
         val currentSegments = splitSegments(normCurrent)
@@ -122,9 +123,15 @@ object FolderAlbumGrouper {
 
             when {
                 relSegments.size >= 2 -> {
-                    // Rule 2 & 3: Level-1 subfolder is Artist; album folder name drives chronological sort,
-                    // while display title prefers the clean ALBUM tag (or year-prefix-stripped folder name).
-                    artistName = relSegments[0]
+                    // Rule 2 & 3: Level-1 subfolder is Artist (unless user explicitly overrode album artist);
+                    // album folder name drives chronological sort while display title prefers ALBUM tag.
+                    val hasArtistOverride = overriddenTrackIds.isNotEmpty() &&
+                        sortedTracks.any { it.id in overriddenTrackIds }
+                    artistName = if (hasArtistOverride) {
+                        resolveDirectAlbumArtist(sortedTracks, fallbackFolderName = relSegments[0])
+                    } else {
+                        relSegments[0]
+                    }
                     val leaf = relSegments.last()
                     val isGenericPart = relSegments.size >= 3 && GENERIC_PART_FOLDER_REGEX.matches(leaf.trim())
                     val parentFolderName = if (isGenericPart) relSegments[relSegments.lastIndex - 1] else null
@@ -140,8 +147,10 @@ object FolderAlbumGrouper {
                     val seg0 = relSegments[0]
                     if (seg0.lowercase() in topFoldersWithChildAlbums) {
                         // Rule 6: Loose tracks directly inside an artist folder that also contains album folders.
+                        val uniformAlbum = uniformNonBlankTag(sortedTracks.map { it.album })
+                            ?.takeUnless { it.equals(seg0, ignoreCase = true) }
                         artistName = seg0
-                        albumTitle = looseTracksLabel
+                        albumTitle = uniformAlbum ?: looseTracksLabel
                         sortFolderName = looseTracksLabel
                         isLooseTracks = true
                     } else {
@@ -158,15 +167,21 @@ object FolderAlbumGrouper {
                 }
                 else -> {
                     // Loose files directly inside currentFolder itself.
-                    artistName = currentSegments.lastOrNull().orEmpty().ifBlank { looseTracksLabel }
-                    albumTitle = looseTracksLabel
+                    // If user edited them into a uniform album/artist, honor that display metadata.
+                    val folderLeaf = currentSegments.lastOrNull().orEmpty()
+                    val uniformAlbum = uniformNonBlankTag(sortedTracks.map { it.album })
+                        ?.takeUnless { it.equals(folderLeaf, ignoreCase = true) }
+                    val uniformArtist = uniformNonBlankTag(sortedTracks.map { it.albumArtist })
+                        ?: uniformNonBlankTag(sortedTracks.map { it.artist })
+                    artistName = uniformArtist ?: folderLeaf.ifBlank { looseTracksLabel }
+                    albumTitle = uniformAlbum ?: looseTracksLabel
                     sortFolderName = looseTracksLabel
                     isLooseTracks = true
                 }
             }
 
             val resolvedYear = if (isLooseTracks) {
-                0
+                resolveAlbumYear(sortedTracks, "")
             } else {
                 resolveAlbumYear(sortedTracks, sortFolderName)
             }
@@ -444,6 +459,13 @@ object FolderAlbumGrouper {
         val artist = mostFrequentNonBlank(tracks.map { it.artist })
         if (artist != null) return artist
         return fallbackFolderName
+    }
+
+    private fun uniformNonBlankTag(values: List<String>): String? {
+        if (values.isEmpty()) return null
+        val first = values.first().trim()
+        if (first.isEmpty()) return null
+        return if (values.all { it.trim().equals(first, ignoreCase = true) }) first else null
     }
 
     private fun mostFrequentNonBlank(values: List<String>): String? {

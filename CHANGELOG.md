@@ -1,4 +1,8 @@
 # Changelog
+## v1.4.2 (2026-12-13)
+- **Hiển thị ngay kết quả chỉnh sửa Album cho cả nhóm Bài lẻ (`Loose tracks`) lẫn Album lồng thư mục:** sửa `FolderAlbumGrouper` để ưu tiên hiển thị tên album, nghệ sĩ và năm vừa chỉnh sửa ngay ở danh sách thư mục (phát hiện khi kiểm thử thực tế trên `Others` của Xiaomi 17T Pro).
+- **Hộp thoại sửa bài hát/album gọn không bị bàn phím che nút Lưu:** thêm `imePadding()` và giới hạn chiều cao cuộn gọn cho `EditTrackDialog` / `EditAlbumDialog` để nút `Save` / `Cancel` / `Reset` luôn hiện rõ phía trên bàn phím.
+
 ## v1.4.1 (2026-12-13)
 - **Triệt tiêu hoàn toàn lỗi giật/nhảy khung header & chữ chồng bóng khi vào/ra album:** đưa toàn bộ trang (`BrowserHeader` + thanh chế độ duyệt + `LazyColumn` có nền đặc) vào trong mỗi trang riêng của `AnimatedContent` kèm state thu gọn header độc lập theo từng màn hình, loại bỏ hoàn toàn cú nhảy đột ngột 112dp khi chuyển giữa màn đang thu gọn và màn mở rộng.
 

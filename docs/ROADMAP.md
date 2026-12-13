@@ -43,6 +43,10 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 ## M9: Thương hiệu & phát hành GitHub (v1.0.0)
 - [x] T-21 DONE Tạo Adaptive App Icon, Banner, trang `README.md` (kèm ảnh chụp máy thật), cấu hình ký Release APK (`v1.0.0` + R8 = 3.92 MB), push lên `https://github.com/namtit2932k/nichee` và chuẩn bị phát hành Release.
 
+## M10: Chỉnh sửa nội bộ & trải nghiệm nâng cao (v1.3.x – v1.4.x)
+- [x] T-22 DONE Giao diện Đen chuẩn OLED + chuyển Theme (Sáng/Tối/Theo máy), tối giản nút Shuffle/Repeat, tối ưu ô Search 1 dòng & Lyrics (`v1.3.0` – `v1.3.1`).
+- [x] T-23 DONE Chỉnh sửa tên Thư mục, thông tin Album/Bài hát nội bộ trong Room DB `v3` (chỉ đọc file gốc), trình chọn thư mục con 3 trạng thái, cố định vị trí cuộn & header khi Back (`v1.4.0` – `v1.4.2`, đã kiểm thử E2E đủ 5 kịch bản trên Xiaomi 17T Pro).
+
 ## Sau v1
 EQ (spike trước), driver USB riêng, waveform, playlist.
 

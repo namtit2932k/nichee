@@ -422,9 +422,10 @@ class BrowserViewModel(
                     currentFolder = destination.parentFolderPath,
                     tracks = tracks,
                     looseTracksLabel = looseTracksLabel,
+                    overriddenTrackIds = overriddenTrackIds,
                 )
                 val album = grouped.firstOrNull { it.id == destination.albumId }
-                    ?: FolderAlbumGrouper.groupAlbums(rootFolder, tracks, looseTracksLabel)
+                    ?: FolderAlbumGrouper.groupAlbums(rootFolder, tracks, looseTracksLabel, overriddenTrackIds)
                         .firstOrNull { it.id == destination.albumId }
 
                 BrowserUiState(
@@ -492,7 +493,12 @@ class BrowserViewModel(
                         overriddenTrackIds = overriddenTrackIds,
                     )
                 } else {
-                    val albums = FolderAlbumGrouper.groupAlbums(destination.path, tracks, looseTracksLabel)
+                    val albums = FolderAlbumGrouper.groupAlbums(
+                        currentFolder = destination.path,
+                        tracks = tracks,
+                        looseTracksLabel = looseTracksLabel,
+                        overriddenTrackIds = overriddenTrackIds,
+                    )
                     val totalTracks = albums.sumOf { it.trackCount }
                     val totalDuration = albums.sumOf { it.totalDurationMs }
                     val cover = albums.firstOrNull { it.coverTrackUri != null }?.coverTrackUri
