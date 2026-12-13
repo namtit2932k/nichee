@@ -51,6 +51,8 @@
     <string name="player_previous">Previous track</string>
     <string name="player_next">Next track</string>
     <string name="player_shuffle">Shuffle</string>
+    <string name="player_shuffle_on">Shuffle on</string>
+    <string name="player_shuffle_off">Shuffle off</string>
     <string name="player_repeat_off">Repeat off</string>
     <string name="player_repeat_all">Repeat all</string>
     <string name="player_repeat_one">Repeat one</string>
@@ -78,6 +80,10 @@
 
     <!-- Menu, Settings & Audio Output (Plain non-tech English) -->
     <string name="menu_title">Settings &amp; Sound</string>
+    <string name="menu_theme_section">Appearance</string>
+    <string name="theme_dark_oled">Dark (OLED)</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_system">System</string>
     <string name="menu_language_section">Language</string>
     <string name="language_english">English</string>
     <string name="language_vietnamese">Tiếng Việt</string>

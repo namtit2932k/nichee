@@ -51,6 +51,8 @@
     <string name="player_previous">Bài trước</string>
     <string name="player_next">Bài tiếp</string>
     <string name="player_shuffle">Trộn bài</string>
+    <string name="player_shuffle_on">Đang trộn bài</string>
+    <string name="player_shuffle_off">Tắt trộn bài</string>
     <string name="player_repeat_off">Không lặp</string>
     <string name="player_repeat_all">Lặp danh sách</string>
     <string name="player_repeat_one">Lặp một bài</string>
@@ -78,6 +80,10 @@
 
     <!-- Menu, Settings & Audio Output -->
     <string name="menu_title">Cài đặt &amp; Âm thanh</string>
+    <string name="menu_theme_section">Giao diện</string>
+    <string name="theme_dark_oled">Tối (OLED)</string>
+    <string name="theme_light">Sáng</string>
+    <string name="theme_system">Theo thiết bị</string>
     <string name="menu_language_section">Ngôn ngữ</string>
     <string name="language_english">English</string>
     <string name="language_vietnamese">Tiếng Việt</string>

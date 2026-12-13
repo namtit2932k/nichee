@@ -293,6 +293,7 @@ private fun NicheeMainContent(
                         onToggleBitPerfect = settingsViewModel::setBitPerfectEnabled,
                         onToggleOnlineLyrics = settingsViewModel::setOnlineLyricsEnabled,
                         onToggleNeteaseLyrics = settingsViewModel::setNeteaseLyricsEnabled,
+                        onSelectThemeMode = settingsViewModel::setThemeMode,
                         currentLanguage = currentLanguage,
                         onSelectLanguage = onChangeLanguage,
                     )

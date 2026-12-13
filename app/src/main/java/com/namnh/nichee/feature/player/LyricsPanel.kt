@@ -1,12 +1,16 @@
 package com.namnh.nichee.feature.player
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,15 +51,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -169,10 +178,9 @@ fun LyricsPanel(
 
     BackHandler(onBack = onDismiss)
 
-    // Warm deep espresso-terracotta canvas inspired by Spotify mobile fullscreen lyrics
-    val lyricsBgTop = Color(0xFF2B1B17)
-    val lyricsBgBottom = Color(0xFF1A110E)
-    val activeInk = Color(0xFFFFF6F2)
+    // Adapts cleanly to Pure OLED Dark (#000000) and Light themes
+    val lyricsBg = MaterialTheme.colorScheme.background
+    val activeInk = MaterialTheme.colorScheme.onBackground
 
     Box(
         modifier = modifier
@@ -183,7 +191,7 @@ fun LyricsPanel(
                 alpha = 1f - p * 0.25f
             }
             .nestedScroll(dismissNestedScroll)
-            .background(Brush.verticalGradient(listOf(lyricsBgTop, lyricsBgBottom)))
+            .background(lyricsBg)
             .safeDrawingPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -429,11 +437,11 @@ fun LyricsPanel(
                 }
             }
 
-            // Compact Spotify-style bottom playback bar with scrolling waveform (also swipe-down-able)
+            // Compact bottom playback bar with slim bar scrubber (also swipe-down-able)
             SpotifyLyricsBottomBar(
-                trackId = track.id,
                 playbackState = playbackState,
-                accentColor = activeInk,
+                accentColor = MaterialTheme.colorScheme.primary,
+                onAccentColor = MaterialTheme.colorScheme.onPrimary,
                 onTogglePlayPause = onTogglePlayPause,
                 onSeekTo = onSeekTo,
                 modifier = Modifier.pointerInput(Unit) {
@@ -474,9 +482,9 @@ fun LyricsPanel(
 
 @Composable
 private fun SpotifyLyricsBottomBar(
-    trackId: Long,
     playbackState: PlaybackUiState,
     accentColor: Color,
+    onAccentColor: Color,
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -484,29 +492,24 @@ private fun SpotifyLyricsBottomBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 10.dp),
+            .padding(horizontal = 24.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ScrollingWaveformSeekBar(
-            trackId = trackId,
+        SlimLyricsProgressBar(
             positionMs = playbackState.positionMs,
             positionUpdatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
             durationMs = playbackState.durationMs,
             isPlaying = playbackState.isPlaying,
+            accentColor = accentColor,
             onSeekTo = onSeekTo,
-            barHeight = 50.dp,
-            upcomingColor = accentColor,
-            playedColor = accentColor,
-            timeColor = accentColor.copy(alpha = 0.72f),
-            horizontalTimePadding = 24.dp,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Surface(
             shape = CircleShape,
             color = accentColor,
             modifier = Modifier
-                .size(54.dp)
+                .size(52.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onTogglePlayPause),
         ) {
@@ -516,10 +519,149 @@ private fun SpotifyLyricsBottomBar(
                     contentDescription = stringResource(
                         if (playbackState.isPlaying) R.string.player_pause else R.string.player_play,
                     ),
-                    tint = Color(0xFF1A110E),
-                    modifier = Modifier.size(30.dp),
+                    tint = onAccentColor,
+                    modifier = Modifier.size(28.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Clean, minimal 60/120fps slim progress bar for the Lyrics view.
+ */
+@Composable
+private fun SlimLyricsProgressBar(
+    positionMs: Long,
+    positionUpdatedAtElapsedMs: Long,
+    durationMs: Long,
+    isPlaying: Boolean,
+    accentColor: Color,
+    onSeekTo: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val safeDuration = durationMs.coerceAtLeast(1L)
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+    var livePosMs by remember { mutableLongStateOf(positionMs) }
+
+    LaunchedEffect(positionMs, positionUpdatedAtElapsedMs, isPlaying, safeDuration) {
+        livePosMs = positionMs.coerceIn(0L, safeDuration)
+        if (!isPlaying) return@LaunchedEffect
+        val anchorElapsed = if (positionUpdatedAtElapsedMs > 0L) {
+            positionUpdatedAtElapsedMs
+        } else {
+            SystemClock.elapsedRealtime()
+        }
+        val basePos = positionMs.coerceIn(0L, safeDuration)
+        while (true) {
+            withFrameNanos {
+                val elapsedSinceUpdate = (SystemClock.elapsedRealtime() - anchorElapsed).coerceAtLeast(0L)
+                livePosMs = (basePos + elapsedSinceUpdate).coerceIn(0L, safeDuration)
+            }
+        }
+    }
+
+    val playbackFraction = (livePosMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+    val displayFraction = if (isDragging) dragFraction else playbackFraction
+    val displayPositionMs = if (isDragging) {
+        (dragFraction * safeDuration).toLong().coerceIn(0L, safeDuration)
+    } else {
+        livePosMs.coerceIn(0L, safeDuration)
+    }
+
+    val latestDuration by rememberUpdatedState(safeDuration)
+    val latestOnSeekTo by rememberUpdatedState(onSeekTo)
+    val thumbRadiusFactor by animateFloatAsState(
+        targetValue = if (isDragging) 1.35f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "slim_bar_thumb",
+    )
+
+    Column(modifier = modifier) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(26.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures { tapOffset ->
+                        if (size.width > 0) {
+                            val frac = (tapOffset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            latestOnSeekTo((frac * latestDuration).toLong().coerceIn(0L, latestDuration))
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { startOffset ->
+                            isDragging = true
+                            if (size.width > 0) {
+                                dragFraction = (startOffset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            }
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            if (size.width > 0) {
+                                dragFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            }
+                        },
+                        onDragEnd = {
+                            val targetMs = (dragFraction * latestDuration).toLong().coerceIn(0L, latestDuration)
+                            isDragging = false
+                            latestOnSeekTo(targetMs)
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                        },
+                    )
+                },
+        ) {
+            val trackHeight = 3.5.dp.toPx()
+            val centerY = size.height / 2f
+            val corner = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+            val thumbBaseRadius = 5.dp.toPx()
+            val thumbRadius = thumbBaseRadius * thumbRadiusFactor
+            val trackLeft = thumbBaseRadius
+            val trackRight = (size.width - thumbBaseRadius).coerceAtLeast(trackLeft)
+            val trackWidth = (trackRight - trackLeft).coerceAtLeast(1f)
+            val activeX = trackLeft + trackWidth * displayFraction
+
+            // Background track
+            drawRoundRect(
+                color = accentColor.copy(alpha = 0.20f),
+                topLeft = Offset(trackLeft, centerY - trackHeight / 2f),
+                size = Size(trackWidth, trackHeight),
+                cornerRadius = corner,
+            )
+            // Filled active bar
+            drawRoundRect(
+                color = accentColor,
+                topLeft = Offset(trackLeft, centerY - trackHeight / 2f),
+                size = Size((activeX - trackLeft).coerceAtLeast(0f), trackHeight),
+                cornerRadius = corner,
+            )
+            // Minimal crisp thumb dot
+            drawCircle(
+                color = accentColor,
+                radius = thumbRadius,
+                center = Offset(activeX, centerY),
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = AudioTextFormatter.formatDuration(displayPositionMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = accentColor.copy(alpha = 0.68f),
+            )
+            Text(
+                text = AudioTextFormatter.formatDuration(durationMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = accentColor.copy(alpha = 0.68f),
+            )
         }
     }
 }

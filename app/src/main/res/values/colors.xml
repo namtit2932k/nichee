@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="nichee_window_background">#16110F</color>
+    <color name="nichee_window_background">#000000</color>
 </resources>

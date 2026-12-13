@@ -2,9 +2,17 @@ package com.namnh.nichee.feature.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -14,6 +22,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,14 +72,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Track
@@ -79,6 +93,7 @@ import com.namnh.nichee.data.lyrics.LyricsCandidate
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.playback.PlaybackUiState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
@@ -319,28 +334,13 @@ fun NowPlayingScreen(
                 }
             }
 
-            // Whisper-quiet, minimal bottom "Lyrics" hint with comfortable separation from Play button
-            Row(
+            // Subtle gently-bouncing "Lyrics" hint (no full-bar touch highlight)
+            LyricsBounceHint(
+                onClick = { showLyrics = true },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showLyrics = true }
-                    .padding(top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowUp,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text(
-                    text = stringResource(R.string.lyrics_swipe_up_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-                )
-            }
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 4.dp, bottom = 6.dp),
+            )
         }
 
         // Dedicated left-edge swipe-right strip so dragging from left edge back to album feels instantaneous
@@ -603,7 +603,41 @@ private fun PlayerControlsColumn(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        // Ephemeral mode status feedback pill when tapping Shuffle or Repeat
+        var modeFeedbackRes by remember { mutableStateOf<Int?>(null) }
+        var modeFeedbackNonce by remember { mutableIntStateOf(0) }
+        LaunchedEffect(modeFeedbackNonce) {
+            if (modeFeedbackNonce > 0) {
+                delay(1300L)
+                modeFeedbackRes = null
+            }
+        }
+
+        Box(
+            modifier = Modifier.height(22.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = modeFeedbackRes != null,
+                enter = fadeIn(tween(140)),
+                exit = fadeOut(tween(260)),
+            ) {
+                val res = modeFeedbackRes
+                if (res != null) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                    ) {
+                        Text(
+                            text = stringResource(res),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
 
         // Transport controls
         Row(
@@ -613,17 +647,19 @@ private fun PlayerControlsColumn(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            IconButton(onClick = onToggleShuffle) {
-                Icon(
-                    imageVector = Icons.Rounded.Shuffle,
-                    contentDescription = stringResource(R.string.player_shuffle),
-                    tint = if (playbackState.shuffleEnabled) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
+            TransportModeButton(
+                icon = Icons.Rounded.Shuffle,
+                contentDescription = stringResource(
+                    if (playbackState.shuffleEnabled) R.string.player_shuffle_on else R.string.player_shuffle_off,
+                ),
+                active = playbackState.shuffleEnabled,
+                onClick = {
+                    val nextEnabled = !playbackState.shuffleEnabled
+                    modeFeedbackRes = if (nextEnabled) R.string.player_shuffle_on else R.string.player_shuffle_off
+                    modeFeedbackNonce++
+                    onToggleShuffle()
+                },
+            )
             IconButton(onClick = onSkipPrevious, modifier = Modifier.size(52.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.SkipPrevious,
@@ -659,19 +695,163 @@ private fun PlayerControlsColumn(
                     modifier = Modifier.size(36.dp),
                 )
             }
-            IconButton(onClick = onCycleRepeat) {
-                val (icon, descRes, active) = when (playbackState.repeatMode) {
-                    Player.REPEAT_MODE_ONE -> Triple(Icons.Rounded.RepeatOne, R.string.player_repeat_one, true)
-                    Player.REPEAT_MODE_ALL -> Triple(Icons.Rounded.Repeat, R.string.player_repeat_all, true)
-                    else -> Triple(Icons.Rounded.Repeat, R.string.player_repeat_off, false)
-                }
-                Icon(
-                    imageVector = icon,
-                    contentDescription = stringResource(descRes),
-                    tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            val (repeatIcon, repeatDescRes, repeatActive) = when (playbackState.repeatMode) {
+                Player.REPEAT_MODE_ONE -> Triple(Icons.Rounded.RepeatOne, R.string.player_repeat_one, true)
+                Player.REPEAT_MODE_ALL -> Triple(Icons.Rounded.Repeat, R.string.player_repeat_all, true)
+                else -> Triple(Icons.Rounded.Repeat, R.string.player_repeat_off, false)
             }
+            TransportModeButton(
+                icon = repeatIcon,
+                contentDescription = stringResource(repeatDescRes),
+                active = repeatActive,
+                onClick = {
+                    val nextFeedback = when (playbackState.repeatMode) {
+                        Player.REPEAT_MODE_OFF -> R.string.player_repeat_all
+                        Player.REPEAT_MODE_ALL -> R.string.player_repeat_one
+                        else -> R.string.player_repeat_off
+                    }
+                    modeFeedbackRes = nextFeedback
+                    modeFeedbackNonce++
+                    onCycleRepeat()
+                },
+            )
         }
+    }
+}
+
+/**
+ * High-contrast Shuffle / Repeat toggle button:
+ * - Off: muted icon, no container, no indicator dot
+ * - On: solid inverted primary pill + crisp dot underneath so state is unmistakable at a glance
+ */
+@Composable
+private fun TransportModeButton(
+    icon: ImageVector,
+    contentDescription: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(160),
+        label = "transport_mode_bg",
+    )
+    val iconColor by animateColorAsState(
+        targetValue = if (active) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+        },
+        animationSpec = tween(160),
+        label = "transport_mode_icon",
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(containerColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconColor,
+                modifier = Modifier.size(21.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .size(4.5.dp)
+                .clip(CircleShape)
+                .background(
+                    if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
+                ),
+        )
+    }
+}
+
+/**
+ * Playful, subtle bouncing "Lyrics" cue with no full-width grey ripple bar on touch.
+ */
+@Composable
+private fun LyricsBounceHint(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val infiniteTransition = rememberInfiniteTransition(label = "lyrics_hint_bounce")
+    val idleFloatPx by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = -4.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "lyrics_hint_float",
+    )
+    val pressLiftDp by animateFloatAsState(
+        targetValue = if (isPressed) -5f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "lyrics_hint_press_lift",
+    )
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 1.08f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "lyrics_hint_press_scale",
+    )
+    val density = LocalDensity.current
+
+    Row(
+        modifier = modifier
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .graphicsLayer {
+                translationY = with(density) { (idleFloatPx + pressLiftDp).dp.toPx() }
+                scaleX = pressScale
+                scaleY = pressScale
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        val tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+            alpha = if (isPressed) 1f else 0.72f,
+        )
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowUp,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = stringResource(R.string.lyrics_swipe_up_hint),
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = tint,
+        )
     }
 }
 

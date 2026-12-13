@@ -1,4 +1,10 @@
 # Changelog
+## v1.3.0 (2026-12-13)
+- **Giao diện Đen chuẩn OLED (`#000000`) + đổi Theme trong Cài đặt:** thay hoàn toàn bảng màu nâu/be cũ bằng màu đen tuyệt đối OLED cho chế độ Tối, bổ sung chế độ **Sáng** sắc nét và **Theo thiết bị** ngay trong Cài đặt (`AppThemeMode`), tự đồng bộ màu icon thanh trạng thái & điều hướng.
+- **Trạng thái Trộn bài (Shuffle) & Lặp lại (Repeat) cực kỳ rõ ràng:** nút bật được tô nền tương phản cao + chấm chỉ báo bên dưới + hiển thị nhãn trạng thái tức thì (`Shuffle on/off`, `Repeat all/one/off`) khi bấm.
+- **Thanh tiến trình gọn gàng trong Lyrics:** chuyển đáy màn hình lời bài hát sang thanh trượt mảnh (`SlimLyricsProgressBar`) chạy mượt 60/120fps, dễ kéo tua mà vẫn tinh gọn.
+- **Gợi ý `^ Lyrics` tinh tế hơn:** bỏ khung sáng toàn thanh khi chạm, tăng cỡ chữ & mũi tên cho dễ đọc hơn và thêm hiệu ứng nhảy nhẹ mời vuốt lên.
+
 ## v1.2.1 (2026-12-13)
 - **Thanh sóng âm 120fps mượt tuyệt đối:** nội suy vị trí phát theo khung hình màn hình (`withFrameNanos`) thay vì nhảy từng nấc 500 ms, đồng thời gắn luôn thanh sóng âm cuộn giữa vào đáy màn hình **Lyrics**.
 - **Sửa dứt điểm lỗi giật khi bấm Next:** tách rõ thao tác vuốt bìa của người dùng (`DragInteraction.Start`) khỏi hiệu ứng trượt tự động khi bấm nút Next/Prev để không bị kích hoạt phát lại từ `0:00` lần thứ hai.

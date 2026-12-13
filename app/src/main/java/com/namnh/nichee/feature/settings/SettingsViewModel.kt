@@ -3,6 +3,7 @@ package com.namnh.nichee.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.namnh.nichee.core.model.ScanProgress
+import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.library.ReplayGainMode
@@ -21,6 +22,7 @@ data class SettingsUiState(
     val bitPerfectEnabled: Boolean = false,
     val onlineLyricsEnabled: Boolean = true,
     val neteaseLyricsEnabled: Boolean = true,
+    val themeMode: AppThemeMode = AppThemeMode.DARK,
 )
 
 class SettingsViewModel(
@@ -33,10 +35,11 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
-            val lyricsPrefsFlow = combine(
+            val uiPrefsFlow = combine(
                 libraryPreferences.onlineLyricsEnabled,
                 libraryPreferences.neteaseLyricsEnabled,
-            ) { online, netease -> online to netease }
+                libraryPreferences.themeMode,
+            ) { online, netease, theme -> Triple(online, netease, theme) }
 
             combine(
                 libraryRepository.rootFolderFlow,
@@ -45,14 +48,14 @@ class SettingsViewModel(
                 libraryRepository.scanProgress,
                 libraryPreferences.replayGainMode,
                 libraryPreferences.bitPerfectEnabled,
-                lyricsPrefsFlow,
+                uiPrefsFlow,
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 val available = values[1] as List<String>
                 @Suppress("UNCHECKED_CAST")
                 val tracks = values[2] as List<*>
                 @Suppress("UNCHECKED_CAST")
-                val lyricsPrefs = values[6] as Pair<Boolean, Boolean>
+                val uiPrefs = values[6] as Triple<Boolean, Boolean, AppThemeMode>
                 SettingsUiState(
                     rootFolder = values[0] as String,
                     availableRootFolders = available,
@@ -60,8 +63,9 @@ class SettingsViewModel(
                     scanProgress = values[3] as ScanProgress,
                     replayGainMode = values[4] as ReplayGainMode,
                     bitPerfectEnabled = values[5] as Boolean,
-                    onlineLyricsEnabled = lyricsPrefs.first,
-                    neteaseLyricsEnabled = lyricsPrefs.second,
+                    onlineLyricsEnabled = uiPrefs.first,
+                    neteaseLyricsEnabled = uiPrefs.second,
+                    themeMode = uiPrefs.third,
                 )
             }.collect { state ->
                 _uiState.value = state
@@ -91,5 +95,9 @@ class SettingsViewModel(
 
     fun setNeteaseLyricsEnabled(enabled: Boolean) {
         viewModelScope.launch { libraryPreferences.setNeteaseLyricsEnabled(enabled) }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch { libraryPreferences.setThemeMode(mode) }
     }
 }

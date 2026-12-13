@@ -61,7 +61,7 @@ Không cần đăng nhập, không quảng cáo, dung lượng chỉ khoảng **
 
 - 🌊 **Thanh sóng âm cuộn mượt & thao tác vuốt tự nhiên**
   - Tua nhạc bằng **thanh sóng âm cuộn qua kim giữa** cực nhạy — kéo trái hoặc phải để lướt đúng đoạn bạn muốn nghe.
-  - Ảnh bìa album lớn, nền tối nâu espresso ấm dịu mắt khi nghe ban đêm.
+  - Ảnh bìa album lớn, nền **Đen chuẩn OLED** sâu thẳm kèm tuỳ chọn đổi giao diện **Tối (OLED) / Sáng / Theo thiết bị** trong Cài đặt.
 
 - ⚡ **Nhanh, nhẹ & riêng tư**
   - Mở kho nhạc hơn 3.500 bài chỉ trong **chưa đầy 1 giây** và không quét lại thừa thãi mỗi lần mở app.
@@ -103,7 +103,7 @@ Không cần đăng nhập, không quảng cáo, dung lượng chỉ khoảng **
 
 ## ⬇️ Tải về & Cài đặt
 
-1. Mở trang [**Bản phát hành mới nhất**](https://github.com/namtit2932k/nichee/releases/latest) và tải tệp **`nichee-v1.2.1-release.apk`** (~4 MB).
+1. Mở trang [**Bản phát hành mới nhất**](https://github.com/namtit2932k/nichee/releases/latest) và tải tệp **`nichee-v1.3.0-release.apk`** (~4 MB).
 2. Chạm vào tệp APK vừa tải trên máy Android (**Android 7.0 trở lên**) để cài đặt.
 3. Cấp quyền đọc nhạc khi ứng dụng hỏi — nichee không bao giờ sửa hay xoá tệp của bạn.
 4. *(Mẹo cho máy Xiaomi / HyperOS / MIUI)*: đặt pin ứng dụng **nichee → Không hạn chế** để nghe tắt màn hình lâu không bị gián đoạn.

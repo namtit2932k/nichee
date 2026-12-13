@@ -106,7 +106,7 @@ fun ScrollingWaveformSeekBar(
     val barStepPx = barWidthPx + barGapPx
     val totalWaveWidthPx = barStepPx * (bars.size - 1).coerceAtLeast(1)
 
-    val playheadColor = Color(0xFF0A0807).copy(alpha = 0.85f)
+    val playheadColor = MaterialTheme.colorScheme.background.copy(alpha = 0.9f)
     val playheadGlow = timeColor.copy(alpha = 0.25f)
 
     Column(modifier = modifier.fillMaxWidth()) {

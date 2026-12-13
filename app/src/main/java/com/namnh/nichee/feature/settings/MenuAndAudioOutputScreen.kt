@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
 import com.namnh.nichee.app.AppLanguage
 import com.namnh.nichee.core.ui.theme.NicheeTheme
+import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.playback.ActualOutputFormat
@@ -58,6 +59,7 @@ fun MenuAndAudioOutputScreen(
     onToggleBitPerfect: (Boolean) -> Unit,
     onToggleOnlineLyrics: (Boolean) -> Unit = {},
     onToggleNeteaseLyrics: (Boolean) -> Unit = {},
+    onSelectThemeMode: (AppThemeMode) -> Unit = {},
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
     onSelectLanguage: (AppLanguage) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -79,6 +81,24 @@ fun MenuAndAudioOutputScreen(
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.primary,
         )
+
+        // Theme selector (Dark OLED / Light / Follow device)
+        SectionCard(title = stringResource(R.string.menu_theme_section)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val themeOptions = listOf(
+                    AppThemeMode.DARK to R.string.theme_dark_oled,
+                    AppThemeMode.LIGHT to R.string.theme_light,
+                    AppThemeMode.SYSTEM to R.string.theme_system,
+                )
+                themeOptions.forEach { (mode, labelRes) ->
+                    FilterChip(
+                        selected = settingsState.themeMode == mode,
+                        onClick = { onSelectThemeMode(mode) },
+                        label = { Text(text = stringResource(labelRes)) },
+                    )
+                }
+            }
+        }
 
         // Language selector (English default / Tiếng Việt)
         SectionCard(title = stringResource(R.string.menu_language_section)) {

@@ -26,6 +26,12 @@ enum class ReplayGainMode {
     ALBUM,
 }
 
+enum class AppThemeMode {
+    SYSTEM,
+    DARK,
+    LIGHT,
+}
+
 data class LastPlaybackSnapshot(
     val queueTrackIds: List<Long> = emptyList(),
     val currentIndex: Int = 0,
@@ -68,6 +74,11 @@ class LibraryPreferences(
 
     val neteaseLyricsEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_NETEASE_LYRICS] ?: true
+    }
+
+    val themeMode: Flow<AppThemeMode> = dataStore.data.map { prefs ->
+        val stored = prefs[KEY_THEME_MODE]
+        AppThemeMode.entries.firstOrNull { it.name == stored } ?: AppThemeMode.DARK
     }
 
     val mediaStoreSyncStamp: Flow<MediaStoreSyncStamp> = dataStore.data.map { prefs ->
@@ -127,6 +138,10 @@ class LibraryPreferences(
         dataStore.edit { it[KEY_NETEASE_LYRICS] = enabled }
     }
 
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        dataStore.edit { it[KEY_THEME_MODE] = mode.name }
+    }
+
     suspend fun saveMediaStoreSyncStamp(stamp: MediaStoreSyncStamp) {
         dataStore.edit { prefs ->
             prefs[KEY_MS_VERSION] = stamp.version
@@ -157,6 +172,7 @@ class LibraryPreferences(
         private val KEY_BIT_PERFECT = booleanPreferencesKey("bit_perfect_enabled")
         private val KEY_ONLINE_LYRICS = booleanPreferencesKey("online_lyrics_enabled")
         private val KEY_NETEASE_LYRICS = booleanPreferencesKey("netease_lyrics_enabled")
+        private val KEY_THEME_MODE = stringPreferencesKey("app_theme_mode")
         private val KEY_LAST_QUEUE_IDS = stringPreferencesKey("last_queue_ids")
         private val KEY_LAST_QUEUE_INDEX = intPreferencesKey("last_queue_index")
         private val KEY_LAST_POSITION_MS = longPreferencesKey("last_position_ms")
