@@ -1,10 +1,11 @@
 package com.namnh.nichee.feature.player
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -16,11 +17,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -506,7 +504,7 @@ private fun PowerampCoverCarousel(
         }
     }
 
-    // Sync external track changes (Next/Prev buttons or auto-advance) smoothly into pager.
+    // Sync external track changes (Next/Prev buttons or auto-advance) with a slow, graceful Poweramp glide.
     // Always clears userInitiatedSwipe so a prior micro-touch can NEVER ping-pong the track back.
     LaunchedEffect(safeIndex, pages.size) {
         userInitiatedSwipe = false
@@ -514,8 +512,8 @@ private fun PowerampCoverCarousel(
             pagerState.animateScrollToPage(
                 page = safeIndex,
                 animationSpec = tween(
-                    durationMillis = 280,
-                    easing = FastOutSlowInEasing,
+                    durationMillis = 580,
+                    easing = PowerampEaseOut,
                 ),
             )
         }
@@ -547,8 +545,8 @@ private fun PowerampCoverCarousel(
         val item = pages[page]
         val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
         val clamped = pageOffset.coerceIn(0f, 1f)
-        val scale = 1f - clamped * 0.08f
-        val alpha = 1f - clamped * 0.40f
+        val scale = 1f - clamped * 0.13f
+        val alpha = 1f - clamped * 0.50f
 
         Box(
             modifier = Modifier
@@ -587,33 +585,15 @@ private fun PlayerControlsColumn(
     onOpenAudioOutputInfo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Track slide direction for fluid Poweramp-style directional metadata transition
-    var previousIndex by remember { mutableIntStateOf(playbackState.currentIndex) }
-    val slideDirection = if (playbackState.currentIndex >= previousIndex) 1 else -1
-    if (playbackState.currentIndex != previousIndex) {
-        previousIndex = playbackState.currentIndex
-    }
-
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        AnimatedContent(
+        // Stationary in-place crossfade (0px horizontal shift — clean and calm like Poweramp)
+        Crossfade(
             targetState = track,
-            contentKey = { it.id },
-            transitionSpec = {
-                // Crisp sequential cross-slide: old title fades out cleanly before new title glides in (zero double-text smear)
-                val enter = slideInHorizontally(
-                    animationSpec = tween(durationMillis = 200, delayMillis = 45, easing = FastOutSlowInEasing),
-                    initialOffsetX = { fullWidth -> (fullWidth / 10) * slideDirection },
-                ) + fadeIn(animationSpec = tween(durationMillis = 160, delayMillis = 55))
-                val exit = slideOutHorizontally(
-                    animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
-                    targetOffsetX = { fullWidth -> -(fullWidth / 12) * slideDirection },
-                ) + fadeOut(animationSpec = tween(durationMillis = 85))
-                enter togetherWith exit
-            },
+            animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
             label = "now_playing_metadata",
             modifier = Modifier.fillMaxWidth(),
         ) { displayedTrack ->
@@ -942,6 +922,8 @@ private fun LyricsBounceHint(
         )
     }
 }
+
+private val PowerampEaseOut = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Preview(showBackground = true, name = "Tablet", widthDp = 1024, heightDp = 768)

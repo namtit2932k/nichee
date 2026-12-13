@@ -1,5 +1,5 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-13, coder (phát hành **`v1.5.1`** — sửa triệt để 6 nguyên nhân giật/nháy khi chuyển bài trên Now Playing: nháy nút Play/Pause, lệch thời lượng bài, nháy Frame-0 `mới → cũ → mới` của cột sóng, lỗi bật ngược bài trên `HorizontalPager`, chồng chữ tiêu đề và dựng lại queue trên main thread)
+- Cập nhật: 2026-12-13, coder (phát hành **`v1.5.2`** — tinh chỉnh animation chuyển bài chậm rãi êm ái kiểu Poweramp: bìa trượt 580 ms có chiều sâu, chữ Crossfade đứng yên 340 ms, cột sóng âm nhún thở co giãn mượt 760 ms; đã duyệt trước trên giả lập PC `nichee_api37` trước khi phát hành và cài lên Xiaomi 17T Pro)
 - APK mới nhất:
-  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.5.1-release.apk` (`versionCode = 19`, `versionName = "1.5.1"`).
-  - Debug (cài & kiểm chứng video thực tế trên Xiaomi 17T Pro): `dist/nichee-v1.5.1-debug.apk`.
+  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.5.2-release.apk` (`versionCode = 20`, `versionName = "1.5.2"`).
+  - Debug (đã cài trên Xiaomi 17T Pro): `dist/nichee-v1.5.2-debug.apk`.

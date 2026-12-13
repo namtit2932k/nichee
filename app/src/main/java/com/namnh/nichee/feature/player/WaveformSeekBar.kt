@@ -2,7 +2,7 @@ package com.namnh.nichee.feature.player
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -164,12 +164,13 @@ fun ScrollingWaveformSeekBar(
                 val targetAmp = if (idx in renderedBars.indices) renderedBars[idx] else null
                 val startAmp = if (curMorph < 0.999f) prevSlotAmps[slot] else targetAmp
                 if (startAmp != null || targetAmp != null) {
-                    val stagger = (abs(slot) * 0.011f).coerceAtMost(0.28f)
+                    val stagger = (abs(slot) * 0.013f).coerceAtMost(0.36f)
                     val localT = ((curMorph - stagger) / (1f - stagger)).coerceIn(0f, 1f)
-                    val eased = localT * localT * (3f - 2f * localT)
+                    val eased = localT * localT * localT * (localT * (localT * 6f - 15f) + 10f)
+                    val breath = (1.0 - 0.36 * sin(eased * PI)).toFloat()
                     val fromVal = startAmp ?: 0f
                     val toVal = targetAmp ?: 0f
-                    val liveAmp = fromVal + (toVal - fromVal) * eased
+                    val liveAmp = (fromVal + (toVal - fromVal) * eased) * breath
                     if (liveAmp > 0.01f) {
                         captured[slot] = liveAmp
                     }
@@ -191,7 +192,10 @@ fun ScrollingWaveformSeekBar(
             barMorph.snapTo(0f)
             barMorph.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = BAR_MORPH_DURATION_MS, easing = FastOutSlowInEasing),
+                animationSpec = tween(
+                    durationMillis = BAR_MORPH_DURATION_MS,
+                    easing = WaveformMorphEasing,
+                ),
             )
         } else {
             renderedDuration = safeDuration
@@ -342,9 +346,10 @@ fun ScrollingWaveformSeekBar(
                         val newAmp = if (newIdx in activeBars.indices) activeBars[newIdx] else null
                         if (prevAmp == null && newAmp == null) continue
 
-                        val stagger = (abs(slot) * 0.011f).coerceAtMost(0.28f)
+                        val stagger = (abs(slot) * 0.013f).coerceAtMost(0.36f)
                         val localT = ((morphT - stagger) / (1f - stagger)).coerceIn(0f, 1f)
-                        val eased = localT * localT * (3f - 2f * localT)
+                        // Quintic smoothstep: ultra-soft start and long gentle settle as bars grow/shrink
+                        val eased = localT * localT * localT * (localT * (localT * 6f - 15f) + 10f)
 
                         val prevH = if (prevAmp != null) {
                             (minBarHeight + prevAmp * (maxBarHeight - minBarHeight)).coerceAtMost(maxBarHeight)
@@ -356,7 +361,14 @@ fun ScrollingWaveformSeekBar(
                         } else {
                             0f
                         }
-                        val barH = prevH + (newH - prevH) * eased
+                        val baseH = prevH + (newH - prevH) * eased
+                        // Gentle elastic dip & rise so columns visibly breathe down and back up smoothly
+                        val breath = if (prevAmp != null && newAmp != null) {
+                            (1.0 - 0.36 * sin(eased * PI)).toFloat()
+                        } else {
+                            1f
+                        }
+                        val barH = baseH * breath
                         if (barH < 1f) continue
 
                         val presenceAlpha = when {
@@ -530,7 +542,8 @@ private fun generateMusicalWaveform(trackId: Long, count: Int): FloatArray {
 
 private const val BAR_COUNT = 150
 private const val MORPH_SLOT_RADIUS = 80
-private const val BAR_MORPH_DURATION_MS = 400
+private const val BAR_MORPH_DURATION_MS = 760
+private val WaveformMorphEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
 private const val HARD_RESYNC_DRIFT_MS = 350.0
 private const val PHASE_LOCK_WINDOW_MS = 400.0
 private const val MAX_RATE_CORRECTION = 0.08

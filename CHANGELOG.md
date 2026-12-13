@@ -1,4 +1,10 @@
 # Changelog
+## v1.5.2 (2026-12-13)
+- **Tinh chỉnh nhịp animation chuyển bài chậm rãi, êm ái kiểu Poweramp (đã duyệt trực tiếp trên giả lập PC):**
+  - **Chữ đứng yên tại chỗ (`Crossfade` 340 ms):** bỏ trượt ngang ở tên bài / nghệ sĩ / thông số FLAC để chữ chuyển mờ êm đúng vị trí cũ, không còn xê dịch.
+  - **Bìa album trượt sang chậm rãi rõ nét (`580 ms`):** kéo dài thời gian trượt với đường cong giảm tốc mềm và chiều sâu thu phóng (`scale 0.87 ↔ 1.0`, `alpha 0.50 ↔ 1.0`).
+  - **Cột sóng âm co xuống rồi vươn lên từ từ (`760 ms`):** thêm nhịp thở đàn hồi mềm (`breath` 36%, mượt bậc 5, lan từ kim giữa ra 2 bên) cho từng cột sóng mỗi khi đổi bài.
+
 ## v1.5.1 (2026-12-13)
 - **Sửa triệt để toàn bộ lỗi giật/nháy khi chuyển bài trên Now Playing:**
   - **Không còn nháy nút Play/Pause (`⏸ → ▶ → ⏸`) & lệch thời lượng bài:** `PlaybackController` giữ trạng thái `isPlaying` ổn định xuyên qua khung đệm `STATE_BUFFERING` khi chuyển bài, ưu tiên `track.durationMs` chuẩn từ Room và cache danh sách hàng đợi để không dựng lại hàng nghìn phần tử trên main thread mỗi lần đổi bài.
