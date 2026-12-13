@@ -49,6 +49,8 @@ fun MenuAndAudioOutputScreen(
     onRescanLibrary: () -> Unit,
     onSelectReplayGain: (ReplayGainMode) -> Unit,
     onToggleBitPerfect: (Boolean) -> Unit,
+    onToggleOnlineLyrics: (Boolean) -> Unit = {},
+    onToggleNeteaseLyrics: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val outputInfo = playbackState.audioOutputInfo
@@ -239,6 +241,63 @@ fun MenuAndAudioOutputScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+
+        // Section 4: Lyrics sources & offline mode control
+        SectionCard(title = stringResource(R.string.menu_lyrics_section)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.menu_lyrics_online_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = stringResource(R.string.menu_lyrics_online_subtitle),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settingsState.onlineLyricsEnabled,
+                    onCheckedChange = onToggleOnlineLyrics,
+                )
+            }
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.menu_lyrics_netease_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (settingsState.onlineLyricsEnabled) {
+                            MaterialTheme.colorScheme.onBackground
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    Text(
+                        text = stringResource(R.string.menu_lyrics_netease_subtitle),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settingsState.neteaseLyricsEnabled,
+                    onCheckedChange = onToggleNeteaseLyrics,
+                    enabled = settingsState.onlineLyricsEnabled,
+                )
             }
         }
     }

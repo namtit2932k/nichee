@@ -19,6 +19,8 @@ data class SettingsUiState(
     val scanProgress: ScanProgress = ScanProgress(),
     val replayGainMode: ReplayGainMode = ReplayGainMode.OFF,
     val bitPerfectEnabled: Boolean = false,
+    val onlineLyricsEnabled: Boolean = true,
+    val neteaseLyricsEnabled: Boolean = true,
 )
 
 class SettingsViewModel(
@@ -31,6 +33,11 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
+            val lyricsPrefsFlow = combine(
+                libraryPreferences.onlineLyricsEnabled,
+                libraryPreferences.neteaseLyricsEnabled,
+            ) { online, netease -> online to netease }
+
             combine(
                 libraryRepository.rootFolderFlow,
                 libraryRepository.availableRootFoldersFlow,
@@ -38,11 +45,14 @@ class SettingsViewModel(
                 libraryRepository.scanProgress,
                 libraryPreferences.replayGainMode,
                 libraryPreferences.bitPerfectEnabled,
+                lyricsPrefsFlow,
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 val available = values[1] as List<String>
                 @Suppress("UNCHECKED_CAST")
                 val tracks = values[2] as List<*>
+                @Suppress("UNCHECKED_CAST")
+                val lyricsPrefs = values[6] as Pair<Boolean, Boolean>
                 SettingsUiState(
                     rootFolder = values[0] as String,
                     availableRootFolders = available,
@@ -50,6 +60,8 @@ class SettingsViewModel(
                     scanProgress = values[3] as ScanProgress,
                     replayGainMode = values[4] as ReplayGainMode,
                     bitPerfectEnabled = values[5] as Boolean,
+                    onlineLyricsEnabled = lyricsPrefs.first,
+                    neteaseLyricsEnabled = lyricsPrefs.second,
                 )
             }.collect { state ->
                 _uiState.value = state
@@ -62,7 +74,7 @@ class SettingsViewModel(
     }
 
     fun rescanLibrary() {
-        viewModelScope.launch { libraryRepository.scanLibrary() }
+        viewModelScope.launch { libraryRepository.scanLibrary(force = true) }
     }
 
     fun setReplayGainMode(mode: ReplayGainMode) {
@@ -71,5 +83,13 @@ class SettingsViewModel(
 
     fun setBitPerfectEnabled(enabled: Boolean) {
         viewModelScope.launch { libraryPreferences.setBitPerfectEnabled(enabled) }
+    }
+
+    fun setOnlineLyricsEnabled(enabled: Boolean) {
+        viewModelScope.launch { libraryPreferences.setOnlineLyricsEnabled(enabled) }
+    }
+
+    fun setNeteaseLyricsEnabled(enabled: Boolean) {
+        viewModelScope.launch { libraryPreferences.setNeteaseLyricsEnabled(enabled) }
     }
 }

@@ -1,6 +1,7 @@
 package com.namnh.nichee.feature.player
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -44,8 +46,10 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,7 +70,9 @@ import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.core.ui.theme.NicheeTheme
+import com.namnh.nichee.data.lyrics.LyricsCandidate
 import com.namnh.nichee.domain.AudioTextFormatter
+import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.playback.PlaybackUiState
 import kotlinx.coroutines.launch
 
@@ -85,15 +91,34 @@ fun NowPlayingScreen(
     onRemoveQueueIndex: (Int) -> Unit,
     onOpenAudioOutputInfo: () -> Unit,
     onOpenCurrentAlbum: () -> Unit = {},
+    onLoadLyrics: suspend (Track, Boolean) -> LyricsDocument? = { _, _ -> null },
+    onSearchLyrics: suspend (String) -> List<LyricsCandidate> = { emptyList() },
+    onSelectLyricsCandidate: suspend (Long, LyricsCandidate) -> LyricsDocument? = { _, _ -> null },
     modifier: Modifier = Modifier,
 ) {
     val track = playbackState.currentTrack ?: return
     var showQueue by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
+    var lyricsDoc by remember(track.id) { mutableStateOf<LyricsDocument?>(null) }
+    var lyricsLoading by remember(track.id) { mutableStateOf(false) }
+    var lyricsReloadNonce by remember(track.id) { mutableIntStateOf(0) }
     val dragOffsetY = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val dismissThresholdPx = with(LocalDensity.current) { 140.dp.toPx() }
 
-    BackHandler(onBack = onCollapse)
+    LaunchedEffect(track.id, showLyrics, lyricsReloadNonce) {
+        if (showLyrics && (lyricsDoc == null || lyricsReloadNonce > 0)) {
+            lyricsLoading = true
+            lyricsDoc = onLoadLyrics(track, lyricsReloadNonce > 0)
+            lyricsLoading = false
+        }
+    }
+
+    BackHandler(
+        onBack = {
+            if (showLyrics) showLyrics = false else onCollapse()
+        },
+    )
 
     Column(
         modifier = modifier
@@ -174,6 +199,17 @@ fun NowPlayingScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { showLyrics = !showLyrics }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lyrics,
+                        contentDescription = stringResource(R.string.lyrics_title),
+                        tint = if (showLyrics) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
                 IconButton(onClick = onOpenCurrentAlbum) {
                     Icon(
                         imageVector = Icons.Rounded.Album,
@@ -205,10 +241,24 @@ fun NowPlayingScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    SwipeableArtwork(
+                    ArtworkOrLyricsStage(
                         track = track,
+                        showLyrics = showLyrics,
+                        lyricsDoc = lyricsDoc,
+                        lyricsLoading = lyricsLoading,
+                        positionMs = playbackState.positionMs,
                         onSkipNext = onSkipNext,
                         onSkipPrevious = onSkipPrevious,
+                        onSeekTo = onSeekTo,
+                        onRefreshLyrics = { lyricsReloadNonce++ },
+                        onSearchLyrics = onSearchLyrics,
+                        onSelectLyricsCandidate = { candidate ->
+                            scope.launch {
+                                lyricsLoading = true
+                                lyricsDoc = onSelectLyricsCandidate(track.id, candidate)
+                                lyricsLoading = false
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxHeight(0.88f)
                             .aspectRatio(1f),
@@ -233,13 +283,28 @@ fun NowPlayingScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    SwipeableArtwork(
+                    ArtworkOrLyricsStage(
                         track = track,
+                        showLyrics = showLyrics,
+                        lyricsDoc = lyricsDoc,
+                        lyricsLoading = lyricsLoading,
+                        positionMs = playbackState.positionMs,
                         onSkipNext = onSkipNext,
                         onSkipPrevious = onSkipPrevious,
+                        onSeekTo = onSeekTo,
+                        onRefreshLyrics = { lyricsReloadNonce++ },
+                        onSearchLyrics = onSearchLyrics,
+                        onSelectLyricsCandidate = { candidate ->
+                            scope.launch {
+                                lyricsLoading = true
+                                lyricsDoc = onSelectLyricsCandidate(track.id, candidate)
+                                lyricsLoading = false
+                            }
+                        },
                         modifier = Modifier
-                            .fillMaxWidth(0.88f)
-                            .aspectRatio(1f),
+                            .fillMaxWidth(0.92f)
+                            .weight(1f, fill = false)
+                            .aspectRatio(if (showLyrics) 0.88f else 1f),
                     )
                     PlayerControlsColumn(
                         track = track,
@@ -271,6 +336,49 @@ fun NowPlayingScreen(
             onMoveItem = onMoveQueueItem,
             onRemoveIndex = onRemoveQueueIndex,
         )
+    }
+}
+
+@Composable
+private fun ArtworkOrLyricsStage(
+    track: Track,
+    showLyrics: Boolean,
+    lyricsDoc: LyricsDocument?,
+    lyricsLoading: Boolean,
+    positionMs: Long,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onRefreshLyrics: () -> Unit,
+    onSearchLyrics: suspend (String) -> List<LyricsCandidate>,
+    onSelectLyricsCandidate: (LyricsCandidate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Crossfade(
+        targetState = showLyrics,
+        label = "artwork_lyrics_crossfade",
+        modifier = modifier,
+    ) { showingLyrics ->
+        if (showingLyrics) {
+            LyricsPanel(
+                track = track,
+                document = lyricsDoc,
+                isLoading = lyricsLoading,
+                positionMs = positionMs,
+                onSeekTo = onSeekTo,
+                onRefresh = onRefreshLyrics,
+                onManualSearch = onSearchLyrics,
+                onSelectCandidate = onSelectLyricsCandidate,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            SwipeableArtwork(
+                track = track,
+                onSkipNext = onSkipNext,
+                onSkipPrevious = onSkipPrevious,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 

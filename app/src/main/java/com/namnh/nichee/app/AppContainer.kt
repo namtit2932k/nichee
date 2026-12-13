@@ -4,6 +4,7 @@ import android.content.Context
 import com.namnh.nichee.data.db.NicheeDatabase
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.LibraryRepository
+import com.namnh.nichee.data.lyrics.LyricsRepository
 import com.namnh.nichee.data.scanner.AudioMetadataReader
 import com.namnh.nichee.data.scanner.MediaStoreScanner
 import com.namnh.nichee.playback.PlaybackController
@@ -42,6 +43,15 @@ class AppContainer(
             trackDao = database.trackDao(),
             scanner = mediaStoreScanner,
             preferences = libraryPreferences,
+        )
+    }
+
+    val lyricsRepository: LyricsRepository by lazy {
+        LyricsRepository(
+            context = context,
+            lyricsDao = database.lyricsDao(),
+            preferences = libraryPreferences,
+            ioDispatcher = ioDispatcher,
         )
     }
 

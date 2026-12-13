@@ -268,6 +268,8 @@ private fun NicheeMainContent(container: AppContainer) {
                         onRescanLibrary = settingsViewModel::rescanLibrary,
                         onSelectReplayGain = settingsViewModel::setReplayGainMode,
                         onToggleBitPerfect = settingsViewModel::setBitPerfectEnabled,
+                        onToggleOnlineLyrics = settingsViewModel::setOnlineLyricsEnabled,
+                        onToggleNeteaseLyrics = settingsViewModel::setNeteaseLyricsEnabled,
                     )
                 }
             }
@@ -313,6 +315,15 @@ private fun NicheeMainContent(container: AppContainer) {
                         selectedTab = MainTab.LIBRARY
                         isNowPlayingOpen = false
                     }
+                },
+                onLoadLyrics = { track, forceRefresh ->
+                    container.lyricsRepository.loadLyrics(track, forceRefresh)
+                },
+                onSearchLyrics = { query ->
+                    container.lyricsRepository.searchManual(query)
+                },
+                onSelectLyricsCandidate = { trackId, candidate ->
+                    container.lyricsRepository.applyManualCandidate(trackId, candidate)
                 },
             )
         }

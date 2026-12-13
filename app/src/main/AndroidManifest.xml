@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Used strictly for opt-in Lyrics lookup (LRCLIB / optional NetEase YRC), cached offline in Room. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".app.NicheeApplication"

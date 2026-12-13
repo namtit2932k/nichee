@@ -5,7 +5,7 @@
 
     <!-- Permissions & Scanning -->
     <string name="permission_audio_title">Cần quyền đọc tệp âm thanh</string>
-    <string name="permission_audio_description">nichee chỉ đọc thư viện nhạc trên máy, không sửa hay xoá tệp và không dùng mạng.</string>
+    <string name="permission_audio_description">nichee chỉ đọc thư viện nhạc trên máy, không sửa hay xoá tệp. Kết nối mạng chỉ dùng khi bạn bật tải lời bài hát.</string>
     <string name="permission_audio_grant">Cấp quyền đọc nhạc</string>
     <string name="scan_library">Quét lại thư viện</string>
     <string name="scanning_progress">Đang quét: %1$d / %2$d bài</string>
@@ -102,4 +102,20 @@
     <string name="output_bit_perfect_old_api">Chỉ hỗ trợ từ Android 14 (API 34) trở lên.</string>
     <string name="output_usb_formats_title">Định dạng mixer USB DAC báo hỗ trợ</string>
     <string name="output_bluetooth_note">Codec Bluetooth (SBC/AAC/aptX/LDAC) do hệ thống và tai nghe quyết định; không hỗ trợ bit-perfect.</string>
+
+    <!-- Lyrics -->
+    <string name="lyrics_title">Lời bài hát</string>
+    <string name="lyrics_tier_word">Đồng bộ từng từ</string>
+    <string name="lyrics_tier_line">Đồng bộ từng dòng</string>
+    <string name="lyrics_tier_plain">Lời tĩnh</string>
+    <string name="lyrics_loading">Đang tìm lời bài hát…</string>
+    <string name="lyrics_not_found">Chưa tìm thấy lời bài hát. Hãy thử tìm thủ công hoặc đặt tệp .lrc cạnh file nhạc.</string>
+    <string name="lyrics_manual_search">Tìm lời thủ công</string>
+    <string name="lyrics_reload">Tải lại lời bài hát</string>
+    <string name="lyrics_search_hint">Tên nghệ sĩ + bài hát…</string>
+    <string name="menu_lyrics_section">Lời bài hát (Lyrics)</string>
+    <string name="menu_lyrics_online_title">Tải lời bài hát trực tuyến (LRCLIB)</string>
+    <string name="menu_lyrics_online_subtitle">Ưu tiên tệp .lrc / tag FLAC trước, tải xong lưu cache offline trong máy. Tắt để chạy offline hoàn toàn.</string>
+    <string name="menu_lyrics_netease_title">Nguồn phụ NetEase YRC (từng từ)</string>
+    <string name="menu_lyrics_netease_subtitle">Bổ sung lời đồng bộ từng chữ kiểu karaoke, mạnh cho nhạc J-pop, Anime &amp; Game OST.</string>
 </resources>
