@@ -71,51 +71,54 @@
     <string name="search_no_results">Không tìm thấy kết quả cho "%1$s"</string>
 
     <!-- Equalizer Placeholder -->
-    <string name="eq_coming_soon_title">Equalizer</string>
-    <string name="eq_coming_soon_body">Equalizer sẽ có ở bản sau. Ở v1, nichee ưu tiên đường xuất PCM float nguyên bản cho FLAC 16/24-bit mà không qua AudioProcessor.</string>
+    <string name="eq_coming_soon_title">Chỉnh âm (Equalizer)</string>
+    <string name="eq_coming_soon_body">Tính năng chỉnh bass/treble (Equalizer) sẽ có ở bản sau. Hiện tại nichee giữ âm thanh mộc nguyên bản nhất cho nhạc chất lượng cao.</string>
 
-    <!-- Menu, Settings & Audio Output -->
-    <string name="menu_title">Menu &amp; Đường ra âm thanh</string>
-    <string name="menu_library_section">Thư viện nhạc</string>
-    <string name="menu_root_folder">Thư mục gốc</string>
-    <string name="menu_replaygain_section">ReplayGain (giảm âm qua volume)</string>
+    <!-- Menu, Settings & Audio Output (Plain non-tech Vietnamese) -->
+    <string name="menu_title">Cài đặt &amp; Âm thanh</string>
+    <string name="menu_library_section">Kho nhạc trên máy</string>
+    <string name="menu_root_folder">Thư mục chứa nhạc</string>
+    <string name="menu_replaygain_section">Cân bằng âm lượng giữa các bài</string>
     <string name="menu_replaygain_off">Tắt</string>
-    <string name="menu_replaygain_track">Theo bài (Track)</string>
-    <string name="menu_replaygain_album">Theo album (Album)</string>
-    <string name="menu_replaygain_note">Chỉ giảm âm lượng khi gain âm; tự động bỏ qua khi bật Bit-perfect USB.</string>
-    <string name="menu_audio_output_section">Thông tin đường ra âm thanh</string>
-    <string name="output_route_label">Đường ra hiện tại</string>
-    <string name="output_route_usb">USB DAC</string>
+    <string name="menu_replaygain_track">Theo từng bài</string>
+    <string name="menu_replaygain_album">Theo từng album</string>
+    <string name="menu_replaygain_note">Tự giảm nhẹ những bài quá to để nghe đều tai hơn khi chuyển bài. Tự tạm tắt khi bật chế độ DAC rời.</string>
+    <string name="menu_audio_output_section">Thiết bị phát &amp; Chất lượng nhạc</string>
+    <string name="output_route_label">Đang phát ra</string>
+    <string name="output_route_usb">DAC rời USB-C</string>
     <string name="output_route_wired">Tai nghe dây</string>
-    <string name="output_route_bluetooth">Bluetooth</string>
-    <string name="output_route_speaker">Loa máy</string>
+    <string name="output_route_bluetooth">Tai nghe Bluetooth</string>
+    <string name="output_route_speaker">Loa điện thoại</string>
     <string name="output_route_other">Thiết bị khác</string>
-    <string name="output_source_format">Định dạng tệp nguồn</string>
-    <string name="output_actual_format">Đầu ra thực tế (AudioTrack)</string>
+    <string name="output_source_format">Chất lượng tệp nhạc gốc</string>
+    <string name="output_actual_format">Đang truyền ra thiết bị</string>
     <string name="output_not_playing">Chưa phát nhạc</string>
-    <string name="output_bit_perfect_title">Bit-perfect USB DAC (Android 14+)</string>
-    <string name="output_bit_perfect_subtitle">Yêu cầu mixer hệ thống truyền thẳng khớp sample rate &amp; bit depth. Tắt ReplayGain khi bật.</string>
-    <string name="output_bit_perfect_active">Đang bật Bit-perfect cho USB DAC</string>
-    <string name="output_hifi_native_rate_active">Đang khớp tần số gốc qua Hi-Res USB Mixer (HAL không báo Bit-perfect)</string>
-    <string name="output_bit_perfect_supported">USB DAC hỗ trợ Bit-perfect (đang tắt)</string>
-    <string name="output_bit_perfect_unsupported">Thiết bị / đường ra hiện tại không báo hỗ trợ Bit-perfect — đang phát qua mixer hệ thống (float PCM).</string>
-    <string name="output_bit_perfect_old_api">Chỉ hỗ trợ từ Android 14 (API 34) trở lên.</string>
-    <string name="output_usb_formats_title">Định dạng mixer USB DAC báo hỗ trợ</string>
-    <string name="output_bluetooth_note">Codec Bluetooth (SBC/AAC/aptX/LDAC) do hệ thống và tai nghe quyết định; không hỗ trợ bit-perfect.</string>
+    <string name="output_bit_perfect_title">Giữ nguyên chất lượng gốc cho DAC rời</string>
+    <string name="output_bit_perfect_subtitle">Khi cắm DAC / tai nghe USB-C, giữ đúng chuẩn âm thanh gốc của bài hát thay vì để điện thoại tự đổi lại.</string>
+    <string name="output_bit_perfect_active">Đang bật — âm thanh được truyền nguyên bản 100% ra DAC rời.</string>
+    <string name="output_hifi_native_rate_active">Đang bật — giữ đúng chất lượng gốc của bài hát qua DAC rời.</string>
+    <string name="output_bit_perfect_supported">DAC rời của bạn hỗ trợ chế độ này (hiện đang tắt).</string>
+    <string name="output_bit_perfect_unsupported">Chỉ áp dụng khi cắm DAC rời USB-C. Hiện máy vẫn đang phát ở chất lượng cao.</string>
+    <string name="output_bit_perfect_old_api">Tính năng này cần Android 14 trở lên.</string>
+    <string name="output_usb_formats_title">Chi tiết kỹ thuật DAC</string>
+    <string name="output_usb_formats_show">Xem chi tiết kỹ thuật DAC (%1$d định dạng) ▾</string>
+    <string name="output_usb_formats_hide">Ẩn chi tiết kỹ thuật DAC ▴</string>
+    <string name="output_bluetooth_note">Chất lượng qua Bluetooth phụ thuộc vào chuẩn kết nối của tai nghe và điện thoại.</string>
 
     <!-- Lyrics -->
     <string name="lyrics_title">Lời bài hát</string>
-    <string name="lyrics_tier_word">Đồng bộ từng từ</string>
-    <string name="lyrics_tier_line">Đồng bộ từng dòng</string>
-    <string name="lyrics_tier_plain">Lời tĩnh</string>
+    <string name="lyrics_swipe_up_hint">Vuốt lên xem lời bài hát</string>
+    <string name="lyrics_tier_word">Chạy từng chữ</string>
+    <string name="lyrics_tier_line">Chạy theo câu</string>
+    <string name="lyrics_tier_plain">Lời thường</string>
     <string name="lyrics_loading">Đang tìm lời bài hát…</string>
-    <string name="lyrics_not_found">Chưa tìm thấy lời bài hát. Hãy thử tìm thủ công hoặc đặt tệp .lrc cạnh file nhạc.</string>
-    <string name="lyrics_manual_search">Tìm lời thủ công</string>
+    <string name="lyrics_not_found">Chưa có lời bài hát này. Bạn có thể bấm kính lúp để tìm thử nhé.</string>
+    <string name="lyrics_manual_search">Tìm lời bài hát</string>
     <string name="lyrics_reload">Tải lại lời bài hát</string>
-    <string name="lyrics_search_hint">Tên nghệ sĩ + bài hát…</string>
-    <string name="menu_lyrics_section">Lời bài hát (Lyrics)</string>
-    <string name="menu_lyrics_online_title">Tải lời bài hát trực tuyến (LRCLIB)</string>
-    <string name="menu_lyrics_online_subtitle">Ưu tiên tệp .lrc / tag FLAC trước, tải xong lưu cache offline trong máy. Tắt để chạy offline hoàn toàn.</string>
-    <string name="menu_lyrics_netease_title">Nguồn phụ NetEase YRC (từng từ)</string>
-    <string name="menu_lyrics_netease_subtitle">Bổ sung lời đồng bộ từng chữ kiểu karaoke, mạnh cho nhạc J-pop, Anime &amp; Game OST.</string>
+    <string name="lyrics_search_hint">Nhập tên ca sĩ hoặc bài hát…</string>
+    <string name="menu_lyrics_section">Lời bài hát</string>
+    <string name="menu_lyrics_online_title">Tự tìm lời bài hát trên mạng</string>
+    <string name="menu_lyrics_online_subtitle">Tự tải lời chạy theo nhạc rồi lưu sẵn vào máy để lần sau nghe không cần mạng. Tắt đi nếu muốn app chạy offline hoàn toàn.</string>
+    <string name="menu_lyrics_netease_title">Mở rộng tìm lời chạy từng chữ</string>
+    <string name="menu_lyrics_netease_subtitle">Tăng tỷ lệ có lời sáng từng chữ kiểu karaoke, đặc biệt hữu ích cho nhạc Nhật, Anime và nhạc game.</string>
 </resources>

@@ -1,13 +1,11 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-13, coder (hoàn tất **M6 → M7 → M8 → M9**, phát hành **`v1.0.0`**)
-- Trạng thái: toàn bộ milestone **M0 → M9** hoàn tất, pass 100% unit tests (9 bộ test: thêm `LibraryCategoryBuilderTest`, `LyricsParserTest`), `lintDebug` & `lintVitalRelease` 0 lỗi, build thành công cả Debug APK và R8 Release APK (**3.92 MB**), đã cài và kiểm chứng trực tiếp trên **Xiaomi 17T Pro (Android 17 / API 37)**.
+- Cập nhật: 2026-12-13, coder (phát hành **`v1.1.0`** — animation kiểu Poweramp, thao tác vuốt + Lyrics toàn màn hình kiểu Spotify, sửa gộp album đa phần GY!BE, đơn giản hoá ngôn ngữ Cài đặt)
+- Trạng thái: pass 100% unit tests (`FolderAlbumGrouperTest` bổ sung case `(One)/(Two)`, `Side A/B`, và sibling cùng tag `ALBUM`), `lintDebug` & `lintVitalRelease` 0 lỗi, đã kiểm chứng trực tiếp trên **Xiaomi 17T Pro (Android 17)** (0 crash, mở lạnh `821 ms`, `Modern` gộp gọn còn `31 album · 312 bài`).
 - APK mới nhất:
-  - Release ký riêng (phát hành công khai): `dist/nichee-v1.0.0-release.apk` (`3.92 MB`, `versionCode = 8`, `versionName = "1.0.0"`, ký bằng `keystore/release.keystore` trong `.gitignore`).
-  - Debug (cài đè giữ dữ liệu trên máy test): `dist/nichee-v1.0.0-debug.apk` (đã cài sẵn trên Xiaomi 17T Pro qua Wi-Fi ADB).
-- Tóm tắt tính năng mới từ M6 → M9 đã xác minh thực tế trên Xiaomi 17T Pro:
-  - **M6 (`T-16..T-18`):** Kiểm tra `MediaStore.getVersion/getGeneration` bỏ qua quét lại khi mở app (mở lạnh lần 2 đạt **778 ms**, không nháy thanh quét); tiêu đề album sạch từ tag `ALBUM` kèm năm phát hành (`Ants From Up There` / `2022 · 10 bài | 58:51`); vuốt dọc thu nhỏ Now Playing có animation lò xo + nút Album nhảy thẳng về `Octopus` (`↑ Prog`).
-  - **M7 (`T-19`):** Migration Room DB `v1 → v2` an toàn (thêm cột `genre` + bảng `lyrics`), giữ **Thư mục** làm mặc định và thêm thanh chuyển **Tất cả bài hát · Album · Nghệ sĩ · Thể loại · Năm**.
-  - **M8 (`T-20`):** Engine Lyrics 3 tầng (`WORD_SYNCED` ELRC/YRC → `LINE_SYNCED` LRC → `PLAIN`), ưu tiên Local `.lrc` / tag FLAC → Room cache → **LRCLIB** + tuỳ chọn **NetEase YRC** + **Tìm lời thủ công**; có công tắc bật/tắt trong Menu. Đã kiểm chứng trực tiếp bài *Gentle Giant – Think of Me With Kindness* tải và đồng bộ đúng từng dòng từ LRCLIB.
-  - **M9 (`T-21`):** Adaptive App Icon mới (API 24–37), Banner, ảnh chụp thực tế trong `docs/assets/`, `README.md`, `LICENSE` (MIT), đẩy repo lên `https://github.com/namtit2932k/nichee`.
-- Việc nhỏ còn lại (ngoài phần mềm):
-  - Kiểm chứng tai nghe Bluetooth và boot máy ảo API 24/29/34 (PC chưa bật WHPX/AEHD) cho T-15; sao lưu `keystore/release.keystore` + `keystore/release.properties` sang nơi an toàn.
+  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.1.0-release.apk` (`3.96 MB`, `versionCode = 9`, `versionName = "1.1.0"`).
+  - Debug (đã cài đè trên Xiaomi 17T Pro): `dist/nichee-v1.1.0-debug.apk`.
+- Thay đổi nổi bật ở `v1.1.0`:
+  - `FolderAlbumGrouper`: gộp `(One)/(Two)`, `Side A/B`, `Part 1/2`, `LP`, số La Mã và mọi thư mục con cùng cấp trùng tag `ALBUM`.
+  - `NowPlayingScreen` + `LyricsPanel` + `BrowserScreen`: `HorizontalPager` trượt bìa kiểu Poweramp, `AnimatedContent` zoom/fade mượt khi duyệt thư viện, bỏ 2 nút Lyrics & Album (vuốt xuống hoặc vuốt từ viền trái sang phải → về album đang nghe; vuốt từ dưới lên → màn Lyrics lớn toàn màn hình kiểu Spotify, bỏ nhãn `LRCLIB`).
+  - `strings.xml` + `MenuAndAudioOutputScreen`: ngôn ngữ dễ hiểu cho người không chuyên, ẩn bảng thông số PCM DAC vào mục mở rộng.
+- Việc nhỏ còn lại (ngoài phần mềm): test tai nghe Bluetooth và emulator API 24/29/34 (PC chưa bật WHPX/AEHD); sao lưu `keystore/release.keystore` & `keystore/release.properties`.

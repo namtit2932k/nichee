@@ -1,10 +1,14 @@
 package com.namnh.nichee.feature.player
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -24,13 +29,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -54,6 +59,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,12 +80,20 @@ import com.namnh.nichee.data.lyrics.LyricsCandidate
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.playback.PlaybackUiState
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 
+/**
+ * Gesture-driven Now Playing screen inspired by Poweramp's fluid physics & Spotify's fullscreen lyrics:
+ * - Swipe left/right on artwork carousel (HorizontalPager) to glide seamlessly between queue tracks
+ * - Swipe down or swipe from left edge to right (or system Back) -> collapse & jump back to playing album
+ * - Swipe up from bottom (or pull/tap the bottom lyrics pill) -> expand giant Spotify-style Lyrics screen
+ */
 @Composable
 fun NowPlayingScreen(
     playbackState: PlaybackUiState,
-    onCollapse: () -> Unit,
+    onCollapseToAlbum: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -90,7 +104,6 @@ fun NowPlayingScreen(
     onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveQueueIndex: (Int) -> Unit,
     onOpenAudioOutputInfo: () -> Unit,
-    onOpenCurrentAlbum: () -> Unit = {},
     onLoadLyrics: suspend (Track, Boolean) -> LyricsDocument? = { _, _ -> null },
     onSearchLyrics: suspend (String) -> List<LyricsCandidate> = { emptyList() },
     onSelectLyricsCandidate: suspend (Long, LyricsCandidate) -> LyricsDocument? = { _, _ -> null },
@@ -102,9 +115,14 @@ fun NowPlayingScreen(
     var lyricsDoc by remember(track.id) { mutableStateOf<LyricsDocument?>(null) }
     var lyricsLoading by remember(track.id) { mutableStateOf(false) }
     var lyricsReloadNonce by remember(track.id) { mutableIntStateOf(0) }
+
     val dragOffsetY = remember { Animatable(0f) }
+    val edgeOffsetX = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val dismissThresholdPx = with(LocalDensity.current) { 140.dp.toPx() }
+    val density = LocalDensity.current
+    val dismissDownThresholdPx = with(density) { 120.dp.toPx() }
+    val openLyricsUpThresholdPx = with(density) { 96.dp.toPx() }
+    val leftEdgeDismissThresholdPx = with(density) { 88.dp.toPx() }
 
     LaunchedEffect(track.id, showLyrics, lyricsReloadNonce) {
         if (showLyrics && (lyricsDoc == null || lyricsReloadNonce > 0)) {
@@ -114,110 +132,115 @@ fun NowPlayingScreen(
         }
     }
 
+    // System back (including Android 14-17 left-edge gesture) closes Lyrics first, then returns to playing album.
     BackHandler(
         onBack = {
-            if (showLyrics) showLyrics = false else onCollapse()
+            if (showLyrics) {
+                showLyrics = false
+            } else {
+                onCollapseToAlbum()
+            }
         },
     )
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                translationY = dragOffsetY.value
-                val progress = (dragOffsetY.value / (dismissThresholdPx * 3f)).coerceIn(0f, 1f)
-                val scale = 1f - progress * 0.06f
-                scaleX = scale
-                scaleY = scale
-                alpha = 1f - progress * 0.25f
-            }
-            .background(MaterialTheme.colorScheme.background)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onVerticalDrag = { _, dragAmount ->
-                        val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                        scope.launch { dragOffsetY.snapTo(next) }
-                    },
-                    onDragEnd = {
-                        if (dragOffsetY.value >= dismissThresholdPx) {
-                            onCollapse()
-                        } else {
-                            scope.launch {
-                                dragOffsetY.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMedium,
-                                    ),
-                                )
-                            }
-                        }
-                    },
-                    onDragCancel = {
-                        scope.launch {
-                            dragOffsetY.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
-                        }
-                    },
-                )
-            }
-            .safeDrawingPadding()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-    ) {
-        // Subtle drag handle pill indicating swipe-down to minimize
-        Box(
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp, bottom = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outlineVariant),
-            )
-        }
-
-        // Top bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            IconButton(onClick = onCollapse) {
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.player_collapse),
-                    tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
-            Text(
-                text = stringResource(R.string.player_now_playing),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { showLyrics = !showLyrics }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lyrics,
-                        contentDescription = stringResource(R.string.lyrics_title),
-                        tint = if (showLyrics) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                .fillMaxSize()
+                .graphicsLayer {
+                    val y = dragOffsetY.value
+                    val x = edgeOffsetX.value
+                    translationY = if (y > 0f) y else y * 0.25f
+                    translationX = x
+                    val dismissProgress = maxOf(
+                        (y / (dismissDownThresholdPx * 3.2f)).coerceIn(0f, 1f),
+                        (x / (leftEdgeDismissThresholdPx * 3.2f)).coerceIn(0f, 1f),
+                    )
+                    val scale = 1f - dismissProgress * 0.06f
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = 1f - dismissProgress * 0.22f
+                }
+                .background(MaterialTheme.colorScheme.background)
+                .pointerInput(showLyrics) {
+                    if (showLyrics) return@pointerInput
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { _, dragAmount ->
+                            scope.launch {
+                                dragOffsetY.snapTo(dragOffsetY.value + dragAmount)
+                            }
+                        },
+                        onDragEnd = {
+                            val current = dragOffsetY.value
+                            when {
+                                current >= dismissDownThresholdPx -> {
+                                    onCollapseToAlbum()
+                                }
+                                current <= -openLyricsUpThresholdPx -> {
+                                    showLyrics = true
+                                    scope.launch {
+                                        dragOffsetY.animateTo(
+                                            0f,
+                                            spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMedium,
+                                            ),
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    scope.launch {
+                                        dragOffsetY.animateTo(
+                                            0f,
+                                            spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMedium,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch { dragOffsetY.animateTo(0f) }
                         },
                     )
                 }
-                IconButton(onClick = onOpenCurrentAlbum) {
-                    Icon(
-                        imageVector = Icons.Rounded.Album,
-                        contentDescription = stringResource(R.string.player_go_to_album),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = { showQueue = true }) {
+                .safeDrawingPadding()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+        ) {
+            // Subtle top swipe-down handle pill
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(42.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.outlineVariant),
+                )
+            }
+
+            // Ultra-clean top bar (only centered title + Queue; navigation is pure gestures!)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.player_now_playing),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                IconButton(
+                    onClick = { showQueue = true },
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                         contentDescription = stringResource(R.string.player_queue),
@@ -225,102 +248,179 @@ fun NowPlayingScreen(
                     )
                 }
             }
-        }
 
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) {
-            val isWide = maxWidth >= 600.dp
-            if (isWide) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                val isWide = maxWidth >= 600.dp
+                if (isWide) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    ) {
+                        PowerampCoverCarousel(
+                            queue = playbackState.queue,
+                            currentIndex = playbackState.currentIndex,
+                            fallbackTrack = track,
+                            onSelectIndex = onSelectQueueIndex,
+                            modifier = Modifier
+                                .fillMaxHeight(0.88f)
+                                .aspectRatio(1f),
+                        )
+                        PlayerControlsColumn(
+                            track = track,
+                            playbackState = playbackState,
+                            onTogglePlayPause = onTogglePlayPause,
+                            onSkipNext = onSkipNext,
+                            onSkipPrevious = onSkipPrevious,
+                            onSeekTo = onSeekTo,
+                            onToggleShuffle = onToggleShuffle,
+                            onCycleRepeat = onCycleRepeat,
+                            onOpenAudioOutputInfo = onOpenAudioOutputInfo,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        PowerampCoverCarousel(
+                            queue = playbackState.queue,
+                            currentIndex = playbackState.currentIndex,
+                            fallbackTrack = track,
+                            onSelectIndex = onSelectQueueIndex,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1.06f),
+                        )
+                        PlayerControlsColumn(
+                            track = track,
+                            playbackState = playbackState,
+                            onTogglePlayPause = onTogglePlayPause,
+                            onSkipNext = onSkipNext,
+                            onSkipPrevious = onSkipPrevious,
+                            onSeekTo = onSeekTo,
+                            onToggleShuffle = onToggleShuffle,
+                            onCycleRepeat = onCycleRepeat,
+                            onOpenAudioOutputInfo = onOpenAudioOutputInfo,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+
+            // Spotify-style subtle bottom "Lời bài hát" peek handle (swipe up or tap to pull full screen!)
+            Surface(
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 12.dp, bottomEnd = 12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 2.dp)
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 12.dp, bottomEnd = 12.dp))
+                    .clickable { showLyrics = true },
+            ) {
                 Row(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(vertical = 8.dp),
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    horizontalArrangement = Arrangement.Center,
                 ) {
-                    ArtworkOrLyricsStage(
-                        track = track,
-                        showLyrics = showLyrics,
-                        lyricsDoc = lyricsDoc,
-                        lyricsLoading = lyricsLoading,
-                        positionMs = playbackState.positionMs,
-                        onSkipNext = onSkipNext,
-                        onSkipPrevious = onSkipPrevious,
-                        onSeekTo = onSeekTo,
-                        onRefreshLyrics = { lyricsReloadNonce++ },
-                        onSearchLyrics = onSearchLyrics,
-                        onSelectLyricsCandidate = { candidate ->
-                            scope.launch {
-                                lyricsLoading = true
-                                lyricsDoc = onSelectLyricsCandidate(track.id, candidate)
-                                lyricsLoading = false
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxHeight(0.88f)
-                            .aspectRatio(1f),
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
                     )
-                    PlayerControlsColumn(
-                        track = track,
-                        playbackState = playbackState,
-                        onTogglePlayPause = onTogglePlayPause,
-                        onSkipNext = onSkipNext,
-                        onSkipPrevious = onSkipPrevious,
-                        onSeekTo = onSeekTo,
-                        onToggleShuffle = onToggleShuffle,
-                        onCycleRepeat = onCycleRepeat,
-                        onOpenAudioOutputInfo = onOpenAudioOutputInfo,
-                        onOpenCurrentAlbum = onOpenCurrentAlbum,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    ArtworkOrLyricsStage(
-                        track = track,
-                        showLyrics = showLyrics,
-                        lyricsDoc = lyricsDoc,
-                        lyricsLoading = lyricsLoading,
-                        positionMs = playbackState.positionMs,
-                        onSkipNext = onSkipNext,
-                        onSkipPrevious = onSkipPrevious,
-                        onSeekTo = onSeekTo,
-                        onRefreshLyrics = { lyricsReloadNonce++ },
-                        onSearchLyrics = onSearchLyrics,
-                        onSelectLyricsCandidate = { candidate ->
-                            scope.launch {
-                                lyricsLoading = true
-                                lyricsDoc = onSelectLyricsCandidate(track.id, candidate)
-                                lyricsLoading = false
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth(0.92f)
-                            .weight(1f, fill = false)
-                            .aspectRatio(if (showLyrics) 0.88f else 1f),
-                    )
-                    PlayerControlsColumn(
-                        track = track,
-                        playbackState = playbackState,
-                        onTogglePlayPause = onTogglePlayPause,
-                        onSkipNext = onSkipNext,
-                        onSkipPrevious = onSkipPrevious,
-                        onSeekTo = onSeekTo,
-                        onToggleShuffle = onToggleShuffle,
-                        onCycleRepeat = onCycleRepeat,
-                        onOpenAudioOutputInfo = onOpenAudioOutputInfo,
-                        onOpenCurrentAlbum = onOpenCurrentAlbum,
-                        modifier = Modifier.fillMaxWidth(),
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.lyrics_swipe_up_hint),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
                     )
                 }
             }
+        }
+
+        // Dedicated left-edge swipe-right strip so dragging from left edge back to album feels instantaneous
+        if (!showLyrics) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(34.dp)
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { _, dragAmount ->
+                                val next = (edgeOffsetX.value + dragAmount).coerceAtLeast(0f)
+                                scope.launch { edgeOffsetX.snapTo(next) }
+                            },
+                            onDragEnd = {
+                                if (edgeOffsetX.value >= leftEdgeDismissThresholdPx) {
+                                    onCollapseToAlbum()
+                                } else {
+                                    scope.launch {
+                                        edgeOffsetX.animateTo(
+                                            0f,
+                                            spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMedium,
+                                            ),
+                                        )
+                                    }
+                                }
+                            },
+                            onDragCancel = {
+                                scope.launch { edgeOffsetX.animateTo(0f) }
+                            },
+                        )
+                    },
+            )
+        }
+
+        // Giant Spotify-style Fullscreen Lyrics overlay sliding smoothly up from bottom
+        AnimatedVisibility(
+            visible = showLyrics,
+            enter = slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ) + fadeIn(),
+            exit = slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            ) + fadeOut(),
+        ) {
+            LyricsPanel(
+                track = track,
+                playbackState = playbackState,
+                document = lyricsDoc,
+                isLoading = lyricsLoading,
+                onDismiss = { showLyrics = false },
+                onTogglePlayPause = onTogglePlayPause,
+                onSeekTo = onSeekTo,
+                onRefresh = { lyricsReloadNonce++ },
+                onManualSearch = onSearchLyrics,
+                onSelectCandidate = { candidate ->
+                    scope.launch {
+                        lyricsLoading = true
+                        lyricsDoc = onSelectLyricsCandidate(track.id, candidate)
+                        lyricsLoading = false
+                    }
+                },
+            )
         }
     }
 
@@ -339,81 +439,82 @@ fun NowPlayingScreen(
     }
 }
 
+/**
+ * Poweramp-inspired fluid cover art carousel using Compose HorizontalPager:
+ * adjacent covers peek & scale smoothly as you swipe horizontally to change tracks.
+ */
 @Composable
-private fun ArtworkOrLyricsStage(
-    track: Track,
-    showLyrics: Boolean,
-    lyricsDoc: LyricsDocument?,
-    lyricsLoading: Boolean,
-    positionMs: Long,
-    onSkipNext: () -> Unit,
-    onSkipPrevious: () -> Unit,
-    onSeekTo: (Long) -> Unit,
-    onRefreshLyrics: () -> Unit,
-    onSearchLyrics: suspend (String) -> List<LyricsCandidate>,
-    onSelectLyricsCandidate: (LyricsCandidate) -> Unit,
+private fun PowerampCoverCarousel(
+    queue: List<Track>,
+    currentIndex: Int,
+    fallbackTrack: Track,
+    onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Crossfade(
-        targetState = showLyrics,
-        label = "artwork_lyrics_crossfade",
-        modifier = modifier,
-    ) { showingLyrics ->
-        if (showingLyrics) {
-            LyricsPanel(
-                track = track,
-                document = lyricsDoc,
-                isLoading = lyricsLoading,
-                positionMs = positionMs,
-                onSeekTo = onSeekTo,
-                onRefresh = onRefreshLyrics,
-                onManualSearch = onSearchLyrics,
-                onSelectCandidate = onSelectLyricsCandidate,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            SwipeableArtwork(
-                track = track,
-                onSkipNext = onSkipNext,
-                onSkipPrevious = onSkipPrevious,
-                modifier = Modifier.fillMaxSize(),
+    val pages = if (queue.isNotEmpty()) queue else listOf(fallbackTrack)
+    val safeIndex = currentIndex.coerceIn(0, pages.lastIndex)
+    val pagerState = rememberPagerState(
+        initialPage = safeIndex,
+        pageCount = { pages.size },
+    )
+
+    // Sync external track changes (Next/Prev buttons or auto-advance) smoothly into pager
+    LaunchedEffect(safeIndex, pages.size) {
+        if (pagerState.currentPage != safeIndex && !pagerState.isScrollInProgress) {
+            pagerState.animateScrollToPage(
+                page = safeIndex,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
             )
         }
     }
-}
 
-@Composable
-private fun SwipeableArtwork(
-    track: Track,
-    onSkipNext: () -> Unit,
-    onSkipPrevious: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var accumulatedDrag by remember(track.id) { mutableFloatStateOf(0f) }
+    // Trigger track switch once user finishes swiping to a neighboring page
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { settled ->
+                if (settled != safeIndex && settled in pages.indices) {
+                    onSelectIndex(settled)
+                }
+            }
+    }
 
-    Box(
-        modifier = modifier.pointerInput(track.id) {
-            detectHorizontalDragGestures(
-                onDragStart = { accumulatedDrag = 0f },
-                onHorizontalDrag = { _, dragAmount -> accumulatedDrag += dragAmount },
-                onDragEnd = {
-                    when {
-                        accumulatedDrag < -SWIPE_THRESHOLD_PX -> onSkipNext()
-                        accumulatedDrag > SWIPE_THRESHOLD_PX -> onSkipPrevious()
-                    }
-                    accumulatedDrag = 0f
+    HorizontalPager(
+        state = pagerState,
+        contentPadding = PaddingValues(horizontal = 24.dp),
+        pageSpacing = 16.dp,
+        beyondViewportPageCount = 1,
+        modifier = modifier,
+    ) { page ->
+        val item = pages[page]
+        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+        val clamped = pageOffset.coerceIn(0f, 1f)
+        val scale = 1f - clamped * 0.10f
+        val alpha = 1f - clamped * 0.45f
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
                 },
+            contentAlignment = Alignment.Center,
+        ) {
+            TrackArtwork(
+                trackUri = item.contentUri,
+                contentDescription = item.title,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .aspectRatio(1f),
+                shape = RoundedCornerShape(22.dp),
+                iconSize = 84.dp,
             )
-        },
-        contentAlignment = Alignment.Center,
-    ) {
-        TrackArtwork(
-            trackUri = track.contentUri,
-            contentDescription = track.title,
-            modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(20.dp),
-            iconSize = 84.dp,
-        )
+        }
     }
 }
 
@@ -428,7 +529,6 @@ private fun PlayerControlsColumn(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onOpenAudioOutputInfo: () -> Unit,
-    onOpenCurrentAlbum: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var isScrubbing by remember { mutableStateOf(false) }
@@ -461,10 +561,7 @@ private fun PlayerControlsColumn(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onOpenCurrentAlbum)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 8.dp),
         )
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -487,7 +584,7 @@ private fun PlayerControlsColumn(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Seek bar + elapsed/total duration
         Slider(
@@ -524,7 +621,7 @@ private fun PlayerControlsColumn(
             )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         // Transport controls
         Row(
@@ -594,8 +691,6 @@ private fun PlayerControlsColumn(
     }
 }
 
-private const val SWIPE_THRESHOLD_PX = 96f
-
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Preview(showBackground = true, name = "Tablet", widthDp = 1024, heightDp = 768)
 @Composable
@@ -622,7 +717,7 @@ private fun NowPlayingScreenPreview() {
                 shuffleEnabled = true,
                 repeatMode = Player.REPEAT_MODE_ALL,
             ),
-            onCollapse = {},
+            onCollapseToAlbum = {},
             onTogglePlayPause = {},
             onSkipNext = {},
             onSkipPrevious = {},

@@ -1,4 +1,10 @@
 # Changelog
+## v1.1.0 (2026-12-13)
+- **Gộp album đa phần triệt để:** mở rộng `FolderAlbumGrouper` tự gộp `(One)/(Two)`, `Side A/B`, `Part 1/2`, `LP1/LP2`, số La Mã và mọi thư mục con cùng cấp trùng tag `ALBUM` (khắc phục lỗi *Lift Yr. Skinny Fists Like Antennas to Heaven!* bị tách làm 2 album).
+- **Animation mượt kiểu Poweramp:** thêm `HorizontalPager` trượt ảnh bìa theo tay kèm hiệu ứng chiều sâu/scale khi vuốt đổi bài trên Now Playing, và chuyển cảnh zoom/fade mượt (`AnimatedContent`) giữa các màn duyệt thư viện.
+- **Điều khiển hoàn toàn bằng thao tác vuốt & Lyrics toàn màn hình kiểu Spotify:** bỏ 2 nút Lyrics và Album khỏi thanh trên Now Playing; **vuốt xuống** hoặc **vuốt từ viền trái sang phải** tự thu nhỏ và quay thẳng về album đang nghe; **vuốt từ dưới lên** mở màn hình Lyrics cỡ chữ lớn kiểu Spotify (bỏ nhãn nguồn kỹ thuật `Đồng bộ từng dòng · LRCLIB`).
+- **Cài đặt dễ hiểu cho người không chuyên:** viết lại toàn bộ tiêu đề & mô tả Cài đặt bằng ngôn ngữ đời thường, thu gọn danh sách thông số PCM kỹ thuật của DAC vào mục mở rộng tuỳ chọn.
+
 ## v1.0.0 (2026-12-13)
 - **M6 (T-16, T-17, T-18):**
   - Bỏ qua quét lại thư viện mỗi lần mở app bằng `MediaStore.getVersion()` / `getGeneration()` (mở lạnh lần 2 đạt `778 ms`, không nháy tiến độ quét).

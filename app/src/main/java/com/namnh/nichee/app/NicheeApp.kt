@@ -294,7 +294,14 @@ private fun NicheeMainContent(container: AppContainer) {
         ) {
             NowPlayingScreen(
                 playbackState = playbackState,
-                onCollapse = { isNowPlayingOpen = false },
+                onCollapseToAlbum = {
+                    val active = playbackState.currentTrack
+                    if (active != null) {
+                        browserViewModel.openAlbumForTrack(active)
+                        selectedTab = MainTab.LIBRARY
+                    }
+                    isNowPlayingOpen = false
+                },
                 onTogglePlayPause = container.playbackController::togglePlayPause,
                 onSkipNext = container.playbackController::skipNext,
                 onSkipPrevious = container.playbackController::skipPrevious,
@@ -307,14 +314,6 @@ private fun NicheeMainContent(container: AppContainer) {
                 onOpenAudioOutputInfo = {
                     isNowPlayingOpen = false
                     selectedTab = MainTab.MENU
-                },
-                onOpenCurrentAlbum = {
-                    val active = playbackState.currentTrack
-                    if (active != null) {
-                        browserViewModel.openAlbumForTrack(active)
-                        selectedTab = MainTab.LIBRARY
-                        isNowPlayingOpen = false
-                    }
                 },
                 onLoadLyrics = { track, forceRefresh ->
                     container.lyricsRepository.loadLyrics(track, forceRefresh)

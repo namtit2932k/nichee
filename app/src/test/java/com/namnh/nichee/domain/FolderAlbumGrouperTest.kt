@@ -108,19 +108,72 @@ class FolderAlbumGrouperTest {
     }
 
     @Test
-    fun nestedGenericPartSubfolder_preservesParentAlbumTitle() {
-        val tracks = listOf(
-            track(1, folder = "Music/Modern/Godspeed You! Black Emperor/2000. Lift Yr. Skinny Fists/(One)", file = "01.flac"),
-            track(2, folder = "Music/Modern/Godspeed You! Black Emperor/2000. Lift Yr. Skinny Fists/(Two)", file = "01.flac"),
-        )
-        val albums = FolderAlbumGrouper.groupAlbums("Music/Modern", tracks)
-        assertEquals(
-            listOf(
-                "Lift Yr. Skinny Fists / (One)",
-                "Lift Yr. Skinny Fists / (Two)",
+    fun multiPartSubfolders_gybeOneTwoSideABAndSameAlbumTagMergeIntoSingleAlbum() {
+        val gybeTracks = listOf(
+            track(
+                1,
+                folder = "Music/Modern/Godspeed You! Black Emperor/2000. ''Lift Yr. Skinny Fists Like Antennas To Heaven!''/(One)",
+                file = "01 Storm.flac",
+                album = "Lift Yr. Skinny Fists Like Antennas to Heaven!",
+                trackNo = 1,
+                discNo = 0,
             ),
-            albums.map { it.title },
+            track(
+                2,
+                folder = "Music/Modern/Godspeed You! Black Emperor/2000. ''Lift Yr. Skinny Fists Like Antennas To Heaven!''/(Two)",
+                file = "01 Sleep.flac",
+                album = "Lift Yr. Skinny Fists Like Antennas to Heaven!",
+                trackNo = 1,
+                discNo = 0,
+            ),
+            track(
+                3,
+                folder = "Music/Prog/Artist X/1975 - Vinyl Release/Side A",
+                file = "01.flac",
+                album = "Vinyl Release",
+                trackNo = 1,
+                discNo = 0,
+            ),
+            track(
+                4,
+                folder = "Music/Prog/Artist X/1975 - Vinyl Release/Side B",
+                file = "01.flac",
+                album = "Vinyl Release",
+                trackNo = 1,
+                discNo = 0,
+            ),
+            // Arbitrary sibling subfolder names sharing the exact same ALBUM tag
+            track(
+                5,
+                folder = "Music/Modern/Band Y/2020 - Double Concept/Dawn",
+                file = "01.flac",
+                album = "Double Concept",
+                trackNo = 1,
+                discNo = 0,
+            ),
+            track(
+                6,
+                folder = "Music/Modern/Band Y/2020 - Double Concept/Dusk",
+                file = "01.flac",
+                album = "Double Concept",
+                trackNo = 1,
+                discNo = 0,
+            ),
         )
+        val modernAlbums = FolderAlbumGrouper.groupAlbums("Music/Modern", gybeTracks)
+        assertEquals(2, modernAlbums.size)
+        val doubleConcept = modernAlbums[0]
+        assertEquals("Double Concept", doubleConcept.title)
+        assertEquals(listOf(5L, 6L), doubleConcept.tracks.map { it.id })
+
+        val gybe = modernAlbums[1]
+        assertEquals("Lift Yr. Skinny Fists Like Antennas to Heaven!", gybe.title)
+        assertEquals(listOf(1L, 2L), gybe.tracks.map { it.id })
+
+        val progAlbums = FolderAlbumGrouper.groupAlbums("Music/Prog", gybeTracks)
+        assertEquals(1, progAlbums.size)
+        assertEquals("Vinyl Release", progAlbums[0].title)
+        assertEquals(listOf(3L, 4L), progAlbums[0].tracks.map { it.id })
     }
 
     // Rule 6: Loose files directly inside an artist folder (when artist also has album folders) -> "Bài lẻ" last in artist group.

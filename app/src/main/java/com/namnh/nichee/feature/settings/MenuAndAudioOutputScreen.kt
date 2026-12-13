@@ -1,6 +1,8 @@
 package com.namnh.nichee.feature.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -24,6 +26,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -227,19 +233,31 @@ fun MenuAndAudioOutputScreen(
             }
 
             if (outputInfo.supportedUsbMixerFormats.isNotEmpty()) {
+                var showTechFormats by remember { mutableStateOf(false) }
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = stringResource(R.string.output_usb_formats_title),
+                    text = if (showTechFormats) {
+                        stringResource(R.string.output_usb_formats_hide)
+                    } else {
+                        stringResource(R.string.output_usb_formats_show, outputInfo.supportedUsbMixerFormats.size)
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clickable { showTechFormats = !showTechFormats }
+                        .padding(vertical = 4.dp),
                 )
-                outputInfo.supportedUsbMixerFormats.forEach { fmt ->
-                    val modeTag = if (fmt.isBitPerfect) "Bit-perfect" else "Mixer"
-                    Text(
-                        text = "• ${fmt.encodingLabel} · ${AudioTextFormatter.formatSampleRateKhz(fmt.sampleRateHz)} ($modeTag)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                AnimatedVisibility(visible = showTechFormats) {
+                    Column {
+                        outputInfo.supportedUsbMixerFormats.forEach { fmt ->
+                            val modeTag = if (fmt.isBitPerfect) "Bit-perfect" else "Hi-Res"
+                            Text(
+                                text = "• ${fmt.encodingLabel} · ${AudioTextFormatter.formatSampleRateKhz(fmt.sampleRateHz)} ($modeTag)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }

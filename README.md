@@ -59,7 +59,7 @@
 - **Nhanh & Tiết kiệm pin**
   - Mở lạnh từ Room DB dưới **0.8 giây** với thư viện > 3.500 bài FLAC.
   - Kiểm tra `MediaStore.getGeneration()` để **bỏ qua quét lại hoàn toàn** mỗi khi mở app nếu tệp trên máy không thay đổi.
-  - Cử chỉ vuốt trái/phải đổi bài, **vuốt xuống thu nhỏ Now Playing có animation lò xo**, và nút nhảy thẳng về album đang nghe.
+  - Animation mượt kiểu Poweramp (`HorizontalPager` trượt bìa đổi bài theo tay, chuyển cảnh zoom/fade); **vuốt xuống hoặc từ viền trái sang phải** để quay thẳng về album đang nghe; **vuốt từ dưới lên** kéo màn hình Lyrics cỡ lớn kiểu Spotify.
 
 ---
 
@@ -100,7 +100,7 @@
 
 ## Tải xuống & Cài đặt
 
-1. Vào trang [**Releases**](https://github.com/namtit2932k/nichee/releases/latest) và tải tệp **`nichee-v1.0.0-release.apk`** (~3.9 MB).
+1. Vào trang [**Releases**](https://github.com/namtit2932k/nichee/releases/latest) và tải tệp **`nichee-v1.1.0-release.apk`** (~4 MB).
 2. Cài đặt trên máy Android 7.0 (API 24) trở lên.
 3. Cấp quyền **Đọc tệp âm thanh** (và Thông báo trên Android 13+) — app chỉ đọc, không bao giờ sửa hay xoá tệp nhạc.
 4. *(Khuyên dùng trên HyperOS / MIUI)*: đặt pin ứng dụng **nichee → Không hạn chế** để nghe tắt màn hình dài không bị hệ thống đóng dịch vụ nền.

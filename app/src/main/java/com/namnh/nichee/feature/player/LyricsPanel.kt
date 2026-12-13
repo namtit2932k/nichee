@@ -1,7 +1,13 @@
 package com.namnh.nichee.feature.player
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,14 +19,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
@@ -30,12 +41,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +57,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -59,14 +78,24 @@ import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.domain.LyricsParser
 import com.namnh.nichee.domain.LyricsSyncTier
+import com.namnh.nichee.playback.PlaybackUiState
 import kotlinx.coroutines.launch
 
+/**
+ * Fullscreen Spotify-inspired synced lyrics sheet:
+ * - Large bold left-aligned typography with active line/word glow
+ * - Clean layout free of technical source badges
+ * - Swipe down on header or press Back to dismiss smoothly back to Now Playing
+ * - Tap any synced line to seek directly to that timestamp
+ */
 @Composable
 fun LyricsPanel(
     track: Track,
+    playbackState: PlaybackUiState,
     document: LyricsDocument?,
     isLoading: Boolean,
-    positionMs: Long,
+    onDismiss: () -> Unit,
+    onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onRefresh: () -> Unit,
     onManualSearch: suspend (String) -> List<LyricsCandidate>,
@@ -75,7 +104,11 @@ fun LyricsPanel(
 ) {
     var showManualDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val dismissOffsetY = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val dismissThresholdPx = with(LocalDensity.current) { 120.dp.toPx() }
 
+    val positionMs = playbackState.positionMs
     val activeLineIndex = remember(document, positionMs) {
         document?.findActiveLineIndex(positionMs) ?: -1
     }
@@ -87,181 +120,272 @@ fun LyricsPanel(
         }
     }
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        modifier = modifier,
+    BackHandler(onBack = onDismiss)
+
+    // Warm deep espresso-terracotta canvas inspired by Spotify mobile fullscreen lyrics
+    val lyricsBgTop = Color(0xFF2B1B17)
+    val lyricsBgBottom = Color(0xFF1A110E)
+    val activeInk = Color(0xFFFFF6F2)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = dismissOffsetY.value
+            }
+            .background(Brush.verticalGradient(listOf(lyricsBgTop, lyricsBgBottom)))
+            .safeDrawingPadding(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-            // Top bar: tier badge + source + manual search + refresh
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Draggable Spotify-style top header (swipe down here to close)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onVerticalDrag = { _, dragAmount ->
+                                val next = (dismissOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                scope.launch { dismissOffsetY.snapTo(next) }
+                            },
+                            onDragEnd = {
+                                if (dismissOffsetY.value >= dismissThresholdPx) {
+                                    onDismiss()
+                                } else {
+                                    scope.launch {
+                                        dismissOffsetY.animateTo(
+                                            0f,
+                                            spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMedium,
+                                            ),
+                                        )
+                                    }
+                                }
+                            },
+                            onDragCancel = {
+                                scope.launch { dismissOffsetY.animateTo(0f) }
+                            },
+                        )
+                    }
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
             ) {
-                val tierLabel = when (document?.tier) {
-                    LyricsSyncTier.WORD_SYNCED -> stringResource(R.string.lyrics_tier_word)
-                    LyricsSyncTier.LINE_SYNCED -> stringResource(R.string.lyrics_tier_line)
-                    LyricsSyncTier.PLAIN -> stringResource(R.string.lyrics_tier_plain)
-                    null -> stringResource(R.string.lyrics_title)
-                }
-                val badgeText = if (document != null) "$tierLabel · ${document.source}" else tierLabel
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    Box(
+                        modifier = Modifier
+                            .width(42.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(activeInk.copy(alpha = 0.28f)),
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { showManualDialog = true }, modifier = Modifier.size(34.dp)) {
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.player_collapse),
+                            tint = activeInk,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 6.dp),
+                    ) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = activeInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = track.effectiveArtist.ifBlank { stringResource(R.string.unknown_artist) },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = activeInk.copy(alpha = 0.68f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = { showManualDialog = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = stringResource(R.string.lyrics_manual_search),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                            tint = activeInk.copy(alpha = 0.85f),
                         )
                     }
-                    IconButton(onClick = onRefresh, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onRefresh) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = stringResource(R.string.lyrics_reload),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                            tint = activeInk.copy(alpha = 0.72f),
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            when {
-                isLoading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(32.dp),
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = stringResource(R.string.lyrics_loading),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
-                document == null || document.lines.isEmpty() -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(16.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.lyrics_not_found),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                            TextButton(onClick = { showManualDialog = true }) {
-                                Text(text = stringResource(R.string.lyrics_manual_search))
+            // Giant Spotify-style Lyrics stage
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                when {
+                    isLoading -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(
+                                    color = activeInk,
+                                    modifier = Modifier.size(34.dp),
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = stringResource(R.string.lyrics_loading),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = activeInk.copy(alpha = 0.7f),
+                                )
                             }
                         }
                     }
-                }
 
-                else -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = 24.dp, horizontal = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        itemsIndexed(
-                            items = document.lines,
-                            key = { idx, line -> "${idx}_${line.startMs}" },
-                        ) { index, line ->
-                            val isActive = document.tier != LyricsSyncTier.PLAIN && index == activeLineIndex
-                            val isPast = document.tier != LyricsSyncTier.PLAIN && activeLineIndex > index
-                            val primaryColor = MaterialTheme.colorScheme.primary
-                            val onBg = MaterialTheme.colorScheme.onBackground
-                            val dimmed = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                alpha = if (isPast) 0.45f else 0.62f,
-                            )
-
-                            val rowModifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .then(
-                                    if (document.tier != LyricsSyncTier.PLAIN) {
-                                        Modifier.clickable { onSeekTo(line.startMs) }
-                                    } else {
-                                        Modifier
-                                    },
+                    document == null || document.lines.isEmpty() -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(28.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.lyrics_not_found),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = activeInk.copy(alpha = 0.72f),
+                                    textAlign = TextAlign.Center,
                                 )
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = activeInk.copy(alpha = 0.14f),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { showManualDialog = true },
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.lyrics_manual_search),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = activeInk,
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
 
-                            if (isActive && document.tier == LyricsSyncTier.WORD_SYNCED && line.words.isNotEmpty()) {
-                                val activeWordIdx = document.findActiveWordIndex(index, positionMs)
-                                val annotated = buildAnnotatedString {
-                                    line.words.forEachIndexed { wIdx, word ->
-                                        val wordColor = when {
-                                            wIdx < activeWordIdx -> primaryColor.copy(alpha = 0.85f)
-                                            wIdx == activeWordIdx -> primaryColor
-                                            else -> onBg.copy(alpha = 0.42f)
-                                        }
-                                        val weight = if (wIdx == activeWordIdx) FontWeight.ExtraBold else FontWeight.SemiBold
-                                        withStyle(SpanStyle(color = wordColor, fontWeight = weight)) {
-                                            append(word.text)
+                    else -> {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 24.dp,
+                                end = 24.dp,
+                                top = 28.dp,
+                                bottom = 96.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                        ) {
+                            itemsIndexed(
+                                items = document.lines,
+                                key = { idx, line -> "${idx}_${line.startMs}" },
+                            ) { index, line ->
+                                val isSynced = document.tier != LyricsSyncTier.PLAIN
+                                val isActive = isSynced && index == activeLineIndex
+                                val isPast = isSynced && activeLineIndex > index
+
+                                val targetAlpha = when {
+                                    !isSynced -> 0.92f
+                                    isActive -> 1f
+                                    isPast -> 0.46f
+                                    else -> 0.34f
+                                }
+                                val animatedAlpha by animateFloatAsState(
+                                    targetValue = targetAlpha,
+                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    label = "lyric_line_alpha",
+                                )
+
+                                val rowModifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .then(
+                                        if (isSynced) {
+                                            Modifier.clickable { onSeekTo(line.startMs) }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .padding(vertical = 2.dp)
+
+                                if (isActive && document.tier == LyricsSyncTier.WORD_SYNCED && line.words.isNotEmpty()) {
+                                    val activeWordIdx = document.findActiveWordIndex(index, positionMs)
+                                    val annotated = buildAnnotatedString {
+                                        line.words.forEachIndexed { wIdx, word ->
+                                            val wordColor = when {
+                                                wIdx <= activeWordIdx -> activeInk
+                                                else -> activeInk.copy(alpha = 0.38f)
+                                            }
+                                            withStyle(
+                                                SpanStyle(
+                                                    color = wordColor,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                ),
+                                            ) {
+                                                append(word.text)
+                                            }
                                         }
                                     }
-                                }
-                                Text(
-                                    text = annotated,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, lineHeight = 28.sp),
-                                    textAlign = TextAlign.Center,
-                                    modifier = rowModifier,
-                                )
-                            } else {
-                                Text(
-                                    text = line.text,
-                                    style = if (isActive) {
-                                        MaterialTheme.typography.titleMedium.copy(
-                                            fontSize = 20.sp,
-                                            lineHeight = 28.sp,
+                                    Text(
+                                        text = annotated,
+                                        style = MaterialTheme.typography.headlineMedium.copy(
+                                            fontSize = 26.sp,
+                                            lineHeight = 35.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                        ),
+                                        textAlign = TextAlign.Start,
+                                        modifier = rowModifier,
+                                    )
+                                } else {
+                                    Text(
+                                        text = line.text,
+                                        style = MaterialTheme.typography.headlineMedium.copy(
+                                            fontSize = if (isSynced) 25.sp else 21.sp,
+                                            lineHeight = if (isSynced) 34.sp else 30.sp,
                                             fontWeight = FontWeight.Bold,
-                                        )
-                                    } else if (document.tier == LyricsSyncTier.PLAIN) {
-                                        MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 24.sp)
-                                    } else {
-                                        MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 23.sp)
-                                    },
-                                    color = when {
-                                        isActive -> primaryColor
-                                        document.tier == LyricsSyncTier.PLAIN -> onBg.copy(alpha = 0.9f)
-                                        else -> dimmed
-                                    },
-                                    textAlign = TextAlign.Center,
-                                    modifier = rowModifier,
-                                )
+                                        ),
+                                        color = activeInk.copy(alpha = animatedAlpha),
+                                        textAlign = TextAlign.Start,
+                                        modifier = rowModifier,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+
+            // Compact Spotify-style bottom playback bar
+            SpotifyLyricsBottomBar(
+                playbackState = playbackState,
+                accentColor = activeInk,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeekTo = onSeekTo,
+            )
         }
     }
 
@@ -278,6 +402,80 @@ fun LyricsPanel(
                 showManualDialog = false
             },
         )
+    }
+}
+
+@Composable
+private fun SpotifyLyricsBottomBar(
+    playbackState: PlaybackUiState,
+    accentColor: Color,
+    onTogglePlayPause: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+) {
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubPos by remember { mutableFloatStateOf(0f) }
+    val durationMs = playbackState.durationMs.coerceAtLeast(1L)
+    val sliderPos = if (isScrubbing) scrubPos else playbackState.positionMs.toFloat().coerceIn(0f, durationMs.toFloat())
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Slider(
+            value = sliderPos,
+            onValueChange = {
+                isScrubbing = true
+                scrubPos = it
+            },
+            onValueChangeFinished = {
+                onSeekTo(scrubPos.toLong())
+                isScrubbing = false
+            },
+            valueRange = 0f..durationMs.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = accentColor,
+                activeTrackColor = accentColor,
+                inactiveTrackColor = accentColor.copy(alpha = 0.24f),
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = AudioTextFormatter.formatDuration(sliderPos.toLong()),
+                style = MaterialTheme.typography.labelMedium,
+                color = accentColor.copy(alpha = 0.7f),
+            )
+            Surface(
+                shape = CircleShape,
+                color = accentColor,
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onTogglePlayPause),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(
+                            if (playbackState.isPlaying) R.string.player_pause else R.string.player_play,
+                        ),
+                        tint = Color(0xFF1A110E),
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+            Text(
+                text = AudioTextFormatter.formatDuration(playbackState.durationMs),
+                style = MaterialTheme.typography.labelMedium,
+                color = accentColor.copy(alpha = 0.7f),
+            )
+        }
     }
 }
 
@@ -398,7 +596,7 @@ private fun ManualLyricsSearchDialog(
                                         ""
                                     }
                                     Text(
-                                        text = "$tierTag · ${item.source}$durStr",
+                                        text = "$tierTag$durStr",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                     )

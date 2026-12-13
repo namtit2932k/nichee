@@ -1,6 +1,15 @@
 package com.namnh.nichee.feature.browser
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -155,139 +164,160 @@ fun BrowserScreen(
                 )
             }
         } else {
-            LazyColumn(
-                state = listState,
+            AnimatedContent(
+                targetState = state,
+                contentKey = { it.destinationKey },
+                transitionSpec = {
+                    (fadeIn(animationSpec = tween(180)) +
+                        scaleIn(
+                            initialScale = 0.965f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        ))
+                        .togetherWith(
+                            fadeOut(animationSpec = tween(130)) +
+                                scaleOut(targetScale = 1.025f, animationSpec = tween(140)),
+                        )
+                },
+                label = "browser_level_transition",
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
-            ) {
-                when (state.screenMode) {
-                    BrowserScreenMode.TREE -> {
-                        val tree = state.treeContent
-                        items(
-                            items = tree?.subfolders.orEmpty(),
-                            key = { "folder:${it.path}" },
-                        ) { folder ->
-                            val itemKey = "folder:${folder.path}"
-                            FolderRow(
-                                folder = folder,
-                                isSelectionMode = state.isSelectionMode,
-                                isSelected = itemKey in state.selectedKeys,
-                                onClick = {
-                                    if (state.isSelectionMode) {
-                                        onToggleSelectKey(itemKey)
-                                    } else {
-                                        onOpenFolder(folder.path, currentScrollAnchor())
-                                    }
-                                },
-                            )
+            ) { pageState ->
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
+                ) {
+                    when (pageState.screenMode) {
+                        BrowserScreenMode.TREE -> {
+                            val tree = pageState.treeContent
+                            items(
+                                items = tree?.subfolders.orEmpty(),
+                                key = { "folder:${it.path}" },
+                            ) { folder ->
+                                val itemKey = "folder:${folder.path}"
+                                FolderRow(
+                                    folder = folder,
+                                    isSelectionMode = pageState.isSelectionMode,
+                                    isSelected = itemKey in pageState.selectedKeys,
+                                    onClick = {
+                                        if (pageState.isSelectionMode) {
+                                            onToggleSelectKey(itemKey)
+                                        } else {
+                                            onOpenFolder(folder.path, currentScrollAnchor())
+                                        }
+                                    },
+                                )
+                            }
+                            val directTracks = tree?.directTracks.orEmpty()
+                            itemsIndexed(
+                                items = directTracks,
+                                key = { _, track -> "track:${track.id}" },
+                            ) { index, track ->
+                                val itemKey = "track:${track.id}"
+                                TrackRow(
+                                    track = track,
+                                    isCurrent = track.id == activeTrackId,
+                                    isSelectionMode = pageState.isSelectionMode,
+                                    isSelected = itemKey in pageState.selectedKeys,
+                                    onClick = {
+                                        if (pageState.isSelectionMode) {
+                                            onToggleSelectKey(itemKey)
+                                        } else {
+                                            onPlayTracks(directTracks, index, false)
+                                        }
+                                    },
+                                )
+                            }
                         }
-                        val directTracks = tree?.directTracks.orEmpty()
-                        itemsIndexed(
-                            items = directTracks,
-                            key = { _, track -> "track:${track.id}" },
-                        ) { index, track ->
-                            val itemKey = "track:${track.id}"
-                            TrackRow(
-                                track = track,
-                                isCurrent = track.id == activeTrackId,
-                                isSelectionMode = state.isSelectionMode,
-                                isSelected = itemKey in state.selectedKeys,
-                                onClick = {
-                                    if (state.isSelectionMode) {
-                                        onToggleSelectKey(itemKey)
-                                    } else {
-                                        onPlayTracks(directTracks, index, false)
-                                    }
-                                },
-                            )
-                        }
-                    }
 
-                    BrowserScreenMode.GROUPED_ALBUMS -> {
-                        items(
-                            items = state.albums,
-                            key = { "album:${it.id}" },
-                        ) { album ->
-                            val itemKey = "album:${album.id}"
-                            AlbumRow(
-                                album = album,
-                                isSelectionMode = state.isSelectionMode,
-                                isSelected = itemKey in state.selectedKeys,
-                                onClick = {
-                                    if (state.isSelectionMode) {
-                                        onToggleSelectKey(itemKey)
-                                    } else {
-                                        onOpenAlbum(album, currentScrollAnchor())
-                                    }
-                                },
-                            )
+                        BrowserScreenMode.GROUPED_ALBUMS -> {
+                            items(
+                                items = pageState.albums,
+                                key = { "album:${it.id}" },
+                            ) { album ->
+                                val itemKey = "album:${album.id}"
+                                AlbumRow(
+                                    album = album,
+                                    isSelectionMode = pageState.isSelectionMode,
+                                    isSelected = itemKey in pageState.selectedKeys,
+                                    onClick = {
+                                        if (pageState.isSelectionMode) {
+                                            onToggleSelectKey(itemKey)
+                                        } else {
+                                            onOpenAlbum(album, currentScrollAnchor())
+                                        }
+                                    },
+                                )
+                            }
                         }
-                    }
 
-                    BrowserScreenMode.ALBUM_DETAIL -> {
-                        val albumTracks = state.activeAlbum?.tracks.orEmpty()
-                        itemsIndexed(
-                            items = albumTracks,
-                            key = { _, track -> "track:${track.id}" },
-                        ) { index, track ->
-                            val itemKey = "track:${track.id}"
-                            TrackRow(
-                                track = track,
-                                isCurrent = track.id == activeTrackId,
-                                isSelectionMode = state.isSelectionMode,
-                                isSelected = itemKey in state.selectedKeys,
-                                onClick = {
-                                    if (state.isSelectionMode) {
-                                        onToggleSelectKey(itemKey)
-                                    } else {
-                                        onPlayTracks(albumTracks, index, false)
-                                    }
-                                },
-                            )
+                        BrowserScreenMode.ALBUM_DETAIL -> {
+                            val albumTracks = pageState.activeAlbum?.tracks.orEmpty()
+                            itemsIndexed(
+                                items = albumTracks,
+                                key = { _, track -> "track:${track.id}" },
+                            ) { index, track ->
+                                val itemKey = "track:${track.id}"
+                                TrackRow(
+                                    track = track,
+                                    isCurrent = track.id == activeTrackId,
+                                    isSelectionMode = pageState.isSelectionMode,
+                                    isSelected = itemKey in pageState.selectedKeys,
+                                    onClick = {
+                                        if (pageState.isSelectionMode) {
+                                            onToggleSelectKey(itemKey)
+                                        } else {
+                                            onPlayTracks(albumTracks, index, false)
+                                        }
+                                    },
+                                )
+                            }
                         }
-                    }
 
-                    BrowserScreenMode.ALL_TRACKS -> {
-                        val tracks = state.flatTracks
-                        itemsIndexed(
-                            items = tracks,
-                            key = { _, track -> "track:${track.id}" },
-                        ) { index, track ->
-                            val itemKey = "track:${track.id}"
-                            TrackRow(
-                                track = track,
-                                isCurrent = track.id == activeTrackId,
-                                isSelectionMode = state.isSelectionMode,
-                                isSelected = itemKey in state.selectedKeys,
-                                onClick = {
-                                    if (state.isSelectionMode) {
-                                        onToggleSelectKey(itemKey)
-                                    } else {
-                                        onPlayTracks(tracks, index, false)
-                                    }
-                                },
-                            )
+                        BrowserScreenMode.ALL_TRACKS -> {
+                            val tracks = pageState.flatTracks
+                            itemsIndexed(
+                                items = tracks,
+                                key = { _, track -> "track:${track.id}" },
+                            ) { index, track ->
+                                val itemKey = "track:${track.id}"
+                                TrackRow(
+                                    track = track,
+                                    isCurrent = track.id == activeTrackId,
+                                    isSelectionMode = pageState.isSelectionMode,
+                                    isSelected = itemKey in pageState.selectedKeys,
+                                    onClick = {
+                                        if (pageState.isSelectionMode) {
+                                            onToggleSelectKey(itemKey)
+                                        } else {
+                                            onPlayTracks(tracks, index, false)
+                                        }
+                                    },
+                                )
+                            }
                         }
-                    }
 
-                    BrowserScreenMode.CATEGORY_GROUPS -> {
-                        items(
-                            items = state.categoryGroups,
-                            key = { "group:${it.id}" },
-                        ) { group ->
-                            val itemKey = "group:${group.id}"
-                            CategoryGroupRow(
-                                group = group,
-                                isSelectionMode = state.isSelectionMode,
-                                isSelected = itemKey in state.selectedKeys,
-                                onClick = {
-                                    if (state.isSelectionMode) {
-                                        onToggleSelectKey(itemKey)
-                                    } else {
-                                        onOpenCategoryGroup(group, currentScrollAnchor())
-                                    }
-                                },
-                            )
+                        BrowserScreenMode.CATEGORY_GROUPS -> {
+                            items(
+                                items = pageState.categoryGroups,
+                                key = { "group:${it.id}" },
+                            ) { group ->
+                                val itemKey = "group:${group.id}"
+                                CategoryGroupRow(
+                                    group = group,
+                                    isSelectionMode = pageState.isSelectionMode,
+                                    isSelected = itemKey in pageState.selectedKeys,
+                                    onClick = {
+                                        if (pageState.isSelectionMode) {
+                                            onToggleSelectKey(itemKey)
+                                        } else {
+                                            onOpenCategoryGroup(group, currentScrollAnchor())
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }

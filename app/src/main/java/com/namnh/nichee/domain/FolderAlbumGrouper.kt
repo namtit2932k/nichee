@@ -13,23 +13,35 @@ object FolderAlbumGrouper {
 
     const val DEFAULT_LOOSE_TRACKS_LABEL = "Bài lẻ"
 
-    // Matches CD1, CD 2, Disc 1, Disk2, Disc 01 - Bonus, etc.
-    private val DISC_FOLDER_REGEX = Regex(
-        pattern = "^(?:cd|disc|disk)[\\s._-]*0*(\\d+)(?:\\s*[-:–].*)?$",
+    // Matches CD1, CD 2, Disc 1, Disk2, LP1, Vinyl 1, Part 2, Vol. 1, etc.
+    private val DISC_NUMBER_REGEX = Regex(
+        pattern = "^(?:cd|disc|disk|lp|vinyl|tape|part|pt\\.?|vol\\.?|volume)[\\s._-]*0*(\\d+)(?:\\s*[-:–].*)?$",
         option = RegexOption.IGNORE_CASE,
     )
 
-    // Matches generic part/side subfolder names like "(One)", "(Two)", "Side A", "Part 1"
-    // so they keep their parent album folder name instead of displaying only "(One)".
+    // Matches "Side A", "Side B", "Disc A", "Part B", etc.
+    private val DISC_LETTER_REGEX = Regex(
+        pattern = "^(?:side|disc|disk|cd|part|lp)[\\s._-]*([a-h])(?:\\s*[-:–].*)?$",
+        option = RegexOption.IGNORE_CASE,
+    )
+
+    // Matches parenthesized/bracketed or plain part numerals like "(One)", "(Two)", "(1)", "(II)", "One", "Two".
+    private val WRAPPED_OR_WORD_DISC_REGEX = Regex(
+        pattern = "^(?:[\\(\\[]\\s*)?(one|two|three|four|five|six|seven|eight|i|ii|iii|iv|v|vi|vii|viii|\\d{1,2})(?:\\s*[\\)\\]])?$",
+        option = RegexOption.IGNORE_CASE,
+    )
+
+    // Matches generic part/side subfolder names so synthetic tags like "CD1" or "(One)" aren't used as album titles.
     private val GENERIC_PART_FOLDER_REGEX = Regex(
-        pattern = "^(?:\\([^)]{1,16}\\)|(?:part|side|vol\\.?)[\\s._-]*[a-z0-9]+)$",
+        pattern = "^(?:\\([^)]{1,16}\\)|(?:part|side|vol\\.?|disc|disk|cd|lp)[\\s._-]*[a-z0-9]+)$",
         option = RegexOption.IGNORE_CASE,
     )
 
-    // Matches leading release-year prefix on folder names such as "2022 - Ants from up There" or "2000. Lift Yr.".
-    // Requires a separator and non-empty remainder so albums literally named "1984" stay untouched.
+    // Matches leading release-year prefix on folder names such as "2022 - Ants from up There",
+    // "2000. Lift Yr.", or "1973 The Dark Side Of The Moon".
+    // Requires non-empty remainder so albums literally named "1984" stay untouched.
     private val LEADING_YEAR_PREFIX_REGEX = Regex(
-        pattern = "^(?:\\[|\\()?((?:19|20)\\d{2})(?:\\]|\\))?\\s*(?:[-–—.:]\\s*|\\s+[-–—]\\s+)(.+)$",
+        pattern = "^(?:\\[|\\()?((?:19|20)\\d{2})(?:\\]|\\))?(?:\\s*[-–—.:]\\s*|\\s+)(.+)$",
     )
 
     fun groupAlbums(
@@ -77,6 +89,11 @@ object FolderAlbumGrouper {
         }
 
         if (groupedEntries.isEmpty()) return emptyList()
+
+        // Step 1b: Tag-aware sibling merge — if two or more sibling leaf folders under the same album parent
+        // (relSegments.size >= 3, e.g. Artist/Album/SubA & Artist/Album/SubB) share the exact same non-blank
+        // ALBUM tag, fold them into the parent folder as one multi-part album so arbitrary disc names never split.
+        mergeSameAlbumTagSiblings(currentSegments, groupedEntries, relSegmentsByFolder)
 
         // Track which top-level folders under currentFolder have child album folders (Rule 6 detection).
         val topFoldersWithChildAlbums = HashSet<String>()
@@ -251,8 +268,83 @@ object FolderAlbumGrouper {
         )
     }
 
-    fun matchDiscFolderNumber(folderName: String): Int? =
-        DISC_FOLDER_REGEX.matchEntire(folderName.trim())?.groupValues?.getOrNull(1)?.toIntOrNull()
+    fun matchDiscFolderNumber(folderName: String): Int? {
+        val trimmed = folderName.trim()
+        if (trimmed.isEmpty()) return null
+
+        DISC_NUMBER_REGEX.matchEntire(trimmed)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { num ->
+            if (num in 1..99) return num
+        }
+        DISC_LETTER_REGEX.matchEntire(trimmed)?.groupValues?.getOrNull(1)?.lowercase()?.firstOrNull()?.let { ch ->
+            return (ch - 'a') + 1
+        }
+        WRAPPED_OR_WORD_DISC_REGEX.matchEntire(trimmed)?.groupValues?.getOrNull(1)?.lowercase()?.let { token ->
+            // Plain 4-digit years won't match (\d{1,2}); for plain 1-2 digits require wrapping () or [] so
+            // an album literally named "21" isn't mistakenly folded unless wrapped like "(1)" or "[2]".
+            val isPlainDigits = token.all { it.isDigit() }
+            if (isPlainDigits && !(trimmed.startsWith("(") || trimmed.startsWith("["))) {
+                return null
+            }
+            return parseDiscToken(token)
+        }
+        return null
+    }
+
+    private fun parseDiscToken(token: String): Int? = when (token) {
+        "one", "i" -> 1
+        "two", "ii" -> 2
+        "three", "iii" -> 3
+        "four", "iv" -> 4
+        "five", "v" -> 5
+        "six", "vi" -> 6
+        "seven", "vii" -> 7
+        "eight", "viii" -> 8
+        else -> token.toIntOrNull()?.takeIf { it in 1..99 }
+    }
+
+    private fun mergeSameAlbumTagSiblings(
+        currentSegments: List<String>,
+        groupedEntries: LinkedHashMap<String, MutableList<TrackWithDisc>>,
+        relSegmentsByFolder: HashMap<String, List<String>>,
+    ) {
+        val childrenByParent = LinkedHashMap<String, MutableList<String>>()
+        for ((folderPath, relSegs) in relSegmentsByFolder) {
+            if (relSegs.size >= 3) {
+                val parentPath = (currentSegments + relSegs.dropLast(1)).joinToString("/")
+                childrenByParent.getOrPut(parentPath) { ArrayList() }.add(folderPath)
+            }
+        }
+
+        for ((parentPath, childPaths) in childrenByParent) {
+            if (childPaths.size < 2) continue
+            val sortedChildren = childPaths.sortedWith { a, b ->
+                NaturalSort.compare(a.substringAfterLast('/'), b.substringAfterLast('/'))
+            }
+            val albumTags = sortedChildren.map { childPath ->
+                val items = groupedEntries[childPath].orEmpty()
+                val leafName = childPath.substringAfterLast('/')
+                mostFrequentNonBlank(items.map { it.track.album })
+                    ?.takeUnless { it.equals(leafName, ignoreCase = true) }
+                    ?.lowercase()
+            }
+            val sharedTag = albumTags.firstOrNull()
+            if (sharedTag != null && albumTags.all { it == sharedTag }) {
+                val parentRel = relSegmentsByFolder[sortedChildren.first()]!!.dropLast(1)
+                val mergedList = groupedEntries.getOrPut(parentPath) { ArrayList() }
+                relSegmentsByFolder.putIfAbsent(parentPath, parentRel)
+
+                sortedChildren.forEachIndexed { idx, childPath ->
+                    val childItems = groupedEntries.remove(childPath).orEmpty()
+                    relSegmentsByFolder.remove(childPath)
+                    val syntheticDisc = idx + 1
+                    for (item in childItems) {
+                        val effectiveDisc = if (item.effectiveDisc > 0) item.effectiveDisc else syntheticDisc
+                        mergedList.add(item.copy(effectiveDisc = effectiveDisc))
+                    }
+                }
+            }
+        }
+    }
 
     /**
      * Rule 7: Sort tracks inside an album by disc, track number; missing tag falls back to filename.
