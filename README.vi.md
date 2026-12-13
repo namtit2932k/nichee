@@ -13,15 +13,11 @@
 </p>
 
 <p>
-  <a href="https://github.com/namtit2932k/nichee/releases/latest">
-    <img src="https://img.shields.io/github/v/release/namtit2932k/nichee?style=flat-square&color=D9A690&labelColor=221916&label=Tải%20về" alt="Bản mới nhất" />
-  </a>
+  <a href="https://github.com/namtit2932k/nichee/releases/latest"><img src="https://img.shields.io/github/v/release/namtit2932k/nichee?style=flat-square&color=D9A690&labelColor=221916&label=Tải%20về" alt="Bản mới nhất" /></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-EFE0D8?style=flat-square&labelColor=221916" alt="Android 7.0+" />
   <img src="https://img.shields.io/badge/Dung%20lượng-~4%20MB-D9A690?style=flat-square&labelColor=221916" alt="Dung lượng ~4 MB" />
   <img src="https://img.shields.io/badge/Không%20quảng%20cáo-EFE0D8?style=flat-square&labelColor=221916" alt="Không quảng cáo" />
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/Giấy%20phép-MIT-D9A690?style=flat-square&labelColor=221916" alt="MIT License" />
-  </a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Giấy%20phép-MIT-D9A690?style=flat-square&labelColor=221916" alt="MIT License" /></a>
 </p>
 
 <p>
