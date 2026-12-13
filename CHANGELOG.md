@@ -1,4 +1,19 @@
 # Changelog
+## v1.0.0 (2026-12-13)
+- **M6 (T-16, T-17, T-18):**
+  - Bỏ qua quét lại thư viện mỗi lần mở app bằng `MediaStore.getVersion()` / `getGeneration()` (mở lạnh lần 2 đạt `778 ms`, không nháy tiến độ quét).
+  - Hiển thị tiêu đề album sạch lấy từ tag `ALBUM` (fallback cắt tiền tố năm khỏi tên thư mục, giữ nguyên thứ tự sắp xếp theo thời gian `2022 → 2023 → 2025` và hiện năm ở dòng phụ).
+  - Vuốt dọc xuống để thu nhỏ `NowPlayingScreen` với hiệu ứng lò xo mượt mà + nút/chạm tên album nhảy thẳng về album đang nghe.
+- **M7 (T-19):**
+  - Migration Room DB `v1 → v2` (thêm cột `genre` và bảng cache `lyrics`, không mất dữ liệu).
+  - Giữ chế độ **Thư mục (Gộp album)** làm mặc định, bổ sung 5 chế độ duyệt mới: **Tất cả bài hát**, **Album**, **Nghệ sĩ**, **Thể loại**, **Năm**.
+- **M8 (T-20):**
+  - Hệ thống **Lyrics đồng bộ 3 tầng** (từng từ ELRC/YRC → từng dòng LRC → lời tĩnh), chạm dòng để tua, tự cuộn theo nhạc.
+  - Ưu tiên offline (tệp `.lrc` cạnh bài & tag `LYRICS`/`SYNCEDLYRICS` trong FLAC) → cache vĩnh viễn trong Room → **LRCLIB** + tuỳ chọn **NetEase YRC** + **Tìm lời thủ công**; có công tắc bật/tắt mạng riêng trong Menu.
+- **M9 (T-21):**
+  - Thiết kế bộ **Adaptive App Icon** mới (đủ mật độ API 24–37) và **Hero Banner** tông nâu espresso ấm.
+  - Hoàn thiện `README.md` kèm ảnh chụp thực tế từ Xiaomi 17T Pro, giấy phép `MIT`, cấu hình bản ký **Release APK** (R8 minify = `3.92 MB`) và phát hành lên `https://github.com/namtit2932k/nichee`.
+
 ## v0.5.1 (2026-12-12)
 - Lọc trùng danh sách định dạng mixer USB DAC trên Android 14+ (ưu tiên `channelMask` chuẩn thay vì trùng lặp với channel index mask, rút gọn từ 36 dòng xuống 18 dòng rõ ràng trên `EPZ TP35 Pro`).
 - Tự động mở lại `AudioTrack` ngay khi bật/tắt công tắc `Bit-perfect USB DAC (Android 14+)` trong `PlaybackService` (vẫn giữ nguyên gapless khi chuyển bài cùng tần số).

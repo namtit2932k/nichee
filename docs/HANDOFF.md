@@ -1,15 +1,13 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-12, coder (hoàn tất kiểm chứng thật T-13 & T-14 với USB DAC `EPZ TP35 Pro` + `Truthear Pure` qua Wi-Fi ADB — phát hành `v0.5.1`)
-- Trạng thái: hoàn tất toàn bộ tính năng v1 (**M0 → M5**), pass 100% unit tests (`7` bộ test), `lintDebug` (0 lỗi `NewApi` API 24–37), preview Tablet `1024×768`, và kiểm chứng trực tiếp trên **Xiaomi 17T Pro (Android 17 / API 37) + EPZ TP35 Pro + Truthear Pure**.
-- Version APK mới nhất: `dist/nichee-v0.5.1-debug.apk` (`versionCode = 7`, `versionName = "0.5.1"`, đã cài sẵn trên Xiaomi 17T Pro qua Wi-Fi ADB, KHÔNG xin quyền `INTERNET`).
-- Kết quả thực đo `EPZ TP35 Pro` trên Xiaomi 17T Pro (`dumpsys media.audio_flinger` + `AudioOutputInspector`):
-  - `getSupportedMixerAttributes` trả về 18 cấu hình duy nhất: `PCM 16/24/32-bit` × `44.1 / 48 / 88.2 / 96 / 176.4 / 192 kHz` (toàn bộ `MIXER_BEHAVIOR_DEFAULT`, HAL Xiaomi không lộ `MIXER_BEHAVIOR_BIT_PERFECT`).
-  - Khi bật công tắc `Bit-perfect USB DAC (Android 14+)` trên `v0.5.1`, `nichee` gọi `setPreferredMixerAttributes(HIFI_NATIVE_RATE)` và tự mở lại `AudioTrack` ngay lập tức, tạo luồng USB HAL riêng khớp **đúng tần số gốc và độ sâu bit** (không resample về 48 kHz):
-    - FLAC `16-bit / 44.1 kHz` (*AC/DC – Hells Bells*): `AudioOut_6BD` → **`44100 Hz` / `AUDIO_FORMAT_PCM_16_BIT`**.
-    - FLAC `24-bit / 96 kHz` (*Bon Jovi – You Give Love a Bad Name*): `AudioOut_6CD` → **`96000 Hz` / `AUDIO_FORMAT_PCM_24_BIT_PACKED`**.
-    - FLAC `24-bit / 192 kHz` (*Eagles – Hotel California*): `AudioOut_6AD` → **`192000 Hz` / `AUDIO_FORMAT_PCM_24_BIT_PACKED`**.
-  - ReplayGain tự khoá khi bật công tắc; danh sách định dạng mixer USB đã gom gọn 18 dòng không trùng lặp; 0 crash.
-- Hạng mục còn lại phụ thuộc thao tác người dùng / phần cứng ngoài (T-03/T-11/T-15):
-  1. Người dùng nghe thực tế 15 phút tắt màn hình trên HyperOS (đặt pin app "Không hạn chế") + kiểm tra điều khiển lockscreen & rút/cắm lại tai nghe/DAC.
-  2. Thử kết nối tai nghe **Bluetooth** (xác nhận màn Đường ra báo Bluetooth + không lag/lệch).
-  3. Boot emulator API 24/29/34 nếu muốn chạy trực tiếp (PC hiện tắt Hypervisor/WHPX — cần bật Windows Hypervisor Platform hoặc cài AEHD bằng quyền admin + khởi động lại).
+- Cập nhật: 2026-12-13, coder (hoàn tất **M6 → M7 → M8 → M9**, phát hành **`v1.0.0`**)
+- Trạng thái: toàn bộ milestone **M0 → M9** hoàn tất, pass 100% unit tests (9 bộ test: thêm `LibraryCategoryBuilderTest`, `LyricsParserTest`), `lintDebug` & `lintVitalRelease` 0 lỗi, build thành công cả Debug APK và R8 Release APK (**3.92 MB**), đã cài và kiểm chứng trực tiếp trên **Xiaomi 17T Pro (Android 17 / API 37)**.
+- APK mới nhất:
+  - Release ký riêng (phát hành công khai): `dist/nichee-v1.0.0-release.apk` (`3.92 MB`, `versionCode = 8`, `versionName = "1.0.0"`, ký bằng `keystore/release.keystore` trong `.gitignore`).
+  - Debug (cài đè giữ dữ liệu trên máy test): `dist/nichee-v1.0.0-debug.apk` (đã cài sẵn trên Xiaomi 17T Pro qua Wi-Fi ADB).
+- Tóm tắt tính năng mới từ M6 → M9 đã xác minh thực tế trên Xiaomi 17T Pro:
+  - **M6 (`T-16..T-18`):** Kiểm tra `MediaStore.getVersion/getGeneration` bỏ qua quét lại khi mở app (mở lạnh lần 2 đạt **778 ms**, không nháy thanh quét); tiêu đề album sạch từ tag `ALBUM` kèm năm phát hành (`Ants From Up There` / `2022 · 10 bài | 58:51`); vuốt dọc thu nhỏ Now Playing có animation lò xo + nút Album nhảy thẳng về `Octopus` (`↑ Prog`).
+  - **M7 (`T-19`):** Migration Room DB `v1 → v2` an toàn (thêm cột `genre` + bảng `lyrics`), giữ **Thư mục** làm mặc định và thêm thanh chuyển **Tất cả bài hát · Album · Nghệ sĩ · Thể loại · Năm**.
+  - **M8 (`T-20`):** Engine Lyrics 3 tầng (`WORD_SYNCED` ELRC/YRC → `LINE_SYNCED` LRC → `PLAIN`), ưu tiên Local `.lrc` / tag FLAC → Room cache → **LRCLIB** + tuỳ chọn **NetEase YRC** + **Tìm lời thủ công**; có công tắc bật/tắt trong Menu. Đã kiểm chứng trực tiếp bài *Gentle Giant – Think of Me With Kindness* tải và đồng bộ đúng từng dòng từ LRCLIB.
+  - **M9 (`T-21`):** Adaptive App Icon mới (API 24–37), Banner, ảnh chụp thực tế trong `docs/assets/`, `README.md`, `LICENSE` (MIT), đẩy repo lên `https://github.com/namtit2932k/nichee`.
+- Việc nhỏ còn lại (ngoài phần mềm):
+  - Kiểm chứng tai nghe Bluetooth và boot máy ảo API 24/29/34 (PC chưa bật WHPX/AEHD) cho T-15; sao lưu `keystore/release.keystore` + `keystore/release.properties` sang nơi an toàn.

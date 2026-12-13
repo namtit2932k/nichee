@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -15,8 +16,8 @@ android {
         applicationId = "com.namnh.nichee"
         minSdk = 24
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.5.1"
+        versionCode = 8
+        versionName = "1.0.0"
     }
 
     signingConfigs {
@@ -29,6 +30,28 @@ android {
                 keyPassword = "android"
             }
         }
+        create("release") {
+            val releasePropsFile = rootProject.file("keystore/release.properties")
+            val releaseProps = Properties().apply {
+                if (releasePropsFile.exists()) {
+                    releasePropsFile.inputStream().use { load(it) }
+                }
+            }
+            val storePath = System.getenv("NICHEE_RELEASE_STORE_FILE")
+                ?: releaseProps.getProperty("storeFile")
+            if (!storePath.isNullOrBlank()) {
+                val resolvedStore = rootProject.file(storePath)
+                if (resolvedStore.exists()) {
+                    storeFile = resolvedStore
+                    storePassword = System.getenv("NICHEE_RELEASE_STORE_PASSWORD")
+                        ?: releaseProps.getProperty("storePassword")
+                    keyAlias = System.getenv("NICHEE_RELEASE_KEY_ALIAS")
+                        ?: releaseProps.getProperty("keyAlias")
+                    keyPassword = System.getenv("NICHEE_RELEASE_KEY_PASSWORD")
+                        ?: releaseProps.getProperty("keyPassword")
+                }
+            }
+        }
     }
 
     buildTypes {
@@ -36,7 +59,12 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile?.exists() == true) {
+                signingConfig = releaseSigning
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
