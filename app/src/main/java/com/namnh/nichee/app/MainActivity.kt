@@ -2,7 +2,9 @@ package com.namnh.nichee.app
 
 import android.content.Context
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -21,6 +23,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestHighestRefreshRate()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -56,6 +59,36 @@ class MainActivity : ComponentActivity() {
                     },
                 )
             }
+        }
+    }
+
+    /**
+     * Requests the highest native refresh rate (e.g. 120Hz/144Hz on HyperOS/LTPO displays)
+     * matching the current display resolution so scrolling and animations run at full smoothness.
+     */
+    private fun requestHighestRefreshRate() {
+        try {
+            val activeDisplay: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            }
+            val currentMode = activeDisplay?.mode ?: return
+            val bestMode = activeDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: return
+            if (bestMode.modeId != currentMode.modeId) {
+                val lp = window.attributes
+                lp.preferredDisplayModeId = bestMode.modeId
+                window.attributes = lp
+            }
+        } catch (_: Exception) {
+            // Fallback to default display mode on unsupported devices
         }
     }
 }

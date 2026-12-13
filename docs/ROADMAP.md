@@ -48,6 +48,7 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 - [x] T-23 DONE Chỉnh sửa tên Thư mục, thông tin Album/Bài hát nội bộ trong Room DB `v3` (chỉ đọc file gốc), trình chọn thư mục con 3 trạng thái, cố định vị trí cuộn & header khi Back (`v1.4.0` – `v1.4.2`, đã kiểm thử E2E đủ 5 kịch bản trên Xiaomi 17T Pro).
 - [x] T-24 DONE Thanh sóng âm & thanh tiến độ Lyrics chạy mượt 60/120fps khoá pha mềm + tô màu theo từng pixel tại kim giữa + vuốt thoát Now Playing quay thẳng về màn hình trước đó (`v1.4.3`).
 - [x] T-25 DONE Giao diện xoay ngang hoàn chỉnh toàn ứng dụng (`NavigationRail`, `BrowserHeader` 1 dòng, `MiniPlayerBar` gọn, `NowPlaying` & `Lyrics` cân đối không bẹp nút) + hiệu ứng chuyển bài & cột sóng âm co giãn chậm rãi mượt kiểu Poweramp (`v1.5.0` – `v1.5.2`).
+- [x] T-26 DONE Tối ưu hiệu năng 120Hz toàn ứng dụng (`AsyncImage` downsample + cache bìa theo album, tách `positionState` 250 ms, 0 recompose khi cuộn `BrowserHeader` & trượt `HorizontalPager`, mở khoá max refresh rate) + bấm bài mở thẳng Now Playing không restart bài đang phát (`v1.5.3`).
 
 ## Sau v1
 EQ (spike trước), driver USB riêng, waveform, playlist.

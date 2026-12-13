@@ -86,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.lyrics.LyricsCandidate
@@ -93,7 +94,10 @@ import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.domain.LyricsParser
 import com.namnh.nichee.domain.LyricsSyncTier
+import com.namnh.nichee.playback.PlaybackPositionState
 import com.namnh.nichee.playback.PlaybackUiState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -107,6 +111,13 @@ import kotlinx.coroutines.launch
 fun LyricsPanel(
     track: Track,
     playbackState: PlaybackUiState,
+    positionStateFlow: StateFlow<PlaybackPositionState> = MutableStateFlow(
+        PlaybackPositionState(
+            positionMs = playbackState.positionMs,
+            updatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
+            durationMs = playbackState.durationMs,
+        ),
+    ),
     document: LyricsDocument?,
     isLoading: Boolean,
     onDismiss: () -> Unit,
@@ -168,7 +179,8 @@ fun LyricsPanel(
         }
     }
 
-    val positionMs = playbackState.positionMs
+    val livePosition by positionStateFlow.collectAsStateWithLifecycle()
+    val positionMs = livePosition.positionMs
     val activeLineIndex = remember(document, positionMs) {
         document?.findActiveLineIndex(positionMs) ?: -1
     }
@@ -451,6 +463,7 @@ fun LyricsPanel(
             // Compact bottom playback bar with slim bar scrubber (also swipe-down-able)
             SpotifyLyricsBottomBar(
                 playbackState = playbackState,
+                livePosition = livePosition,
                 accentColor = MaterialTheme.colorScheme.primary,
                 onAccentColor = MaterialTheme.colorScheme.onPrimary,
                 compact = isCompactHeight,
@@ -495,6 +508,7 @@ fun LyricsPanel(
 @Composable
 private fun SpotifyLyricsBottomBar(
     playbackState: PlaybackUiState,
+    livePosition: PlaybackPositionState,
     accentColor: Color,
     onAccentColor: Color,
     onTogglePlayPause: () -> Unit,
@@ -502,6 +516,7 @@ private fun SpotifyLyricsBottomBar(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
+    val barDuration = playbackState.durationMs.takeIf { it > 0L } ?: livePosition.durationMs
     if (compact) {
         Row(
             modifier = modifier
@@ -512,9 +527,9 @@ private fun SpotifyLyricsBottomBar(
         ) {
             SlimLyricsProgressBar(
                 trackId = playbackState.currentTrack?.id ?: 0L,
-                positionMs = playbackState.positionMs,
-                positionUpdatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
-                durationMs = playbackState.durationMs,
+                positionMs = livePosition.positionMs,
+                positionUpdatedAtElapsedMs = livePosition.updatedAtElapsedMs,
+                durationMs = barDuration,
                 isPlaying = playbackState.isPlaying,
                 accentColor = accentColor,
                 onSeekTo = onSeekTo,
@@ -551,9 +566,9 @@ private fun SpotifyLyricsBottomBar(
     ) {
         SlimLyricsProgressBar(
             trackId = playbackState.currentTrack?.id ?: 0L,
-            positionMs = playbackState.positionMs,
-            positionUpdatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
-            durationMs = playbackState.durationMs,
+            positionMs = livePosition.positionMs,
+            positionUpdatedAtElapsedMs = livePosition.updatedAtElapsedMs,
+            durationMs = barDuration,
             isPlaying = playbackState.isPlaying,
             accentColor = accentColor,
             onSeekTo = onSeekTo,

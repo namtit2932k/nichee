@@ -87,16 +87,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.TrackArtwork
+import com.namnh.nichee.core.ui.albumCoverCacheKey
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.data.lyrics.LyricsCandidate
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.LyricsDocument
+import com.namnh.nichee.playback.PlaybackPositionState
 import com.namnh.nichee.playback.PlaybackUiState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
@@ -110,6 +115,13 @@ import kotlin.math.absoluteValue
 @Composable
 fun NowPlayingScreen(
     playbackState: PlaybackUiState,
+    positionStateFlow: StateFlow<PlaybackPositionState> = MutableStateFlow(
+        PlaybackPositionState(
+            positionMs = playbackState.positionMs,
+            updatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
+            durationMs = playbackState.durationMs,
+        ),
+    ),
     onDismiss: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -322,6 +334,7 @@ fun NowPlayingScreen(
                         PlayerControlsColumn(
                             track = track,
                             playbackState = playbackState,
+                            positionStateFlow = positionStateFlow,
                             compact = isCompactHeight,
                             onTogglePlayPause = onTogglePlayPause,
                             onSkipNext = onSkipNext,
@@ -353,6 +366,7 @@ fun NowPlayingScreen(
                         PlayerControlsColumn(
                             track = track,
                             playbackState = playbackState,
+                            positionStateFlow = positionStateFlow,
                             compact = false,
                             onTogglePlayPause = onTogglePlayPause,
                             onSkipNext = onSkipNext,
@@ -437,6 +451,7 @@ fun NowPlayingScreen(
             LyricsPanel(
                 track = track,
                 playbackState = playbackState,
+                positionStateFlow = positionStateFlow,
                 document = lyricsDoc,
                 isLoading = lyricsLoading,
                 onDismiss = { showLyrics = false },
@@ -543,18 +558,18 @@ private fun PowerampCoverCarousel(
         modifier = modifier,
     ) { page ->
         val item = pages[page]
-        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
-        val clamped = pageOffset.coerceIn(0f, 1f)
-        val scale = 1f - clamped * 0.13f
-        val alpha = 1f - clamped * 0.50f
-
+        // Read pagerState offset strictly inside graphicsLayer so HorizontalPager NEVER recomposes
+        // per frame during a 580ms cover slide -> pure 120fps GPU RenderThread motion!
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+                    val clamped = pageOffset.coerceIn(0f, 1f)
+                    val scale = 1f - clamped * 0.13f
                     scaleX = scale
                     scaleY = scale
-                    this.alpha = alpha
+                    alpha = 1f - clamped * 0.50f
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -566,6 +581,8 @@ private fun PowerampCoverCarousel(
                     .aspectRatio(1f),
                 shape = RoundedCornerShape(20.dp),
                 iconSize = 96.dp,
+                cacheKey = item.albumCoverCacheKey(),
+                crossfadeMs = 0,
             )
         }
     }
@@ -575,6 +592,7 @@ private fun PowerampCoverCarousel(
 private fun PlayerControlsColumn(
     track: Track,
     playbackState: PlaybackUiState,
+    positionStateFlow: StateFlow<PlaybackPositionState>,
     compact: Boolean,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -657,16 +675,14 @@ private fun PlayerControlsColumn(
         Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
 
         // Poweramp-style 120fps center-playhead scrolling & morphing waveform seek bar
-        ScrollingWaveformSeekBar(
+        // Isolated position observer so 250ms ticks ONLY touch the waveform leaf, never parent controls/pager!
+        LiveWaveformHost(
             trackId = track.id,
-            positionMs = playbackState.positionMs,
-            positionUpdatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
-            durationMs = playbackState.durationMs,
+            fallbackDurationMs = playbackState.durationMs,
             isPlaying = playbackState.isPlaying,
+            positionStateFlow = positionStateFlow,
             onSeekTo = onSeekTo,
-            barHeight = if (compact) 48.dp else 72.dp,
-            horizontalTimePadding = if (compact) 12.dp else 20.dp,
-            modifier = Modifier.fillMaxWidth(),
+            compact = compact,
         )
 
         // Ephemeral mode status feedback pill when tapping Shuffle or Repeat
@@ -921,6 +937,30 @@ private fun LyricsBounceHint(
             color = tint,
         )
     }
+}
+
+@Composable
+private fun LiveWaveformHost(
+    trackId: Long,
+    fallbackDurationMs: Long,
+    isPlaying: Boolean,
+    positionStateFlow: StateFlow<PlaybackPositionState>,
+    onSeekTo: (Long) -> Unit,
+    compact: Boolean,
+) {
+    val pos by positionStateFlow.collectAsStateWithLifecycle()
+    val duration = fallbackDurationMs.takeIf { it > 0L } ?: pos.durationMs
+    ScrollingWaveformSeekBar(
+        trackId = trackId,
+        positionMs = pos.positionMs,
+        positionUpdatedAtElapsedMs = pos.updatedAtElapsedMs,
+        durationMs = duration,
+        isPlaying = isPlaying,
+        onSeekTo = onSeekTo,
+        barHeight = if (compact) 48.dp else 72.dp,
+        horizontalTimePadding = if (compact) 12.dp else 20.dp,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 private val PowerampEaseOut = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)

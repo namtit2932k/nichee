@@ -1,4 +1,12 @@
 # Changelog
+## v1.5.3 (2026-12-13)
+- **Tối ưu hiệu năng 120Hz toàn ứng dụng (mượt hơn, nhẹ CPU & RAM hơn):**
+  - Mở khoá tần số quét tối đa của màn hình (`requestHighestRefreshRate`) trên HyperOS/LTPO.
+  - Thay `SubcomposeAsyncImage` bằng `AsyncImage` nhẹ + downsample đúng kích cỡ hiển thị (~192 px cho danh sách, 900 px cho Now Playing), bật RAM cache 25% + Disk cache 64 MB + chia sẻ cache ảnh bìa theo album (`albumCoverCacheKey`) và cache kết quả bài không có bìa.
+  - Tách luồng cập nhật vị trí 250 ms (`positionState`) khỏi `PlaybackUiState` để không còn recompose toàn app mỗi 250 ms.
+  - Dời hiệu ứng thu gọn `BrowserHeader` và thu phóng `HorizontalPager` hoàn toàn vào pha `.layout` / `.drawBehind` / `.graphicsLayer` (0 recompose theo khung hình khi cuộn menu `Music` hay bấm Next trượt bìa); dùng trượt nền đặc sạch sẽ khi mở/đóng Now Playing.
+- **Bấm bài hát mở thẳng Now Playing & không restart bài đang phát:** bấm bất kỳ bài nào trong Thư viện hoặc Tìm kiếm sẽ phát và mở ngay màn Đang phát; bấm lại đúng bài đang phát chỉ mở màn Đang phát mà giữ nguyên vị trí giây đang nghe.
+
 ## v1.5.2 (2026-12-13)
 - **Tinh chỉnh nhịp animation chuyển bài chậm rãi, êm ái kiểu Poweramp (đã duyệt trực tiếp trên giả lập PC):**
   - **Chữ đứng yên tại chỗ (`Crossfade` 340 ms):** bỏ trượt ngang ở tên bài / nghệ sĩ / thông số FLAC để chữ chuyển mờ êm đúng vị trí cũ, không còn xê dịch.

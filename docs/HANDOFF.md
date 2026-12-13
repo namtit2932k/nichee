@@ -1,5 +1,5 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-13, coder (phát hành **`v1.5.2`** — tinh chỉnh animation chuyển bài chậm rãi êm ái kiểu Poweramp: bìa trượt 580 ms có chiều sâu, chữ Crossfade đứng yên 340 ms, cột sóng âm nhún thở co giãn mượt 760 ms; đã duyệt trước trên giả lập PC `nichee_api37` trước khi phát hành và cài lên Xiaomi 17T Pro)
+- Cập nhật: 2026-12-13, coder (phát hành **`v1.5.3`** — tối ưu sâu hiệu năng 120Hz toàn ứng dụng: `AsyncImage` downsample + cache bìa theo album + disk cache 64 MB, tách luồng `positionState` 250 ms, loại bỏ recompose theo khung ở `BrowserHeader` & `HorizontalPager`, mở khoá max refresh rate; bấm bài mở thẳng Now Playing và không restart bài đang phát; cài trực tiếp bản **Release APK** ký sẵn lên Xiaomi 17T Pro)
 - APK mới nhất:
-  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.5.2-release.apk` (`versionCode = 20`, `versionName = "1.5.2"`).
-  - Debug (đã cài trên Xiaomi 17T Pro): `dist/nichee-v1.5.2-debug.apk`.
+  - Release ký riêng (đã cài lên Xiaomi 17T Pro & phát hành trên GitHub): `dist/nichee-v1.5.3-release.apk` (`versionCode = 21`, `versionName = "1.5.3"`).
+  - Debug: `dist/nichee-v1.5.3-debug.apk`.

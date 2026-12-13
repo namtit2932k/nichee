@@ -219,6 +219,17 @@ private fun NicheeMainContent(
         val useNavigationRail = maxWidth >= 600.dp
         val isCompactHeight = maxHeight < 500.dp
 
+        val handleTrackTap: (List<com.namnh.nichee.core.model.Track>, Int, Boolean) -> Unit = { tracks, idx, shuffle ->
+            val tapped = tracks.getOrNull(idx)
+            if (!shuffle && tapped != null && tapped.id == playbackState.currentTrack?.id) {
+                // Tapping the currently active track opens Now Playing without restarting from 0:00
+                isNowPlayingOpen = true
+            } else {
+                container.playbackController.playQueue(tracks, idx, shuffle)
+                isNowPlayingOpen = true
+            }
+        }
+
         val tabContent: @Composable (Modifier) -> Unit = { contentModifier ->
             Box(modifier = contentModifier) {
                 when (selectedTab) {
@@ -229,9 +240,7 @@ private fun NicheeMainContent(
                         onOpenFolder = browserViewModel::openFolder,
                         onOpenAlbum = browserViewModel::openAlbum,
                         onNavigateUp = { anchor -> browserViewModel.navigateUp(anchor) },
-                        onPlayTracks = { tracks, idx, shuffle ->
-                            container.playbackController.playQueue(tracks, idx, shuffle)
-                        },
+                        onPlayTracks = handleTrackTap,
                         onShuffleAll = {
                             val tracks = browserViewModel.resolveTracksForCurrentScope()
                             container.playbackController.playQueue(tracks, startIndex = 0, shuffle = true)
@@ -282,7 +291,7 @@ private fun NicheeMainContent(
                         },
                         onPlayTracks = { tracks, index ->
                             dismissKeyboard()
-                            container.playbackController.playQueue(tracks, startIndex = index, shuffle = false)
+                            handleTrackTap(tracks, index, false)
                         },
                     )
 
@@ -326,6 +335,7 @@ private fun NicheeMainContent(
                     if (playbackState.currentTrack != null) {
                         MiniPlayerBar(
                             playbackState = playbackState,
+                            positionStateFlow = container.playbackController.positionState,
                             onOpenNowPlaying = { isNowPlayingOpen = true },
                             onTogglePlayPause = container.playbackController::togglePlayPause,
                             onSkipNext = container.playbackController::skipNext,
@@ -345,6 +355,7 @@ private fun NicheeMainContent(
                         if (playbackState.currentTrack != null) {
                             MiniPlayerBar(
                                 playbackState = playbackState,
+                                positionStateFlow = container.playbackController.positionState,
                                 onOpenNowPlaying = { isNowPlayingOpen = true },
                                 onTogglePlayPause = container.playbackController::togglePlayPause,
                                 onSkipNext = container.playbackController::skipNext,
@@ -366,6 +377,7 @@ private fun NicheeMainContent(
             }
         }
 
+        // Pure opaque slide transition (no translucent fade bleed-through or double GPU overdraw)
         AnimatedVisibility(
             visible = isNowPlayingOpen && playbackState.currentTrack != null,
             enter = slideInVertically(
@@ -374,17 +386,18 @@ private fun NicheeMainContent(
                     dampingRatio = Spring.DampingRatioNoBouncy,
                     stiffness = Spring.StiffnessMediumLow,
                 ),
-            ) + fadeIn(),
+            ),
             exit = slideOutVertically(
                 targetOffsetY = { it },
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioNoBouncy,
                     stiffness = Spring.StiffnessMedium,
                 ),
-            ) + fadeOut(),
+            ),
         ) {
             NowPlayingScreen(
                 playbackState = playbackState,
+                positionStateFlow = container.playbackController.positionState,
                 onDismiss = {
                     isNowPlayingOpen = false
                 },

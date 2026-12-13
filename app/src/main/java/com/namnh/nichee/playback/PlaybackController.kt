@@ -25,6 +25,12 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+data class PlaybackPositionState(
+    val positionMs: Long = 0L,
+    val updatedAtElapsedMs: Long = 0L,
+    val durationMs: Long = 0L,
+)
+
 data class PlaybackUiState(
     val isConnected: Boolean = false,
     val isPlaying: Boolean = false,
@@ -57,6 +63,11 @@ class PlaybackController(
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
+
+    // High-frequency position stream isolated from PlaybackUiState so 250ms ticks NEVER trigger
+    // full-app recompositions across Library, NowPlaying, or cover-art pager animations.
+    private val _positionState = MutableStateFlow(PlaybackPositionState())
+    val positionState: StateFlow<PlaybackPositionState> = _positionState.asStateFlow()
 
     init {
         connect()
@@ -92,16 +103,14 @@ class PlaybackController(
                 val c = controller
                 if (c != null && c.isPlaying) {
                     val now = SystemClock.elapsedRealtime()
-                    _state.update {
-                        val trackDuration = it.currentTrack?.durationMs?.takeIf { d -> d > 0L }
-                            ?: c.duration.takeIf { d -> d > 0L }
-                            ?: 0L
-                        it.copy(
-                            positionMs = c.currentPosition.coerceAtLeast(0L),
-                            positionUpdatedAtElapsedMs = now,
-                            durationMs = trackDuration,
-                        )
-                    }
+                    val trackDuration = _state.value.currentTrack?.durationMs?.takeIf { d -> d > 0L }
+                        ?: c.duration.takeIf { d -> d > 0L }
+                        ?: 0L
+                    _positionState.value = PlaybackPositionState(
+                        positionMs = c.currentPosition.coerceAtLeast(0L),
+                        updatedAtElapsedMs = now,
+                        durationMs = trackDuration,
+                    )
                 }
                 delay(POSITION_POLL_MS)
             }
@@ -173,12 +182,13 @@ class PlaybackController(
         val c = controller ?: return
         val clamped = positionMs.coerceAtLeast(0L)
         c.seekTo(clamped)
-        _state.update {
-            it.copy(
-                positionMs = clamped,
-                positionUpdatedAtElapsedMs = SystemClock.elapsedRealtime(),
-            )
-        }
+        val now = SystemClock.elapsedRealtime()
+        val duration = _state.value.durationMs.takeIf { it > 0L } ?: _positionState.value.durationMs
+        _positionState.value = PlaybackPositionState(
+            positionMs = clamped,
+            updatedAtElapsedMs = now,
+            durationMs = duration,
+        )
     }
 
     fun skipNext() {
@@ -278,22 +288,30 @@ class PlaybackController(
         val effectivelyPlaying = c.isPlaying ||
             (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)
         val now = SystemClock.elapsedRealtime()
+        val prevState = _state.value
+        val trackChanged = currentTrack?.id != prevState.currentTrack?.id
+        val rawPos = c.currentPosition.coerceAtLeast(0L)
+        val cleanPos = if (trackChanged && c.playbackState == Player.STATE_BUFFERING && rawPos > 500L) {
+            0L
+        } else {
+            rawPos
+        }
+        _positionState.value = PlaybackPositionState(
+            positionMs = cleanPos,
+            updatedAtElapsedMs = now,
+            durationMs = duration,
+        )
         _state.update { prev ->
-            val trackChanged = currentTrack?.id != prev.currentTrack?.id
-            val rawPos = c.currentPosition.coerceAtLeast(0L)
-            val cleanPos = if (trackChanged && c.playbackState == Player.STATE_BUFFERING && rawPos > 500L) {
-                0L
-            } else {
-                rawPos
-            }
+            // Keep positionMs stable inside PlaybackUiState unless track/state actually changed
+            // so routine controller callbacks never trigger needless root recompositions.
             prev.copy(
                 isConnected = true,
                 isPlaying = effectivelyPlaying,
                 currentTrack = currentTrack,
                 queue = queueTracks,
                 currentIndex = currentIdx,
-                positionMs = cleanPos,
-                positionUpdatedAtElapsedMs = now,
+                positionMs = if (trackChanged || !effectivelyPlaying) cleanPos else prev.positionMs,
+                positionUpdatedAtElapsedMs = if (trackChanged || !effectivelyPlaying) now else prev.positionUpdatedAtElapsedMs,
                 durationMs = duration,
                 shuffleEnabled = c.shuffleModeEnabled,
                 repeatMode = c.repeatMode,

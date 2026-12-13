@@ -203,10 +203,12 @@ fun BrowserScreen(
                 }
             }
         }
-        val pageCollapseFraction = if (collapsibleRangePx > 0f) {
-            (-pageHeaderOffsetState.floatValue / collapsibleRangePx).coerceIn(0f, 1f)
-        } else {
-            0f
+        val pageCollapseFractionProvider: () -> Float = {
+            if (collapsibleRangePx > 0f) {
+                (-pageHeaderOffsetState.floatValue / collapsibleRangePx).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
         }
 
         Column(
@@ -217,7 +219,7 @@ fun BrowserScreen(
         ) {
             BrowserHeader(
                 state = pageState,
-                collapseFraction = pageCollapseFraction,
+                collapseFractionProvider = pageCollapseFractionProvider,
                 compactLandscape = isCompactHeight,
                 onNavigateUp = { onNavigateUp(currentScrollAnchor()) },
                 onShuffleAll = onShuffleAll,

@@ -39,13 +39,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
+import kotlin.math.roundToInt
 import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.data.library.FolderViewMode
@@ -64,7 +66,7 @@ object BrowserHeaderMetrics {
 @Composable
 fun BrowserHeader(
     state: BrowserUiState,
-    collapseFraction: Float,
+    collapseFractionProvider: () -> Float,
     onNavigateUp: () -> Unit,
     onShuffleAll: () -> Unit,
     onPlayAll: () -> Unit,
@@ -224,64 +226,69 @@ fun BrowserHeader(
         return
     }
 
-    val fraction = collapseFraction.coerceIn(0f, 1f)
-    val contentHeight = lerp(
-        BrowserHeaderMetrics.ExpandedContentHeight,
-        BrowserHeaderMetrics.CollapsedContentHeight,
-        fraction,
-    )
     val bgColor = MaterialTheme.colorScheme.background
     val surfaceColor = MaterialTheme.colorScheme.surface
-
-    val artworkAlpha = (1f - fraction * 1.15f).coerceIn(0f, 1f)
-    val expandedHeroAlpha = (1f - fraction * 1.65f).coerceIn(0f, 1f)
-    val collapsedTitleAlpha = ((fraction - 0.52f) / 0.48f).coerceIn(0f, 1f)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(surfaceColor.copy(alpha = fraction))
+            .drawBehind {
+                val f = collapseFractionProvider().coerceIn(0f, 1f)
+                if (f > 0.001f) {
+                    drawRect(color = surfaceColor.copy(alpha = f))
+                }
+            }
             .clipToBounds(),
     ) {
-        // Artwork backdrop with smooth parallax fade-out (never unmounts mid-scroll)
-        if (artworkAlpha > 0.01f) {
+        // Artwork backdrop with zero-recomposition parallax fade-out (read strictly in graphicsLayer!)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    val f = collapseFractionProvider().coerceIn(0f, 1f)
+                    alpha = (1f - f * 1.15f).coerceIn(0f, 1f)
+                    translationY = -f * 42f
+                },
+        ) {
+            TrackArtwork(
+                trackUri = state.headerCoverUri,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(0.dp),
+                iconSize = 64.dp,
+            )
             Box(
                 modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        alpha = artworkAlpha
-                        translationY = -fraction * 42f
-                    },
-            ) {
-                TrackArtwork(
-                    trackUri = state.headerCoverUri,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(0.dp),
-                    iconSize = 64.dp,
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    bgColor.copy(alpha = 0.52f),
-                                    bgColor.copy(alpha = 0.72f),
-                                    bgColor,
-                                ),
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                bgColor.copy(alpha = 0.52f),
+                                bgColor.copy(alpha = 0.72f),
+                                bgColor,
                             ),
                         ),
-                )
-            }
+                    ),
+            )
         }
 
-        // Fixed-frame smoothly interpolating content area below status bar
+        // Fixed-frame smoothly interpolating content area sized in Layout phase (0 recompositions per scroll frame!)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .height(contentHeight)
+                .layout { measurable, constraints ->
+                    val f = collapseFractionProvider().coerceIn(0f, 1f)
+                    val expandedPx = BrowserHeaderMetrics.ExpandedContentHeight.toPx()
+                    val collapsedPx = BrowserHeaderMetrics.CollapsedContentHeight.toPx()
+                    val targetHeight = (expandedPx + (collapsedPx - expandedPx) * f).roundToInt()
+                    val placeable = measurable.measure(
+                        constraints.copy(minHeight = targetHeight, maxHeight = targetHeight),
+                    )
+                    layout(placeable.width, targetHeight) {
+                        placeable.placeRelative(0, 0)
+                    }
+                }
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             // 1. Top row (always pinned at top): ↑ parent chip + fading-in compact title
@@ -328,44 +335,45 @@ fun BrowserHeader(
                         .weight(1f)
                         .padding(start = 10.dp)
                         .graphicsLayer {
-                            alpha = collapsedTitleAlpha
-                            translationY = (1f - collapsedTitleAlpha) * 10f
+                            val f = collapseFractionProvider().coerceIn(0f, 1f)
+                            val titleAlpha = ((f - 0.52f) / 0.48f).coerceIn(0f, 1f)
+                            alpha = titleAlpha
+                            translationY = (1f - titleAlpha) * 10f
                         },
                 )
             }
 
-            // 2. Expanded Hero Title + Stats chips (glides gently up and fades out smoothly)
-            if (expandedHeroAlpha > 0.01f) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(top = 6.dp, bottom = 14.dp)
-                        .graphicsLayer {
-                            alpha = expandedHeroAlpha
-                            translationY = -fraction * 34f
-                        },
-                ) {
-                    HeaderChip(onClick = null) {
-                        Text(
-                            text = state.title,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    HeaderChip(onClick = null) {
-                        Text(
-                            text = stringResource(
-                                R.string.folder_summary_stats,
-                                state.trackCount,
-                                AudioTextFormatter.formatDuration(state.totalDurationMs),
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+            // 2. Expanded Hero Title + Stats chips (glides gently up and fades out in graphicsLayer only)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(top = 6.dp, bottom = 14.dp)
+                    .graphicsLayer {
+                        val f = collapseFractionProvider().coerceIn(0f, 1f)
+                        alpha = (1f - f * 1.65f).coerceIn(0f, 1f)
+                        translationY = -f * 34f
+                    },
+            ) {
+                HeaderChip(onClick = null) {
+                    Text(
+                        text = state.title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                HeaderChip(onClick = null) {
+                    Text(
+                        text = stringResource(
+                            R.string.folder_summary_stats,
+                            state.trackCount,
+                            AudioTextFormatter.formatDuration(state.totalDurationMs),
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
 

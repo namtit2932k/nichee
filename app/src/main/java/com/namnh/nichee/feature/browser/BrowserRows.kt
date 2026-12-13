@@ -31,6 +31,7 @@ import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.TrackArtwork
+import com.namnh.nichee.core.ui.albumCoverCacheKey
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.LibraryCategoryGroup
 
@@ -246,6 +247,7 @@ fun TrackRow(
             contentDescription = track.title,
             size = 48.dp,
             iconSize = 20.dp,
+            cacheKey = track.albumCoverCacheKey(),
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

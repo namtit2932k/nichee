@@ -21,19 +21,32 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.TrackArtwork
+import com.namnh.nichee.core.ui.albumCoverCacheKey
+import com.namnh.nichee.playback.PlaybackPositionState
 import com.namnh.nichee.playback.PlaybackUiState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun MiniPlayerBar(
     playbackState: PlaybackUiState,
+    positionStateFlow: StateFlow<PlaybackPositionState> = MutableStateFlow(
+        PlaybackPositionState(
+            positionMs = playbackState.positionMs,
+            updatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
+            durationMs = playbackState.durationMs,
+        ),
+    ),
     onOpenNowPlaying: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -41,11 +54,6 @@ fun MiniPlayerBar(
     compact: Boolean = false,
 ) {
     val track = playbackState.currentTrack ?: return
-    val progress = if (playbackState.durationMs > 0L) {
-        (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
 
     val cornerRadius = if (compact) 12.dp else 14.dp
     Surface(
@@ -78,6 +86,7 @@ fun MiniPlayerBar(
                     size = if (compact) 34.dp else 44.dp,
                     shape = RoundedCornerShape(if (compact) 6.dp else 8.dp),
                     iconSize = if (compact) 16.dp else 20.dp,
+                    cacheKey = track.albumCoverCacheKey(),
                 )
                 Spacer(modifier = Modifier.width(if (compact) 10.dp else 12.dp))
                 if (compact) {
@@ -145,14 +154,34 @@ fun MiniPlayerBar(
                     )
                 }
             }
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (compact) 2.dp else 2.5.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.outlineVariant,
+            MiniPlayerProgressBar(
+                positionStateFlow = positionStateFlow,
+                fallbackDurationMs = playbackState.durationMs,
+                compact = compact,
             )
         }
     }
+}
+
+@Composable
+private fun MiniPlayerProgressBar(
+    positionStateFlow: StateFlow<PlaybackPositionState>,
+    fallbackDurationMs: Long,
+    compact: Boolean,
+) {
+    val pos by positionStateFlow.collectAsStateWithLifecycle()
+    val duration = pos.durationMs.takeIf { it > 0L } ?: fallbackDurationMs
+    val progress = if (duration > 0L) {
+        (pos.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    LinearProgressIndicator(
+        progress = { progress },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(if (compact) 2.dp else 2.5.dp),
+        color = MaterialTheme.colorScheme.primary,
+        trackColor = MaterialTheme.colorScheme.outlineVariant,
+    )
 }
