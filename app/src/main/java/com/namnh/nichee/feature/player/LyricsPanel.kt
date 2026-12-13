@@ -57,11 +57,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -106,7 +111,52 @@ fun LyricsPanel(
     val listState = rememberLazyListState()
     val dismissOffsetY = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val dismissThresholdPx = with(LocalDensity.current) { 120.dp.toPx() }
+    val dismissThresholdPx = with(LocalDensity.current) { 100.dp.toPx() }
+
+    // Allows swiping down seamlessly from anywhere in the lyrics list (when at top overscroll)
+    // as well as from the header or bottom bar to return straight to Now Playing.
+    val dismissNestedScroll = remember(dismissThresholdPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && dismissOffsetY.value > 0f && available.y < 0f) {
+                    val consumed = maxOf(available.y, -dismissOffsetY.value)
+                    scope.launch { dismissOffsetY.snapTo((dismissOffsetY.value + consumed).coerceAtLeast(0f)) }
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    scope.launch { dismissOffsetY.snapTo((dismissOffsetY.value + available.y).coerceAtLeast(0f)) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (dismissOffsetY.value > 0f) {
+                    if (dismissOffsetY.value >= dismissThresholdPx || available.y > 900f) {
+                        onDismiss()
+                    } else {
+                        dismissOffsetY.animateTo(
+                            0f,
+                            spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                        )
+                    }
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
 
     val positionMs = playbackState.positionMs
     val activeLineIndex = remember(document, positionMs) {
@@ -132,7 +182,10 @@ fun LyricsPanel(
             .fillMaxSize()
             .graphicsLayer {
                 translationY = dismissOffsetY.value
+                val p = (dismissOffsetY.value / (dismissThresholdPx * 4f)).coerceIn(0f, 1f)
+                alpha = 1f - p * 0.25f
             }
+            .nestedScroll(dismissNestedScroll)
             .background(Brush.verticalGradient(listOf(lyricsBgTop, lyricsBgBottom)))
             .safeDrawingPadding(),
     ) {
@@ -379,12 +432,28 @@ fun LyricsPanel(
                 }
             }
 
-            // Compact Spotify-style bottom playback bar
+            // Compact Spotify-style bottom playback bar (also swipe-down-able to return to Now Playing)
             SpotifyLyricsBottomBar(
                 playbackState = playbackState,
                 accentColor = activeInk,
                 onTogglePlayPause = onTogglePlayPause,
                 onSeekTo = onSeekTo,
+                modifier = Modifier.pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { _, dragAmount ->
+                            val next = (dismissOffsetY.value + dragAmount).coerceAtLeast(0f)
+                            scope.launch { dismissOffsetY.snapTo(next) }
+                        },
+                        onDragEnd = {
+                            if (dismissOffsetY.value >= dismissThresholdPx) {
+                                onDismiss()
+                            } else {
+                                scope.launch { dismissOffsetY.animateTo(0f) }
+                            }
+                        },
+                        onDragCancel = { scope.launch { dismissOffsetY.animateTo(0f) } },
+                    )
+                },
             )
         }
     }
@@ -411,6 +480,7 @@ private fun SpotifyLyricsBottomBar(
     accentColor: Color,
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPos by remember { mutableFloatStateOf(0f) }
@@ -418,7 +488,7 @@ private fun SpotifyLyricsBottomBar(
     val sliderPos = if (isScrubbing) scrubPos else playbackState.positionMs.toFloat().coerceIn(0f, durationMs.toFloat())
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -23,11 +23,26 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
+data class BrowserLocalizedLabels(
+    val looseTracks: String = FolderAlbumGrouper.DEFAULT_LOOSE_TRACKS_LABEL,
+    val allTracks: String = "All tracks",
+    val albums: String = "Albums",
+    val artists: String = "Artists",
+    val genres: String = "Genres",
+    val years: String = "Years",
+    val unknownArtist: String = "Unknown artist",
+    val unknownGenre: String = "Unknown genre",
+    val unknownYear: String = "Unknown year",
+)
+
 class BrowserViewModel(
     private val libraryRepository: LibraryRepository,
-    private val looseTracksLabel: String = FolderAlbumGrouper.DEFAULT_LOOSE_TRACKS_LABEL,
+    private val labels: BrowserLocalizedLabels = BrowserLocalizedLabels(),
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
+
+    private val looseTracksLabel: String
+        get() = labels.looseTracks
 
     private val history = BrowserNavigationHistory(LibraryPreferences.DEFAULT_ROOT_FOLDER)
     private var lastKnownRoot = LibraryPreferences.DEFAULT_ROOT_FOLDER
@@ -415,11 +430,11 @@ class BrowserViewModel(
         selection: SelectionState,
     ): BrowserUiState {
         val modeTitle = when (browseMode) {
-            LibraryBrowseMode.ALL_TRACKS -> "Tất cả bài hát"
-            LibraryBrowseMode.ALBUMS -> "Album"
-            LibraryBrowseMode.ARTISTS -> "Nghệ sĩ"
-            LibraryBrowseMode.GENRES -> "Thể loại"
-            LibraryBrowseMode.YEARS -> "Năm"
+            LibraryBrowseMode.ALL_TRACKS -> labels.allTracks
+            LibraryBrowseMode.ALBUMS -> labels.albums
+            LibraryBrowseMode.ARTISTS -> labels.artists
+            LibraryBrowseMode.GENRES -> labels.genres
+            LibraryBrowseMode.YEARS -> labels.years
             LibraryBrowseMode.FOLDERS -> folderDisplayName(rootFolder)
         }
 
@@ -564,9 +579,9 @@ class BrowserViewModel(
     }
 
     private fun findCategoryGroups(tracks: List<Track>): List<LibraryCategoryGroup> = when (browseMode) {
-        LibraryBrowseMode.ARTISTS -> LibraryCategoryBuilder.buildArtists(tracks)
-        LibraryBrowseMode.GENRES -> LibraryCategoryBuilder.buildGenres(tracks)
-        LibraryBrowseMode.YEARS -> LibraryCategoryBuilder.buildYears(tracks)
+        LibraryBrowseMode.ARTISTS -> LibraryCategoryBuilder.buildArtists(tracks, labels.unknownArtist)
+        LibraryBrowseMode.GENRES -> LibraryCategoryBuilder.buildGenres(tracks, labels.unknownGenre)
+        LibraryBrowseMode.YEARS -> LibraryCategoryBuilder.buildYears(tracks, labels.unknownYear)
         else -> emptyList()
     }
 

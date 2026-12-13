@@ -47,6 +47,7 @@ import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.MainTab
 import com.namnh.nichee.core.ui.NicheeBottomBar
 import com.namnh.nichee.domain.ScrollAnchor
+import com.namnh.nichee.feature.browser.BrowserLocalizedLabels
 import com.namnh.nichee.feature.browser.BrowserScreen
 import com.namnh.nichee.feature.browser.BrowserViewModel
 import com.namnh.nichee.feature.player.MiniPlayerBar
@@ -68,6 +69,8 @@ private fun requiredAudioPermission(): String =
 @Composable
 fun NicheeApp(
     container: AppContainer,
+    currentLanguage: AppLanguage = AppLanguage.ENGLISH,
+    onChangeLanguage: (AppLanguage) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -102,20 +105,40 @@ fun NicheeApp(
                 },
             )
         } else {
-            NicheeMainContent(container = container)
+            NicheeMainContent(
+                container = container,
+                currentLanguage = currentLanguage,
+                onChangeLanguage = onChangeLanguage,
+            )
         }
     }
 }
 
 @Composable
-private fun NicheeMainContent(container: AppContainer) {
+private fun NicheeMainContent(
+    container: AppContainer,
+    currentLanguage: AppLanguage,
+    onChangeLanguage: (AppLanguage) -> Unit,
+) {
     val looseLabel = stringResource(R.string.loose_tracks_label)
+    val browserLabels = BrowserLocalizedLabels(
+        looseTracks = looseLabel,
+        allTracks = stringResource(R.string.browse_mode_all_tracks),
+        albums = stringResource(R.string.browse_mode_albums),
+        artists = stringResource(R.string.browse_mode_artists),
+        genres = stringResource(R.string.browse_mode_genres),
+        years = stringResource(R.string.browse_mode_years),
+        unknownArtist = stringResource(R.string.unknown_artist),
+        unknownGenre = stringResource(R.string.unknown_genre),
+        unknownYear = stringResource(R.string.unknown_year),
+    )
     val browserViewModel: BrowserViewModel = viewModel(
-        factory = remember(container, looseLabel) {
+        key = "browser_${currentLanguage.tag}",
+        factory = remember(container, browserLabels) {
             singleViewModelFactory {
                 BrowserViewModel(
                     libraryRepository = container.libraryRepository,
-                    looseTracksLabel = looseLabel,
+                    labels = browserLabels,
                     defaultDispatcher = container.defaultDispatcher,
                 )
             }
@@ -270,6 +293,8 @@ private fun NicheeMainContent(container: AppContainer) {
                         onToggleBitPerfect = settingsViewModel::setBitPerfectEnabled,
                         onToggleOnlineLyrics = settingsViewModel::setOnlineLyricsEnabled,
                         onToggleNeteaseLyrics = settingsViewModel::setNeteaseLyricsEnabled,
+                        currentLanguage = currentLanguage,
+                        onSelectLanguage = onChangeLanguage,
                     )
                 }
             }

@@ -1,4 +1,10 @@
 # Changelog
+## v1.2.0 (2026-12-13)
+- **Mặc định Tiếng Anh + tuỳ chọn Tiếng Việt:** chuyển toàn bộ chuỗi giao diện mặc định sang Tiếng Anh (`values/strings.xml`) và lưu bản Tiếng Việt tại `values-vi/strings.xml`, kèm nút chọn **English / Tiếng Việt** ngay trong Cài đặt (`AppLocaleManager`, hỗ trợ API 24–37).
+- **Trang giới thiệu khách hàng song ngữ:** viết lại `README.md` (tiếng Anh mặc định, dễ hiểu cho người không chuyên, thêm icon bắt mắt) và bổ sung `README.vi.md` (tiếng Việt).
+- **Thanh tiến độ sóng âm cuộn giữa (`ScrollingWaveformSeekBar`):** thay thanh tua chuẩn bằng sóng âm cột tròn cuộn qua kim giữa giống mẫu Poweramp (bên trái mờ, bên phải sáng, kéo trái/phải tua trực tiếp theo tay).
+- **Phóng to ảnh bìa & tinh chỉnh Lyrics:** mở rộng ảnh bìa trên màn Đang phát gần sát 2 cạnh; thu nhỏ & làm mờ gợi ý `^ Lyrics` ở đáy màn hình; hỗ trợ vuốt xuống mượt từ danh sách lời bài hát (nested scroll + thanh trên/dưới) để quay thẳng về màn Đang phát.
+
 ## v1.1.0 (2026-12-13)
 - **Gộp album đa phần triệt để:** mở rộng `FolderAlbumGrouper` tự gộp `(One)/(Two)`, `Side A/B`, `Part 1/2`, `LP1/LP2`, số La Mã và mọi thư mục con cùng cấp trùng tag `ALBUM` (khắc phục lỗi *Lift Yr. Skinny Fists Like Antennas to Heaven!* bị tách làm 2 album).
 - **Animation mượt kiểu Poweramp:** thêm `HorizontalPager` trượt ảnh bìa theo tay kèm hiệu ứng chiều sâu/scale khi vuốt đổi bài trên Now Playing, và chuyển cảnh zoom/fade mượt (`AnimatedContent`) giữa các màn duyệt thư viện.

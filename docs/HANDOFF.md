@@ -1,11 +1,12 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-13, coder (phát hành **`v1.1.0`** — animation kiểu Poweramp, thao tác vuốt + Lyrics toàn màn hình kiểu Spotify, sửa gộp album đa phần GY!BE, đơn giản hoá ngôn ngữ Cài đặt)
-- Trạng thái: pass 100% unit tests (`FolderAlbumGrouperTest` bổ sung case `(One)/(Two)`, `Side A/B`, và sibling cùng tag `ALBUM`), `lintDebug` & `lintVitalRelease` 0 lỗi, đã kiểm chứng trực tiếp trên **Xiaomi 17T Pro (Android 17)** (0 crash, mở lạnh `821 ms`, `Modern` gộp gọn còn `31 album · 312 bài`).
+- Cập nhật: 2026-12-13, coder (phát hành **`v1.2.0`** — English mặc định + đổi Tiếng Việt trong Cài đặt, README song ngữ thân thiện, thanh sóng âm cuộn giữa giống Poweramp, ảnh bìa lớn, gợi ý Lyrics mờ gọn & vuốt xuống từ Lyrics quay về Now Playing)
+- Trạng thái: pass 100% unit tests, `lintDebug` & `lintVitalRelease` 0 lỗi, đã kiểm chứng trực tiếp trên **Xiaomi 17T Pro (Android 17)** (0 crash, mở lạnh `780 ms`).
 - APK mới nhất:
-  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.1.0-release.apk` (`3.96 MB`, `versionCode = 9`, `versionName = "1.1.0"`).
-  - Debug (đã cài đè trên Xiaomi 17T Pro): `dist/nichee-v1.1.0-debug.apk`.
-- Thay đổi nổi bật ở `v1.1.0`:
-  - `FolderAlbumGrouper`: gộp `(One)/(Two)`, `Side A/B`, `Part 1/2`, `LP`, số La Mã và mọi thư mục con cùng cấp trùng tag `ALBUM`.
-  - `NowPlayingScreen` + `LyricsPanel` + `BrowserScreen`: `HorizontalPager` trượt bìa kiểu Poweramp, `AnimatedContent` zoom/fade mượt khi duyệt thư viện, bỏ 2 nút Lyrics & Album (vuốt xuống hoặc vuốt từ viền trái sang phải → về album đang nghe; vuốt từ dưới lên → màn Lyrics lớn toàn màn hình kiểu Spotify, bỏ nhãn `LRCLIB`).
-  - `strings.xml` + `MenuAndAudioOutputScreen`: ngôn ngữ dễ hiểu cho người không chuyên, ẩn bảng thông số PCM DAC vào mục mở rộng.
+  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.2.0-release.apk` (`3.97 MB`, `versionCode = 10`, `versionName = "1.2.0"`).
+  - Debug (đã cài đè trên Xiaomi 17T Pro): `dist/nichee-v1.2.0-debug.apk`.
+- Thay đổi nổi bật ở `v1.2.0`:
+  - `AppLocaleManager` + `values/strings.xml` (English default) + `values-vi/strings.xml` + bộ chọn ngôn ngữ trong `MenuAndAudioOutputScreen`.
+  - `WaveformSeekBar.kt`: thanh sóng âm cuộn qua kim giữa cố định, kéo trái/phải tua mượt 1:1 theo tay.
+  - `NowPlayingScreen.kt` + `LyricsPanel.kt`: ảnh bìa lớn gần sát 2 cạnh, gợi ý `^ Lyrics` nhỏ mờ gọn gàng ở đáy, và `NestedScrollConnection` cho phép vuốt xuống từ màn Lyrics quay thẳng về Now Playing.
+  - `README.md` (English customer-friendly + icons) & `README.vi.md` (Tiếng Việt).
 - Việc nhỏ còn lại (ngoài phần mềm): test tai nghe Bluetooth và emulator API 24/29/34 (PC chưa bật WHPX/AEHD); sao lưu `keystore/release.keystore` & `keystore/release.properties`.

@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
+import com.namnh.nichee.app.AppLanguage
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.domain.AudioTextFormatter
@@ -57,6 +58,8 @@ fun MenuAndAudioOutputScreen(
     onToggleBitPerfect: (Boolean) -> Unit,
     onToggleOnlineLyrics: (Boolean) -> Unit = {},
     onToggleNeteaseLyrics: (Boolean) -> Unit = {},
+    currentLanguage: AppLanguage = AppLanguage.ENGLISH,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val outputInfo = playbackState.audioOutputInfo
@@ -76,6 +79,22 @@ fun MenuAndAudioOutputScreen(
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.primary,
         )
+
+        // Language selector (English default / Tiếng Việt)
+        SectionCard(title = stringResource(R.string.menu_language_section)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = currentLanguage == AppLanguage.ENGLISH,
+                    onClick = { onSelectLanguage(AppLanguage.ENGLISH) },
+                    label = { Text(text = stringResource(R.string.language_english)) },
+                )
+                FilterChip(
+                    selected = currentLanguage == AppLanguage.VIETNAMESE,
+                    onClick = { onSelectLanguage(AppLanguage.VIETNAMESE) },
+                    label = { Text(text = stringResource(R.string.language_vietnamese)) },
+                )
+            }
+        }
 
         // Section 1: Library root folder & scan
         SectionCard(title = stringResource(R.string.menu_library_section)) {
