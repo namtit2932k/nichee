@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -149,7 +150,12 @@ fun LyricsPanel(
         ) {
             val isCompactHeight = maxHeight < 500.dp
 
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxSize()
+                    .widthIn(max = 760.dp),
+            ) {
                 // Draggable top header (shares dismiss physics with NowPlayingScreen)
                 Column(
                     modifier = Modifier

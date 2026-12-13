@@ -78,7 +78,8 @@ Mọi màn hình mới hoặc chỉnh sửa UI phải kiểm tra danh mục này
 - `domain/AudioTextFormatter.kt`: nguồn duy nhất định dạng thời lượng, tần số kHz, dòng kỹ thuật FLAC, badge định dạng (`formatTrackFormatBadge`) và phụ đề nghệ sĩ–album (`formatTrackSubtitle`).
 - `playback/PlaybackController.kt`: tách `positionState` (nhịp 250 ms) khỏi `PlaybackUiState` để không recompose toàn app; dùng `PlaybackUiState.toPositionState()` khi cần giá trị mặc định cho preview/test.
 
-## Hiệu năng (120Hz)
+## Hiệu năng (120Hz) & Responsive
 - Mở khoá tần số quét tối đa trong `MainActivity.requestHighestRefreshRate()`.
 - Cuộn 60/120fps với 10.000 bài; `LazyColumn` có `key`; đọc offset cuộn/kéo/pager trực tiếp trong pha `.layout`, `.drawBehind` hoặc `.graphicsLayer` (0 recompose theo khung hình).
 - Ảnh bìa tải đúng kích thước bằng `AsyncImage` + `albumCoverCacheKey()`; mở app lần 2 hiện thư viện dưới 1 giây từ Room.
+- Responsive đa kích thước: luôn tính kích thước ảnh bìa từ cả `maxWidth` lẫn `maxHeight` (`computeNowPlayingLayoutMetrics`), không ép cứng `fillMaxWidth().aspectRatio(1f)` gây cắt nút ở màn ngắn; giới hạn chiều rộng đọc tối đa `760.dp` trên tablet / màn rộng và chỉ dùng header 1 dòng ngang khi màn hình vừa rộng vừa thấp (`>= 600dp` × `< 500dp`).

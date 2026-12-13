@@ -1,4 +1,10 @@
 # Changelog
+## v1.5.5 (2026-12-13)
+- **Tối ưu responsive toàn bộ ứng dụng cho mọi kích cỡ điện thoại & máy tính bảng:**
+  - `NowPlayingScreen` tính toán kích thước ảnh bìa động theo cả chiều rộng lẫn chiều cao (`computeNowPlayingLayoutMetrics` + unit test) để máy `16:9`, `19.5:9`, `20:9`, chia đôi màn hình, xoay ngang và tablet đều cân đối, không bao giờ ép bẹp hay cắt mất nút.
+  - Chuyển nhãn trạng thái `Repeat / Shuffle` lên thanh tiêu đề trên cùng với `Crossfade` khóa tâm `fillMaxWidth()` mượt mà tại chỗ (tốn `0dp` chiều cao dọc, không còn bị ép mất trên màn hình ngắn).
+  - Chỉ bật header 1 dòng ngang ở `BrowserScreen` khi màn hình vừa rộng vừa thấp (`>= 600dp` × `< 500dp`), đồng thời căn giữa giới hạn tối đa `760dp` ở Settings, Tìm kiếm và Lyrics trên tablet / màn rộng.
+
 ## v1.5.4 (2026-12-13)
 - **Tinh gọn & đồng bộ giao diện toàn ứng dụng:**
   - Bỏ nhãn `nichee` dư thừa ở thanh trên các màn duyệt thư viện; gộp chế độ chọn nhiều (`Select`) vào đúng 1 hàng trên header (`[×] N selected [▶ Play]`, không còn trùng 2 nút `Cancel`).

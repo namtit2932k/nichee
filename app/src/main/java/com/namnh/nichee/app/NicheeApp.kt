@@ -212,6 +212,7 @@ private fun NicheeMainContent(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavigationRail = maxWidth >= 600.dp
         val isCompactHeight = maxHeight < 500.dp
+        val isCompactLandscape = useNavigationRail && isCompactHeight
 
         val handleTrackTap: (List<com.namnh.nichee.core.model.Track>, Int, Boolean) -> Unit = { tracks, idx, shuffle ->
             val tapped = tracks.getOrNull(idx)
@@ -231,7 +232,7 @@ private fun NicheeMainContent(
                         state = browserState,
                         activeTrackId = playbackState.currentTrack?.id,
                         isPlaying = playbackState.isPlaying,
-                        isCompactHeight = isCompactHeight,
+                        isCompactHeight = isCompactLandscape,
                         onOpenFolder = browserViewModel::openFolder,
                         onOpenAlbum = browserViewModel::openAlbum,
                         onNavigateUp = { anchor -> browserViewModel.navigateUp(anchor) },

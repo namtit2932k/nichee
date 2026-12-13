@@ -50,6 +50,7 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 - [x] T-25 DONE Giao diện xoay ngang hoàn chỉnh toàn ứng dụng (`NavigationRail`, `BrowserHeader` 1 dòng, `MiniPlayerBar` gọn, `NowPlaying` & `Lyrics` cân đối không bẹp nút) + hiệu ứng chuyển bài & cột sóng âm co giãn chậm rãi mượt (`v1.5.0` – `v1.5.2`).
 - [x] T-26 DONE Tối ưu hiệu năng 120Hz toàn ứng dụng (`AsyncImage` downsample + cache bìa theo album, tách `positionState` 250 ms, 0 recompose khi cuộn `BrowserHeader` & trượt `HorizontalPager`, mở khoá max refresh rate) + bấm bài mở thẳng Now Playing không restart bài đang phát (`v1.5.3`).
 - [x] T-27 DONE Đánh bóng UI/UX (bỏ pill `nichee`, gộp `Select` 1 hàng, highlight bài đang phát + 3 cột equalizer, Sort trong menu `⋮`, tương phản Switch OLED, nút `Rescan` inline + footer `sickyturtlez`, dời nhãn `Repeat/Shuffle`), refactor toàn dự án dùng chung `core/ui/` (`NicheeMotion`, `DismissibleOverlaySheet`, `NicheeComponents`, `MediaRows`) + cập nhật README, chụp mới 5 ảnh OLED và dọn sạch thông tin thiết bị cá nhân / thương hiệu bên thứ ba (`v1.5.4`).
+- [x] T-28 DONE Responsive toàn ứng dụng cho mọi tỷ lệ điện thoại (`16:9`, `19.5:9`, `20:9`, chia đôi màn hình), xoay ngang và tablet (`computeNowPlayingLayoutMetrics` + unit test, giới hạn chiều rộng `760dp` trên màn rộng) + chuyển trạng thái `Repeat / Shuffle` lên thanh tiêu đề `Crossfade` khóa tâm `0dp` (`v1.5.5`).
 
 ## Sau v1
 EQ (spike trước), driver USB riêng, waveform, playlist.
