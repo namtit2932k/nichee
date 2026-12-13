@@ -122,7 +122,7 @@ fun ScrollingWaveformSeekBar(
     horizontalTimePadding: Dp = 20.dp,
 ) {
     val safeDuration = durationMs.coerceAtLeast(1L)
-    val bars = remember(trackId) { generateMusicalWaveform(trackId, BAR_COUNT) }
+    val incomingBars = remember(trackId) { generateMusicalWaveform(trackId, BAR_COUNT) }
 
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
@@ -138,9 +138,10 @@ fun ScrollingWaveformSeekBar(
     }
     var seekGraceUntilElapsedMs by remember { mutableLongStateOf(0L) }
 
-    // Track-switch fluid bar-height morph state (captures screen-relative slot heights across track switches)
+    // Atomic rendered state: Canvas ALWAYS reads renderedBars/renderedDuration so Frame 0 on a
+    // track change NEVER flashes NEW -> OLD -> NEW before LaunchedEffect snaps barMorph to 0f.
     var renderedTrackId by remember { mutableLongStateOf(trackId) }
-    var renderedBars by remember { mutableStateOf(bars) }
+    var renderedBars by remember { mutableStateOf(incomingBars) }
     var renderedDuration by remember { mutableLongStateOf(safeDuration) }
     var prevSlotAmps by remember { mutableStateOf<Map<Int, Float>>(emptyMap()) }
     val barMorph = remember { Animatable(1f) }
@@ -156,16 +157,28 @@ fun ScrollingWaveformSeekBar(
                 .toFloat()
                 .coerceIn(0f, 1f)
             val prevCenterIdx = (prevFrac * (renderedBars.size - 1)).roundToInt()
+            val curMorph = barMorph.value
             val captured = HashMap<Int, Float>(160)
             for (slot in -MORPH_SLOT_RADIUS..MORPH_SLOT_RADIUS) {
                 val idx = prevCenterIdx + slot
-                if (idx in renderedBars.indices) {
-                    captured[slot] = renderedBars[idx]
+                val targetAmp = if (idx in renderedBars.indices) renderedBars[idx] else null
+                val startAmp = if (curMorph < 0.999f) prevSlotAmps[slot] else targetAmp
+                if (startAmp != null || targetAmp != null) {
+                    val stagger = (abs(slot) * 0.011f).coerceAtMost(0.28f)
+                    val localT = ((curMorph - stagger) / (1f - stagger)).coerceIn(0f, 1f)
+                    val eased = localT * localT * (3f - 2f * localT)
+                    val fromVal = startAmp ?: 0f
+                    val toVal = targetAmp ?: 0f
+                    val liveAmp = fromVal + (toVal - fromVal) * eased
+                    if (liveAmp > 0.01f) {
+                        captured[slot] = liveAmp
+                    }
                 }
             }
+            // Swap atomically in a single frame commit: Frame 0 holds old bars, Frame 1 starts morph at t=0
             prevSlotAmps = captured
             renderedTrackId = trackId
-            renderedBars = bars
+            renderedBars = incomingBars
             renderedDuration = safeDuration
             isScrubbing = false
             seekGraceUntilElapsedMs = 0L
@@ -224,12 +237,13 @@ fun ScrollingWaveformSeekBar(
     }
 
     // Only recompose the elapsed-time text when the displayed whole second changes (1 Hz instead of 120 Hz)
-    val displaySecond by remember(trackId, safeDuration) {
+    val displaySecond by remember(renderedTrackId, renderedDuration) {
         derivedStateOf {
+            val dur = renderedDuration.coerceAtLeast(1L)
             val ms = if (isScrubbing) {
-                (scrubFraction * safeDuration).toLong().coerceIn(0L, safeDuration)
+                (scrubFraction * dur).toLong().coerceIn(0L, dur)
             } else {
-                smoothPosState.doubleValue.toLong().coerceIn(0L, safeDuration)
+                smoothPosState.doubleValue.toLong().coerceIn(0L, dur)
             }
             ms / 1_000L
         }
@@ -239,7 +253,7 @@ fun ScrollingWaveformSeekBar(
     val barWidthPx = with(density) { 4.dp.toPx() }
     val barGapPx = with(density) { 3.2.dp.toPx() }
     val barStepPx = barWidthPx + barGapPx
-    val totalWaveWidthPx = barStepPx * (bars.size - 1).coerceAtLeast(1)
+    val totalWaveWidthPx = barStepPx * (renderedBars.size - 1).coerceAtLeast(1)
 
     val playheadColor = MaterialTheme.colorScheme.background.copy(alpha = 0.72f)
     val playheadGlow = timeColor.copy(alpha = 0.24f)
@@ -291,6 +305,8 @@ fun ScrollingWaveformSeekBar(
                 },
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
+                val activeBars = renderedBars
+                val activeDuration = renderedDuration.coerceAtLeast(1L)
                 val width = size.width
                 val height = size.height
                 // Lock playhead split to an exact physical pixel boundary so left/right clipped fills meet with 0px seam
@@ -304,15 +320,15 @@ fun ScrollingWaveformSeekBar(
                 val displayFraction = if (isScrubbing) {
                     scrubFraction
                 } else {
-                    (smoothPosState.doubleValue / safeDuration.toDouble()).toFloat().coerceIn(0f, 1f)
+                    (smoothPosState.doubleValue / activeDuration.toDouble()).toFloat().coerceIn(0f, 1f)
                 }
 
-                val currentBarFloat = displayFraction * (bars.size - 1)
+                val currentBarFloat = displayFraction * (activeBars.size - 1)
                 val visibleHalfBars = (centerX / barStepPx).toInt() + 2
                 val morphT = barMorph.value
 
                 if (morphT < 0.999f) {
-                    // Fluid Poweramp-style vertical bar morphing across track changes
+                    // Fluid Poweramp-style vertical bar morphing across track changes (zero Frame-0 flash)
                     val baseIdx = currentBarFloat.roundToInt()
                     val subOffset = (baseIdx - currentBarFloat) * barStepPx
                     for (slot in -visibleHalfBars..visibleHalfBars) {
@@ -323,10 +339,10 @@ fun ScrollingWaveformSeekBar(
 
                         val prevAmp = prevSlotAmps[slot]
                         val newIdx = baseIdx + slot
-                        val newAmp = if (newIdx in bars.indices) bars[newIdx] else null
+                        val newAmp = if (newIdx in activeBars.indices) activeBars[newIdx] else null
                         if (prevAmp == null && newAmp == null) continue
 
-                        val stagger = (abs(slot) * 0.011f).coerceAtMost(0.30f)
+                        val stagger = (abs(slot) * 0.011f).coerceAtMost(0.28f)
                         val localT = ((morphT - stagger) / (1f - stagger)).coerceIn(0f, 1f)
                         val eased = localT * localT * (3f - 2f * localT)
 
@@ -365,7 +381,7 @@ fun ScrollingWaveformSeekBar(
                     }
                 } else {
                     val startIdx = (currentBarFloat.toInt() - visibleHalfBars).coerceAtLeast(0)
-                    val endIdx = (currentBarFloat.toInt() + visibleHalfBars).coerceAtMost(bars.lastIndex)
+                    val endIdx = (currentBarFloat.toInt() + visibleHalfBars).coerceAtMost(activeBars.lastIndex)
 
                     for (i in startIdx..endIdx) {
                         val xCenter = centerX + (i - currentBarFloat) * barStepPx
@@ -376,7 +392,7 @@ fun ScrollingWaveformSeekBar(
                         val distRatio = (abs(xCenter - centerX) / centerX).coerceIn(0f, 1f)
                         val edgeAlpha = (1f - (distRatio * distRatio * 0.45f)).coerceIn(0.35f, 1f)
 
-                        val amp = bars[i]
+                        val amp = activeBars[i]
                         val barH = (minBarHeight + amp * (maxBarHeight - minBarHeight)).coerceAtMost(maxBarHeight)
 
                         drawSplitWaveformBar(
@@ -499,8 +515,8 @@ private fun generateMusicalWaveform(trackId: Long, count: Int): FloatArray {
     val raw = FloatArray(count)
     for (i in 0 until count) {
         val t = i.toDouble() / (count - 1).coerceAtLeast(1)
-        val introRamp = (t / 0.07).coerceIn(0.0, 1.0)
-        val outroRamp = ((1.0 - t) / 0.05).coerceIn(0.0, 1.0)
+        val introRamp = 0.38 + 0.62 * (t / 0.04).coerceIn(0.0, 1.0)
+        val outroRamp = 0.38 + 0.62 * ((1.0 - t) / 0.04).coerceIn(0.0, 1.0)
         val phraseEnvelope = 0.44 +
             0.28 * sin(t * PI * 4.5 + phase1) +
             0.18 * sin(t * PI * 11.0 + phase2) +

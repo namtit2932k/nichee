@@ -49,6 +49,10 @@ class PlaybackController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controller: MediaController? = null
     private var tracksById: Map<Long, Track> = emptyMap()
+    private var cachedQueueIds: List<Long> = emptyList()
+    private var cachedQueueTracks: List<Track> = emptyList()
+    private var catalogVersion: Long = 0L
+    private var cachedCatalogVersion: Long = -1L
     private var hasRestoredSession = false
 
     private val _state = MutableStateFlow(PlaybackUiState())
@@ -89,10 +93,13 @@ class PlaybackController(
                 if (c != null && c.isPlaying) {
                     val now = SystemClock.elapsedRealtime()
                     _state.update {
+                        val trackDuration = it.currentTrack?.durationMs?.takeIf { d -> d > 0L }
+                            ?: c.duration.takeIf { d -> d > 0L }
+                            ?: 0L
                         it.copy(
                             positionMs = c.currentPosition.coerceAtLeast(0L),
                             positionUpdatedAtElapsedMs = now,
-                            durationMs = c.duration.takeIf { d -> d > 0L } ?: it.currentTrack?.durationMs ?: 0L,
+                            durationMs = trackDuration,
                         )
                     }
                 }
@@ -103,6 +110,7 @@ class PlaybackController(
 
     fun updateTrackCatalog(tracks: List<Track>) {
         tracksById = tracks.associateBy { it.id }
+        catalogVersion++
         syncFromController()
     }
 
@@ -138,6 +146,7 @@ class PlaybackController(
         val mutableMap = tracksById.toMutableMap()
         tracks.forEach { mutableMap[it.id] = it }
         tracksById = mutableMap
+        catalogVersion++
 
         val safeIndex = if (shuffle) tracks.indices.random() else startIndex.coerceIn(0, tracks.lastIndex)
         c.shuffleModeEnabled = shuffle
@@ -236,22 +245,54 @@ class PlaybackController(
 
     private fun syncFromController() {
         val c = controller ?: return
-        val queueTracks = (0 until c.mediaItemCount).mapNotNull { idx ->
-            val id = c.getMediaItemAt(idx).mediaId.toLongOrNull()
-            id?.let { tracksById[it] }
+        val count = c.mediaItemCount
+        val queueChanged = count != cachedQueueIds.size ||
+            cachedCatalogVersion != catalogVersion ||
+            (0 until count).any { idx ->
+                c.getMediaItemAt(idx).mediaId.toLongOrNull() != cachedQueueIds.getOrNull(idx)
+            }
+        val queueTracks = if (queueChanged) {
+            val ids = ArrayList<Long>(count)
+            val resolved = ArrayList<Track>(count)
+            for (idx in 0 until count) {
+                val id = c.getMediaItemAt(idx).mediaId.toLongOrNull() ?: continue
+                val track = tracksById[id] ?: continue
+                ids.add(id)
+                resolved.add(track)
+            }
+            cachedQueueIds = ids
+            cachedQueueTracks = resolved
+            cachedCatalogVersion = catalogVersion
+            resolved
+        } else {
+            cachedQueueTracks
         }
+
         val currentIdx = c.currentMediaItemIndex.takeIf { it in queueTracks.indices } ?: -1
         val currentTrack = currentIdx.takeIf { it >= 0 }?.let { queueTracks[it] }
-        val duration = c.duration.takeIf { it > 0L } ?: currentTrack?.durationMs ?: 0L
+        // Prefer the Track model's known duration so track switches NEVER flash the previous track's duration
+        val duration = currentTrack?.durationMs?.takeIf { it > 0L }
+            ?: c.duration.takeIf { it > 0L }
+            ?: 0L
+        // Keep Play/Pause state steady across transient STATE_BUFFERING frames during Next/Prev
+        val effectivelyPlaying = c.isPlaying ||
+            (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)
         val now = SystemClock.elapsedRealtime()
-        _state.update {
-            it.copy(
+        _state.update { prev ->
+            val trackChanged = currentTrack?.id != prev.currentTrack?.id
+            val rawPos = c.currentPosition.coerceAtLeast(0L)
+            val cleanPos = if (trackChanged && c.playbackState == Player.STATE_BUFFERING && rawPos > 500L) {
+                0L
+            } else {
+                rawPos
+            }
+            prev.copy(
                 isConnected = true,
-                isPlaying = c.isPlaying,
+                isPlaying = effectivelyPlaying,
                 currentTrack = currentTrack,
                 queue = queueTracks,
                 currentIndex = currentIdx,
-                positionMs = c.currentPosition.coerceAtLeast(0L),
+                positionMs = cleanPos,
                 positionUpdatedAtElapsedMs = now,
                 durationMs = duration,
                 shuffleEnabled = c.shuffleModeEnabled,

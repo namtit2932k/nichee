@@ -495,35 +495,39 @@ private fun PowerampCoverCarousel(
     )
     var userInitiatedSwipe by remember { mutableStateOf(false) }
 
-    // Track real finger drag gestures so programmatic Next/Prev animations NEVER echo back onSelectIndex
+    // Track real finger drag gestures so programmatic Next/Prev animations NEVER echo back onSelectIndex.
+    // Also clears flag cleanly if a drag is cancelled or settles back on the same page.
     LaunchedEffect(pagerState.interactionSource) {
         pagerState.interactionSource.interactions.collect { interaction ->
-            if (interaction is DragInteraction.Start) {
-                userInitiatedSwipe = true
+            when (interaction) {
+                is DragInteraction.Start -> userInitiatedSwipe = true
+                is DragInteraction.Cancel -> userInitiatedSwipe = false
             }
         }
     }
 
     // Sync external track changes (Next/Prev buttons or auto-advance) smoothly into pager.
-    // Cancels & redirects seamlessly on rapid Next/Prev taps with zero stutter.
+    // Always clears userInitiatedSwipe so a prior micro-touch can NEVER ping-pong the track back.
     LaunchedEffect(safeIndex, pages.size) {
-        if (pagerState.currentPage != safeIndex && !userInitiatedSwipe) {
+        userInitiatedSwipe = false
+        if (pagerState.currentPage != safeIndex) {
             pagerState.animateScrollToPage(
                 page = safeIndex,
                 animationSpec = tween(
-                    durationMillis = 320,
+                    durationMillis = 280,
                     easing = FastOutSlowInEasing,
                 ),
             )
         }
     }
 
-    // Only trigger track switch when the user actually swiped the cover carousel
+    // Only trigger track switch when the user actually swiped the cover carousel to a new page,
+    // and always clear userInitiatedSwipe once any scroll settles.
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }
+        snapshotFlow { pagerState.isScrollInProgress to pagerState.settledPage }
             .distinctUntilChanged()
-            .collect { settled ->
-                if (userInitiatedSwipe) {
+            .collect { (scrolling, settled) ->
+                if (!scrolling && userInitiatedSwipe) {
                     userInitiatedSwipe = false
                     if (settled != latestSafeIndex && settled in pages.indices) {
                         latestOnSelectIndex(settled)
@@ -599,14 +603,15 @@ private fun PlayerControlsColumn(
             targetState = track,
             contentKey = { it.id },
             transitionSpec = {
+                // Crisp sequential cross-slide: old title fades out cleanly before new title glides in (zero double-text smear)
                 val enter = slideInHorizontally(
-                    animationSpec = tween(260, easing = FastOutSlowInEasing),
-                    initialOffsetX = { fullWidth -> (fullWidth / 5) * slideDirection },
-                ) + fadeIn(animationSpec = tween(220))
+                    animationSpec = tween(durationMillis = 200, delayMillis = 45, easing = FastOutSlowInEasing),
+                    initialOffsetX = { fullWidth -> (fullWidth / 10) * slideDirection },
+                ) + fadeIn(animationSpec = tween(durationMillis = 160, delayMillis = 55))
                 val exit = slideOutHorizontally(
-                    animationSpec = tween(220, easing = FastOutSlowInEasing),
-                    targetOffsetX = { fullWidth -> -(fullWidth / 5) * slideDirection },
-                ) + fadeOut(animationSpec = tween(160))
+                    animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
+                    targetOffsetX = { fullWidth -> -(fullWidth / 12) * slideDirection },
+                ) + fadeOut(animationSpec = tween(durationMillis = 85))
                 enter togetherWith exit
             },
             label = "now_playing_metadata",

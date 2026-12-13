@@ -1,6 +1,5 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-13, coder (phát hành **`v1.5.0`** — giao diện xoay ngang hoàn chỉnh toàn ứng dụng + hiệu ứng chuyển bài và cột sóng âm co giãn mượt kiểu Poweramp)
-- Trạng thái: đã hoàn thiện `NicheeNavigationRail` + `MiniPlayerBar(compact)` + `BrowserHeader(compactLandscape)` + `NowPlayingScreen` / `LyricsPanel` / `SearchScreen` / `EqualizerPlaceholderScreen` cho chế độ xoay ngang điện thoại; nâng cấp `WaveformSeekBar.kt` với hiệu ứng morph chiều cao cột sóng (`cột sóng dài ra ngắn lại`) và tối ưu chuyển bài `NowPlayingScreen.kt` + `AudioCoverArt.kt`.
+- Cập nhật: 2026-12-13, coder (phát hành **`v1.5.1`** — sửa triệt để 6 nguyên nhân giật/nháy khi chuyển bài trên Now Playing: nháy nút Play/Pause, lệch thời lượng bài, nháy Frame-0 `mới → cũ → mới` của cột sóng, lỗi bật ngược bài trên `HorizontalPager`, chồng chữ tiêu đề và dựng lại queue trên main thread)
 - APK mới nhất:
-  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.5.0-release.apk` (`versionCode = 18`, `versionName = "1.5.0"`).
-  - Debug (cài & kiểm chứng trực tiếp trên Xiaomi 17T Pro): `dist/nichee-v1.5.0-debug.apk`.
+  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.5.1-release.apk` (`versionCode = 19`, `versionName = "1.5.1"`).
+  - Debug (cài & kiểm chứng video thực tế trên Xiaomi 17T Pro): `dist/nichee-v1.5.1-debug.apk`.

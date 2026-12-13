@@ -1,4 +1,10 @@
 # Changelog
+## v1.5.1 (2026-12-13)
+- **Sửa triệt để toàn bộ lỗi giật/nháy khi chuyển bài trên Now Playing:**
+  - **Không còn nháy nút Play/Pause (`⏸ → ▶ → ⏸`) & lệch thời lượng bài:** `PlaybackController` giữ trạng thái `isPlaying` ổn định xuyên qua khung đệm `STATE_BUFFERING` khi chuyển bài, ưu tiên `track.durationMs` chuẩn từ Room và cache danh sách hàng đợi để không dựng lại hàng nghìn phần tử trên main thread mỗi lần đổi bài.
+  - **Triệt tiêu hoàn toàn cú nháy khung đầu (`mới → cũ → mới`) của thanh sóng âm:** `ScrollingWaveformSeekBar` giữ nguyên `renderedBars` cho tới khi đồng bộ hoá hoán đổi nguyên tử cùng `barMorph = 0f`, giúp cột sóng co ngắn / vươn dài liên tục ngay từ khung hình đầu tiên (kể cả khi bấm Next/Prev liên tục).
+  - **Sửa lỗi bật ngược qua lại giữa 2 bài & chữ tiêu đề đè nhau:** dọn cờ `userInitiatedSwipe` chắc chắn sau mọi chạm kéo trên `HorizontalPager` và tách rõ fade-out / fade-in tuần tự cho tiêu đề bài hát để không còn bóng chữ chồng nhau.
+
 ## v1.5.0 (2026-12-13)
 - **Giao diện xoay ngang hoàn chỉnh toàn ứng dụng (Landscape & Tablet):**
   - Chuyển thanh điều hướng đáy sang thanh **NavigationRail bên trái** trên màn hình ngang/tablet, giải phóng hoàn toàn 80 dp chiều cao cho danh sách nhạc, tìm kiếm và cài đặt.
