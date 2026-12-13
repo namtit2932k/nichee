@@ -1,11 +1,8 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-13, coder (phát hành **`v1.4.0`** — Room DB `v2 → v3` cho đổi tên thư mục & chỉnh sửa thông tin album/bài hát chỉ-đọc, trình chọn thư mục con gọn trong Settings, và sửa dứt điểm lỗi nhảy vị trí cuộn khi Back)
-- Trạng thái: pass 100% unit tests (bao gồm `FolderExclusionHelperTest` & `MetadataOverrideApplierTest`), `lintDebug` & `lintVitalRelease` 0 lỗi, kiểm chứng trực tiếp trên **PC Emulator `nichee_api37`** và **Xiaomi 17T Pro**.
+- Cập nhật: 2026-12-13, coder (phát hành **`v1.4.1`** — sửa dứt điểm lỗi giật/nhảy khung header 112dp và chữ chồng bóng khi vào/ra album)
+- Trạng thái: pass 100% unit tests, `lintDebug` & `lintVitalRelease` 0 lỗi, đã cài & kiểm chứng trực tiếp từng khung hình chuyển cảnh trên **Xiaomi 17T Pro (Android 17)**.
 - APK mới nhất:
-  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.4.0-release.apk` (`versionCode = 14`, `versionName = "1.4.0"`).
-  - Debug: `dist/nichee-v1.4.0-debug.apk`.
-- Tóm tắt thay đổi ở `v1.4.0`:
-  - `NicheeDatabase.kt` (`MIGRATION_2_3`), `MetadataOverrideEntities.kt`, `MetadataOverrideApplier.kt`: thêm 2 bảng `folder_aliases` & `track_overrides`, giữ nguyên luật cứng chỉ-đọc tuyệt đối không sửa file FLAC gốc của user.
-  - `BrowserEditDialogs.kt`, `BrowserRows.kt`, `BrowserScreen.kt`, `BrowserViewModel.kt`, `LibraryRepository.kt`: thêm thao tác nhấn giữ (long-press) trên Thư mục (Đổi tên / Loại khỏi thư viện), Album (Sửa thông tin album), và Bài hát (Sửa thông tin bài hát) kèm nút Khôi phục gốc.
-  - `MenuAndAudioOutputScreen.kt` + `FolderExclusionHelper.kt`: thu gọn mục Music library thành 1 dòng mở bottom sheet cây thư mục con 3 trạng thái.
-  - `BrowserScreen.kt`, `SearchScreen.kt`, `QueueSheet.kt`: tách riêng `LazyListState` & `headerOffsetCache` theo `destinationKey`, loại bỏ hoàn toàn lỗi nhảy cuộn khi Back.
+  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.4.1-release.apk` (`versionCode = 15`, `versionName = "1.4.1"`).
+  - Debug (đã cài trên Xiaomi 17T Pro): `dist/nichee-v1.4.1-debug.apk`.
+- Tóm tắt sửa lỗi ở `v1.4.1`:
+  - `BrowserScreen.kt`: đưa toàn bộ `BrowserHeader`, `LibraryBrowseModeStrip` và `LazyColumn` (có nền đặc) vào bên trong từng trang của `AnimatedContent` với `LazyListState` và `headerOffsetState` độc lập theo `destinationKey`. Triệt tiêu hoàn toàn lỗi header co giãn đột ngột 112dp và bóng chữ chồng lên nhau khi mở album / vuốt Back.

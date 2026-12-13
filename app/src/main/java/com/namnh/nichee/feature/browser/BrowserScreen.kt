@@ -2,13 +2,10 @@ package com.namnh.nichee.feature.browser
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,8 +87,7 @@ fun BrowserScreen(
 ) {
     val collapsibleRangePx = with(LocalDensity.current) { BrowserHeaderMetrics.CollapsibleRange.toPx() }
     val listStateCache = remember { HashMap<String, LazyListState>() }
-    val headerOffsetCache = remember { HashMap<String, Float>() }
-    val headerOffsetState = remember { mutableFloatStateOf(0f) }
+    val headerOffsetCache = remember { HashMap<String, MutableFloatState>() }
     var lastDestinationKey by remember { mutableStateOf(state.destinationKey) }
     var folderMenuTarget by remember { mutableStateOf<FolderNode?>(null) }
     var folderRenameTarget by remember { mutableStateOf<FolderNode?>(null) }
@@ -99,18 +95,15 @@ fun BrowserScreen(
     var editAlbumTarget by remember { mutableStateOf<Album?>(null) }
     var editTrackTarget by remember { mutableStateOf<Track?>(null) }
 
-    // Synchronously persist outgoing header offset & restore incoming destination's exact offset
+    // Freshly opening an album starts cleanly at top with expanded header,
+    // while every other destination keeps its exact independent LazyListState & header offset.
     if (lastDestinationKey != state.destinationKey) {
-        headerOffsetCache[lastDestinationKey] = headerOffsetState.floatValue
         val isFreshAlbum = state.screenMode == BrowserScreenMode.ALBUM_DETAIL &&
             state.pendingScrollAnchor.firstVisibleItemIndex == 0 &&
             state.pendingScrollAnchor.firstVisibleItemScrollOffset == 0
         if (isFreshAlbum) {
-            listStateCache[state.destinationKey] = LazyListState(0, 0)
-            headerOffsetState.floatValue = 0f
-        } else {
-            val savedOffset = headerOffsetCache[state.destinationKey]
-            headerOffsetState.floatValue = savedOffset?.coerceIn(-collapsibleRangePx, 0f) ?: 0f
+            listStateCache.remove(state.destinationKey)
+            headerOffsetCache.remove(state.destinationKey)
         }
         lastDestinationKey = state.destinationKey
     }
@@ -130,58 +123,6 @@ fun BrowserScreen(
         )
     }
 
-    SideEffect {
-        headerOffsetCache[state.destinationKey] = headerOffsetState.floatValue
-    }
-
-    val headerNestedScroll = remember(collapsibleRangePx) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val dy = available.y
-                val current = headerOffsetState.floatValue
-                val list = latestActiveListState
-                // Scrolling up: smoothly collapse header pixel-for-pixel before scrolling list
-                if (dy < 0f && current > -collapsibleRangePx && (list.canScrollForward || list.canScrollBackward)) {
-                    val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
-                    headerOffsetState.floatValue = next
-                    return Offset(0f, next - current)
-                }
-                // Pulling down at very top of list: smoothly expand header pixel-for-pixel
-                if (dy > 0f &&
-                    current < 0f &&
-                    list.firstVisibleItemIndex == 0 &&
-                    list.firstVisibleItemScrollOffset == 0
-                ) {
-                    val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
-                    headerOffsetState.floatValue = next
-                    return Offset(0f, next - current)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                val dy = available.y
-                val current = headerOffsetState.floatValue
-                if (dy > 0f && current < 0f) {
-                    val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
-                    headerOffsetState.floatValue = next
-                    return Offset(0f, next - current)
-                }
-                return Offset.Zero
-            }
-        }
-    }
-
-    val collapseFraction = if (collapsibleRangePx > 0f) {
-        (-headerOffsetState.floatValue / collapsibleRangePx).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-
     BackHandler(enabled = state.isSelectionMode || state.canNavigateUp) {
         if (state.isSelectionMode) {
             onClearSelection()
@@ -190,98 +131,143 @@ fun BrowserScreen(
         }
     }
 
-    Column(
+    // Entire page (header + chips + list) lives inside AnimatedContent so each level
+    // carries its own opaque background, header height, and scroll state with zero jump.
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it.destinationKey },
+        transitionSpec = {
+            (fadeIn(animationSpec = tween(170)) +
+                scaleIn(initialScale = 0.985f, animationSpec = tween(170)))
+                .togetherWith(fadeOut(animationSpec = tween(120)))
+        },
+        label = "browser_level_transition",
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .nestedScroll(headerNestedScroll),
-    ) {
-        BrowserHeader(
-            state = state,
-            collapseFraction = collapseFraction,
-            onNavigateUp = { onNavigateUp(currentScrollAnchor()) },
-            onShuffleAll = onShuffleAll,
-            onPlayAll = onPlayAll,
-            onOpenSearch = onOpenSearch,
-            onToggleSelect = onToggleSelectMode,
-            onToggleViewMode = onToggleViewMode,
-            onRescan = onRescan,
-        )
-
-        if (state.showBrowseModeBar) {
-            LibraryBrowseModeStrip(
-                selectedMode = state.browseMode,
-                onSelectMode = onSelectBrowseMode,
-            )
-        }
-
-        if (state.scanProgress.isScanning) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = stringResource(
-                    R.string.scanning_progress,
-                    state.scanProgress.scannedCount,
-                    state.scanProgress.totalCount,
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-        }
-
-        if (state.isSelectionMode) {
-            SelectionActionStrip(
-                selectedCount = state.selectedKeys.size,
-                onPlaySelected = onPlaySelected,
-                onCancel = onClearSelection,
-            )
-        }
-
-        if (state.trackCount == 0 && !state.scanProgress.isScanning) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.library_empty, state.title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            .background(MaterialTheme.colorScheme.background),
+    ) { pageState ->
+        val pageListState = remember(pageState.destinationKey) {
+            listStateCache.getOrPut(pageState.destinationKey) {
+                LazyListState(
+                    firstVisibleItemIndex = pageState.pendingScrollAnchor.firstVisibleItemIndex.coerceAtLeast(0),
+                    firstVisibleItemScrollOffset = pageState.pendingScrollAnchor.firstVisibleItemScrollOffset.coerceAtLeast(0),
                 )
             }
-        } else {
-            AnimatedContent(
-                targetState = state,
-                contentKey = { it.destinationKey },
-                transitionSpec = {
-                    (fadeIn(animationSpec = tween(180)) +
-                        scaleIn(
-                            initialScale = 0.965f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow,
-                            ),
-                        ))
-                        .togetherWith(
-                            fadeOut(animationSpec = tween(130)) +
-                                scaleOut(targetScale = 1.025f, animationSpec = tween(140)),
-                        )
-                },
-                label = "browser_level_transition",
-                modifier = Modifier.fillMaxSize(),
-            ) { pageState ->
-                val pageListState = remember(pageState.destinationKey) {
-                    listStateCache.getOrPut(pageState.destinationKey) {
-                        LazyListState(
-                            firstVisibleItemIndex = pageState.pendingScrollAnchor.firstVisibleItemIndex.coerceAtLeast(0),
-                            firstVisibleItemScrollOffset = pageState.pendingScrollAnchor.firstVisibleItemScrollOffset.coerceAtLeast(0),
-                        )
+        }
+        val pageHeaderOffsetState = remember(pageState.destinationKey) {
+            headerOffsetCache.getOrPut(pageState.destinationKey) { mutableFloatStateOf(0f) }
+        }
+        val pageNestedScroll = remember(pageListState, pageHeaderOffsetState, collapsibleRangePx) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    val dy = available.y
+                    val current = pageHeaderOffsetState.floatValue
+                    if (dy < 0f &&
+                        current > -collapsibleRangePx &&
+                        (pageListState.canScrollForward || pageListState.canScrollBackward)
+                    ) {
+                        val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
+                        pageHeaderOffsetState.floatValue = next
+                        return Offset(0f, next - current)
                     }
+                    if (dy > 0f &&
+                        current < 0f &&
+                        pageListState.firstVisibleItemIndex == 0 &&
+                        pageListState.firstVisibleItemScrollOffset == 0
+                    ) {
+                        val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
+                        pageHeaderOffsetState.floatValue = next
+                        return Offset(0f, next - current)
+                    }
+                    return Offset.Zero
                 }
+
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    val dy = available.y
+                    val current = pageHeaderOffsetState.floatValue
+                    if (dy > 0f && current < 0f) {
+                        val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
+                        pageHeaderOffsetState.floatValue = next
+                        return Offset(0f, next - current)
+                    }
+                    return Offset.Zero
+                }
+            }
+        }
+        val pageCollapseFraction = if (collapsibleRangePx > 0f) {
+            (-pageHeaderOffsetState.floatValue / collapsibleRangePx).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .nestedScroll(pageNestedScroll),
+        ) {
+            BrowserHeader(
+                state = pageState,
+                collapseFraction = pageCollapseFraction,
+                onNavigateUp = { onNavigateUp(currentScrollAnchor()) },
+                onShuffleAll = onShuffleAll,
+                onPlayAll = onPlayAll,
+                onOpenSearch = onOpenSearch,
+                onToggleSelect = onToggleSelectMode,
+                onToggleViewMode = onToggleViewMode,
+                onRescan = onRescan,
+            )
+
+            if (pageState.showBrowseModeBar) {
+                LibraryBrowseModeStrip(
+                    selectedMode = pageState.browseMode,
+                    onSelectMode = onSelectBrowseMode,
+                )
+            }
+
+            if (pageState.scanProgress.isScanning) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.scanning_progress,
+                        pageState.scanProgress.scannedCount,
+                        pageState.scanProgress.totalCount,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
+
+            if (pageState.isSelectionMode) {
+                SelectionActionStrip(
+                    selectedCount = pageState.selectedKeys.size,
+                    onPlaySelected = onPlaySelected,
+                    onCancel = onClearSelection,
+                )
+            }
+
+            if (pageState.trackCount == 0 && !pageState.scanProgress.isScanning) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.library_empty, pageState.title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
                 LazyColumn(
                     state = pageListState,
                     modifier = Modifier.fillMaxSize(),

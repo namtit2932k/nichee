@@ -1,4 +1,7 @@
 # Changelog
+## v1.4.1 (2026-12-13)
+- **Triệt tiêu hoàn toàn lỗi giật/nhảy khung header & chữ chồng bóng khi vào/ra album:** đưa toàn bộ trang (`BrowserHeader` + thanh chế độ duyệt + `LazyColumn` có nền đặc) vào trong mỗi trang riêng của `AnimatedContent` kèm state thu gọn header độc lập theo từng màn hình, loại bỏ hoàn toàn cú nhảy đột ngột 112dp khi chuyển giữa màn đang thu gọn và màn mở rộng.
+
 ## v1.4.0 (2026-12-13)
 - **Nhấn giữ chỉnh sửa thông tin nội bộ (Room DB v2 → v3, 100% chỉ đọc file gốc):**
   - Nhấn giữ **Thư mục**: chọn **Đổi tên thư mục** (tên hiển thị riêng trong nichee, có nút Khôi phục gốc) hoặc **Loại khỏi thư viện**.
