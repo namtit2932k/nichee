@@ -720,9 +720,9 @@ private fun PlayerControlsColumn(
 }
 
 /**
- * High-contrast Shuffle / Repeat toggle button:
- * - Off: muted icon, no container, no indicator dot
- * - On: solid inverted primary pill + crisp dot underneath so state is unmistakable at a glance
+ * Minimal high-contrast Shuffle / Repeat toggle button (no background fill):
+ * - Off: muted gray icon
+ * - On: bright primary icon (pure white on OLED dark, jet black on light) + subtle indicator dot
  */
 @Composable
 private fun TransportModeButton(
@@ -731,16 +731,11 @@ private fun TransportModeButton(
     active: Boolean,
     onClick: () -> Unit,
 ) {
-    val containerColor by animateColorAsState(
-        targetValue = if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = tween(160),
-        label = "transport_mode_bg",
-    )
     val iconColor by animateColorAsState(
         targetValue = if (active) {
-            MaterialTheme.colorScheme.onPrimary
+            MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
         },
         animationSpec = tween(160),
         label = "transport_mode_icon",
@@ -750,24 +745,16 @@ private fun TransportModeButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(containerColor),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = iconColor,
-                modifier = Modifier.size(21.dp),
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = iconColor,
+            modifier = Modifier.size(25.dp),
+        )
         Spacer(modifier = Modifier.height(4.dp))
         Box(
             modifier = Modifier
