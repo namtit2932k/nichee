@@ -41,6 +41,7 @@ class AppContainer(
     val libraryRepository: LibraryRepository by lazy {
         LibraryRepository(
             trackDao = database.trackDao(),
+            metadataOverrideDao = database.metadataOverrideDao(),
             scanner = mediaStoreScanner,
             preferences = libraryPreferences,
         )

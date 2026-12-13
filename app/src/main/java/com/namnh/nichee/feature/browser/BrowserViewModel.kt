@@ -13,6 +13,7 @@ import com.namnh.nichee.domain.FolderAlbumGrouper
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryBuilder
 import com.namnh.nichee.domain.LibraryCategoryGroup
+import com.namnh.nichee.domain.MetadataOverrideApplier
 import com.namnh.nichee.domain.ScrollAnchor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +64,11 @@ class BrowserViewModel(
 
     init {
         viewModelScope.launch {
+            val overridesFlow = combine(
+                libraryRepository.folderAliasesFlow,
+                libraryRepository.overriddenTrackIdsFlow,
+            ) { aliases, overriddenIds -> aliases to overriddenIds }
+
             combine(
                 libraryRepository.libraryTracksFlow,
                 libraryRepository.rootFolderFlow,
@@ -70,6 +76,7 @@ class BrowserViewModel(
                 libraryRepository.scanProgress,
                 navTrigger,
                 selectionState,
+                overridesFlow,
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 val tracks = values[0] as List<Track>
@@ -78,6 +85,8 @@ class BrowserViewModel(
                 val viewModes = values[2] as Map<String, FolderViewMode>
                 val scanProgress = values[3] as com.namnh.nichee.core.model.ScanProgress
                 val selection = values[5] as SelectionState
+                @Suppress("UNCHECKED_CAST")
+                val overrides = values[6] as Pair<Map<String, String>, Set<Long>>
 
                 cachedTracks = tracks
                 if (rootFolder != lastKnownRoot) {
@@ -92,6 +101,8 @@ class BrowserViewModel(
                     viewModes = viewModes,
                     scanProgress = scanProgress,
                     selection = selection,
+                    folderAliases = overrides.first,
+                    overriddenTrackIds = overrides.second,
                 )
             }
                 .flowOn(defaultDispatcher)
@@ -243,6 +254,70 @@ class BrowserViewModel(
         }
     }
 
+    fun renameFolder(folderPath: String, newName: String) {
+        viewModelScope.launch {
+            libraryRepository.renameFolder(folderPath, newName)
+        }
+    }
+
+    fun resetFolderName(folderPath: String) {
+        viewModelScope.launch {
+            libraryRepository.resetFolderName(folderPath)
+        }
+    }
+
+    fun saveTrackMetadata(
+        trackId: Long,
+        title: String,
+        artist: String,
+        album: String,
+        year: Int,
+        genre: String,
+        trackNumber: Int,
+    ) {
+        viewModelScope.launch {
+            libraryRepository.saveTrackMetadata(
+                trackId = trackId,
+                title = title,
+                artist = artist,
+                album = album,
+                year = year,
+                genre = genre,
+                trackNumber = trackNumber,
+            )
+        }
+    }
+
+    fun resetTrackMetadata(trackId: Long) {
+        viewModelScope.launch {
+            libraryRepository.resetTrackMetadata(trackId)
+        }
+    }
+
+    fun saveAlbumMetadata(
+        trackIds: List<Long>,
+        albumTitle: String,
+        albumArtist: String,
+        year: Int,
+        genre: String,
+    ) {
+        viewModelScope.launch {
+            libraryRepository.saveAlbumMetadata(
+                trackIds = trackIds,
+                albumTitle = albumTitle,
+                albumArtist = albumArtist,
+                year = year,
+                genre = genre,
+            )
+        }
+    }
+
+    fun resetAlbumMetadata(trackIds: List<Long>) {
+        viewModelScope.launch {
+            libraryRepository.resetAlbumMetadata(trackIds)
+        }
+    }
+
     fun toggleSelectionMode() {
         val current = selectionState.value
         selectionState.value = if (current.active) {
@@ -321,14 +396,23 @@ class BrowserViewModel(
         viewModes: Map<String, FolderViewMode>,
         scanProgress: com.namnh.nichee.core.model.ScanProgress,
         selection: SelectionState,
+        folderAliases: Map<String, String>,
+        overriddenTrackIds: Set<Long>,
     ): BrowserUiState {
         if (browseMode != LibraryBrowseMode.FOLDERS) {
-            return computeCategoryModeUiState(tracks, rootFolder, scanProgress, selection)
+            return computeCategoryModeUiState(
+                tracks = tracks,
+                rootFolder = rootFolder,
+                scanProgress = scanProgress,
+                selection = selection,
+                folderAliases = folderAliases,
+                overriddenTrackIds = overriddenTrackIds,
+            )
         }
         val destination = history.current
         val parentLabel = when (val parent = history.parent) {
-            is BrowserDestination.Folder -> folderDisplayName(parent.path)
-            is BrowserDestination.AlbumDetail -> folderDisplayName(parent.parentFolderPath)
+            is BrowserDestination.Folder -> folderDisplayName(parent.path, folderAliases)
+            is BrowserDestination.AlbumDetail -> folderDisplayName(parent.parentFolderPath, folderAliases)
             null -> null
         }
 
@@ -348,8 +432,8 @@ class BrowserViewModel(
                     browseMode = LibraryBrowseMode.FOLDERS,
                     showBrowseModeBar = false,
                     screenMode = BrowserScreenMode.ALBUM_DETAIL,
-                    title = album?.title ?: folderDisplayName(destination.albumId),
-                    parentTitle = parentLabel ?: folderDisplayName(destination.parentFolderPath),
+                    title = album?.title ?: folderDisplayName(destination.albumId, folderAliases),
+                    parentTitle = parentLabel ?: folderDisplayName(destination.parentFolderPath, folderAliases),
                     currentFolderPath = album?.folderPath ?: destination.parentFolderPath,
                     canNavigateUp = history.canNavigateUp,
                     canToggleViewMode = false,
@@ -362,6 +446,8 @@ class BrowserViewModel(
                     scanProgress = scanProgress,
                     pendingScrollAnchor = history.scrollAnchorFor(destination.stateKey),
                     scrollRestoreToken = scrollToken,
+                    folderAliases = folderAliases,
+                    overriddenTrackIds = overriddenTrackIds,
                 )
             }
 
@@ -374,7 +460,12 @@ class BrowserViewModel(
                 }
 
                 if (mode == FolderViewMode.FOLDER_TREE) {
-                    val tree = FolderAlbumGrouper.buildFolderTree(destination.path, tracks)
+                    val rawTree = FolderAlbumGrouper.buildFolderTree(destination.path, tracks)
+                    val tree = rawTree.copy(
+                        subfolders = rawTree.subfolders.map { node ->
+                            node.copy(name = folderDisplayName(node.path, folderAliases))
+                        },
+                    )
                     val cover = tree.subfolders.firstOrNull { it.coverTrackUri != null }?.coverTrackUri
                         ?: tree.directTracks.firstOrNull()?.contentUri
                     BrowserUiState(
@@ -382,7 +473,7 @@ class BrowserViewModel(
                         browseMode = LibraryBrowseMode.FOLDERS,
                         showBrowseModeBar = isRoot,
                         screenMode = BrowserScreenMode.TREE,
-                        title = folderDisplayName(destination.path),
+                        title = folderDisplayName(destination.path, folderAliases),
                         parentTitle = parentLabel,
                         currentFolderPath = destination.path,
                         canNavigateUp = history.canNavigateUp,
@@ -397,6 +488,8 @@ class BrowserViewModel(
                         scanProgress = scanProgress,
                         pendingScrollAnchor = history.scrollAnchorFor(destination.stateKey),
                         scrollRestoreToken = scrollToken,
+                        folderAliases = folderAliases,
+                        overriddenTrackIds = overriddenTrackIds,
                     )
                 } else {
                     val albums = FolderAlbumGrouper.groupAlbums(destination.path, tracks, looseTracksLabel)
@@ -408,7 +501,7 @@ class BrowserViewModel(
                         browseMode = LibraryBrowseMode.FOLDERS,
                         showBrowseModeBar = isRoot,
                         screenMode = BrowserScreenMode.GROUPED_ALBUMS,
-                        title = folderDisplayName(destination.path),
+                        title = folderDisplayName(destination.path, folderAliases),
                         parentTitle = parentLabel,
                         currentFolderPath = destination.path,
                         canNavigateUp = history.canNavigateUp,
@@ -423,6 +516,8 @@ class BrowserViewModel(
                         scanProgress = scanProgress,
                         pendingScrollAnchor = history.scrollAnchorFor(destination.stateKey),
                         scrollRestoreToken = scrollToken,
+                        folderAliases = folderAliases,
+                        overriddenTrackIds = overriddenTrackIds,
                     )
                 }
             }
@@ -434,6 +529,8 @@ class BrowserViewModel(
         rootFolder: String,
         scanProgress: com.namnh.nichee.core.model.ScanProgress,
         selection: SelectionState,
+        folderAliases: Map<String, String>,
+        overriddenTrackIds: Set<Long>,
     ): BrowserUiState {
         val modeTitle = when (browseMode) {
             LibraryBrowseMode.ALL_TRACKS -> labels.allTracks
@@ -441,7 +538,7 @@ class BrowserViewModel(
             LibraryBrowseMode.ARTISTS -> labels.artists
             LibraryBrowseMode.GENRES -> labels.genres
             LibraryBrowseMode.YEARS -> labels.years
-            LibraryBrowseMode.FOLDERS -> folderDisplayName(rootFolder)
+            LibraryBrowseMode.FOLDERS -> folderDisplayName(rootFolder, folderAliases)
         }
 
         // Level 3: Album detail inside a category mode (Albums / Artist / Genre / Year)
@@ -471,6 +568,8 @@ class BrowserViewModel(
                 scanProgress = scanProgress,
                 pendingScrollAnchor = ScrollAnchor(),
                 scrollRestoreToken = scrollToken,
+                folderAliases = folderAliases,
+                overriddenTrackIds = overriddenTrackIds,
             )
         }
 
@@ -502,6 +601,8 @@ class BrowserViewModel(
                 scanProgress = scanProgress,
                 pendingScrollAnchor = categoryScrollAnchors[groupId] ?: ScrollAnchor(),
                 scrollRestoreToken = scrollToken,
+                folderAliases = folderAliases,
+                overriddenTrackIds = overriddenTrackIds,
             )
         }
 
@@ -528,6 +629,8 @@ class BrowserViewModel(
                     scanProgress = scanProgress,
                     pendingScrollAnchor = rootAnchor,
                     scrollRestoreToken = scrollToken,
+                    folderAliases = folderAliases,
+                    overriddenTrackIds = overriddenTrackIds,
                 )
             }
 
@@ -551,6 +654,8 @@ class BrowserViewModel(
                     scanProgress = scanProgress,
                     pendingScrollAnchor = rootAnchor,
                     scrollRestoreToken = scrollToken,
+                    folderAliases = folderAliases,
+                    overriddenTrackIds = overriddenTrackIds,
                 )
             }
 
@@ -577,6 +682,8 @@ class BrowserViewModel(
                     scanProgress = scanProgress,
                     pendingScrollAnchor = rootAnchor,
                     scrollRestoreToken = scrollToken,
+                    folderAliases = folderAliases,
+                    overriddenTrackIds = overriddenTrackIds,
                 )
             }
 
@@ -591,8 +698,8 @@ class BrowserViewModel(
         else -> emptyList()
     }
 
-    private fun folderDisplayName(path: String): String =
-        path.substringAfterLast('/').ifBlank { "Music" }
+    private fun folderDisplayName(path: String, aliases: Map<String, String>): String =
+        MetadataOverrideApplier.resolveFolderName(path, aliases, fallback = "Music")
 
     private data class SelectionState(
         val active: Boolean = false,

@@ -8,13 +8,19 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [TrackEntity::class, LyricsEntity::class],
-    version = 2,
+    entities = [
+        TrackEntity::class,
+        LyricsEntity::class,
+        FolderAliasEntity::class,
+        TrackOverrideEntity::class,
+    ],
+    version = 3,
     exportSchema = false,
 )
 abstract class NicheeDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
     abstract fun lyricsDao(): LyricsDao
+    abstract fun metadataOverrideDao(): MetadataOverrideDao
 
     companion object {
         private const val DATABASE_NAME = "nichee_library.db"
@@ -36,13 +42,42 @@ abstract class NicheeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS folder_aliases (
+                        folderPath TEXT NOT NULL PRIMARY KEY,
+                        displayName TEXT NOT NULL,
+                        updatedAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS track_overrides (
+                        trackId INTEGER NOT NULL PRIMARY KEY,
+                        title TEXT,
+                        artist TEXT,
+                        album TEXT,
+                        albumArtist TEXT,
+                        genre TEXT,
+                        year INTEGER,
+                        trackNumber INTEGER,
+                        updatedAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun create(context: Context): NicheeDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 NicheeDatabase::class.java,
                 DATABASE_NAME,
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

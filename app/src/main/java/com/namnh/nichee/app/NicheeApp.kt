@@ -264,6 +264,12 @@ private fun NicheeMainContent(
                         onSelectBrowseMode = browserViewModel::selectBrowseMode,
                         onOpenCategoryGroup = browserViewModel::openCategoryGroup,
                         onExcludeFolder = browserViewModel::excludeFolder,
+                        onRenameFolder = browserViewModel::renameFolder,
+                        onResetFolderName = browserViewModel::resetFolderName,
+                        onSaveAlbumMetadata = browserViewModel::saveAlbumMetadata,
+                        onResetAlbumMetadata = browserViewModel::resetAlbumMetadata,
+                        onSaveTrackMetadata = browserViewModel::saveTrackMetadata,
+                        onResetTrackMetadata = browserViewModel::resetTrackMetadata,
                     )
 
                     MainTab.EQUALIZER -> EqualizerPlaceholderScreen()

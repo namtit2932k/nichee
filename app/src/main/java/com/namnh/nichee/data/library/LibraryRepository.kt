@@ -2,11 +2,15 @@ package com.namnh.nichee.data.library
 
 import com.namnh.nichee.core.model.ScanProgress
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.data.db.FolderAliasEntity
+import com.namnh.nichee.data.db.MetadataOverrideDao
 import com.namnh.nichee.data.db.TrackDao
+import com.namnh.nichee.data.db.TrackOverrideEntity
 import com.namnh.nichee.data.scanner.MediaStoreScanner
 import com.namnh.nichee.data.scanner.PathNormalizer
 import com.namnh.nichee.domain.FolderExclusionHelper
 import com.namnh.nichee.domain.FolderFilterNode
+import com.namnh.nichee.domain.MetadataOverrideApplier
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 
 class LibraryRepository(
     private val trackDao: TrackDao,
+    private val metadataOverrideDao: MetadataOverrideDao,
     private val scanner: MediaStoreScanner,
     private val preferences: LibraryPreferences,
 ) {
@@ -26,8 +31,24 @@ class LibraryRepository(
     private val _scanProgress = MutableStateFlow(ScanProgress())
     val scanProgress: StateFlow<ScanProgress> = _scanProgress.asStateFlow()
 
-    val allTracksFlow: Flow<List<Track>> = trackDao.observeAll().map { entities ->
-        entities.map { it.toDomain() }
+    val folderAliasesFlow: Flow<Map<String, String>> =
+        metadataOverrideDao.observeFolderAliases().map { list ->
+            list.associate { it.folderPath to it.displayName }
+        }
+
+    private val trackOverridesMapFlow: Flow<Map<Long, TrackOverrideEntity>> =
+        metadataOverrideDao.observeTrackOverrides().map { list ->
+            list.associateBy { it.trackId }
+        }
+
+    val overriddenTrackIdsFlow: Flow<Set<Long>> = trackOverridesMapFlow.map { it.keys }
+
+    val allTracksFlow: Flow<List<Track>> = combine(
+        trackDao.observeAll(),
+        trackOverridesMapFlow,
+    ) { entities, overrides ->
+        val baseTracks = entities.map { it.toDomain() }
+        MetadataOverrideApplier.applyTrackOverrides(baseTracks, overrides)
     }
 
     val rootFolderFlow: Flow<String> = preferences.rootFolderPath
@@ -141,5 +162,95 @@ class LibraryRepository(
             .toMutableSet()
             .apply { add(norm) }
         preferences.setExcludedFolders(updated)
+    }
+
+    suspend fun renameFolder(folderPath: String, newName: String) {
+        val norm = PathNormalizer.normalizeRelativePath(folderPath)
+        if (norm.isEmpty()) return
+        val trimmed = newName.trim()
+        val defaultLeaf = norm.substringAfterLast('/')
+        if (trimmed.isEmpty() || trimmed == defaultLeaf) {
+            metadataOverrideDao.deleteFolderAlias(norm)
+        } else {
+            metadataOverrideDao.upsertFolderAlias(
+                FolderAliasEntity(
+                    folderPath = norm,
+                    displayName = trimmed,
+                    updatedAtMs = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
+    suspend fun resetFolderName(folderPath: String) {
+        val norm = PathNormalizer.normalizeRelativePath(folderPath)
+        if (norm.isEmpty()) return
+        metadataOverrideDao.deleteFolderAlias(norm)
+    }
+
+    suspend fun saveTrackMetadata(
+        trackId: Long,
+        title: String,
+        artist: String,
+        album: String,
+        year: Int,
+        genre: String,
+        trackNumber: Int,
+    ) {
+        val existing = metadataOverrideDao.findTrackOverrides(listOf(trackId)).firstOrNull()
+        metadataOverrideDao.upsertTrackOverride(
+            TrackOverrideEntity(
+                trackId = trackId,
+                title = title.trim().ifBlank { null },
+                artist = artist.trim(),
+                album = album.trim(),
+                albumArtist = existing?.albumArtist ?: artist.trim(),
+                genre = genre.trim(),
+                year = year.coerceAtLeast(0),
+                trackNumber = trackNumber.coerceAtLeast(0),
+                updatedAtMs = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    suspend fun resetTrackMetadata(trackId: Long) {
+        metadataOverrideDao.deleteTrackOverride(trackId)
+    }
+
+    suspend fun saveAlbumMetadata(
+        trackIds: List<Long>,
+        albumTitle: String,
+        albumArtist: String,
+        year: Int,
+        genre: String,
+    ) {
+        if (trackIds.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val existingById = metadataOverrideDao.findTrackOverrides(trackIds).associateBy { it.trackId }
+        val cleanAlbum = albumTitle.trim()
+        val cleanArtist = albumArtist.trim()
+        val cleanGenre = genre.trim()
+        val cleanYear = year.coerceAtLeast(0)
+
+        val updates = trackIds.map { id ->
+            val prev = existingById[id]
+            TrackOverrideEntity(
+                trackId = id,
+                title = prev?.title,
+                artist = cleanArtist.ifBlank { prev?.artist },
+                album = cleanAlbum,
+                albumArtist = cleanArtist,
+                genre = cleanGenre,
+                year = cleanYear,
+                trackNumber = prev?.trackNumber,
+                updatedAtMs = now,
+            )
+        }
+        metadataOverrideDao.upsertTrackOverrides(updates)
+    }
+
+    suspend fun resetAlbumMetadata(trackIds: List<Long>) {
+        if (trackIds.isEmpty()) return
+        metadataOverrideDao.deleteTrackOverrides(trackIds)
     }
 }

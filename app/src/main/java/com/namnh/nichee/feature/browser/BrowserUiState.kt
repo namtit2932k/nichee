@@ -41,6 +41,8 @@ data class BrowserUiState(
     val scanProgress: ScanProgress = ScanProgress(),
     val pendingScrollAnchor: ScrollAnchor = ScrollAnchor(),
     val scrollRestoreToken: Int = 0,
+    val folderAliases: Map<String, String> = emptyMap(),
+    val overriddenTrackIds: Set<Long> = emptySet(),
 ) {
     val allVisibleTracks: List<Track>
         get() = when (screenMode) {

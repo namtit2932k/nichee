@@ -1,4 +1,12 @@
 # Changelog
+## v1.4.0 (2026-12-13)
+- **Nhấn giữ chỉnh sửa thông tin nội bộ (Room DB v2 → v3, 100% chỉ đọc file gốc):**
+  - Nhấn giữ **Thư mục**: chọn **Đổi tên thư mục** (tên hiển thị riêng trong nichee, có nút Khôi phục gốc) hoặc **Loại khỏi thư viện**.
+  - Nhấn giữ **Album**: chỉnh sửa **tên album, nghệ sĩ, năm phát hành, thể loại** áp dụng đồng bộ cả album.
+  - Nhấn giữ **Bài hát**: chỉnh sửa **tên bài, nghệ sĩ, album, năm, số bài, thể loại** — đồng bộ ngay khắp Thư viện, Tìm kiếm, Đang phát và Hàng đợi mà tuyệt đối không sửa file FLAC gốc.
+- **Trình chọn thư mục con gọn nhẹ trong Cài đặt (`MusicFoldersPickerSheet`):** thu gọn mục Kho nhạc thành 1 dòng sổ lên cây thư mục con có ô tích 3 trạng thái để bật/tắt chi tiết từng thư mục con.
+- **Sửa dứt điểm lỗi nhảy vị trí cuộn khi Back:** tách riêng `LazyListState` và vị trí thu gọn header theo từng màn hình (lệch 0 pixel khi bấm Back và cuộn tiếp).
+
 ## v1.3.1 (2026-12-13)
 - **Tối giản 2 nút Shuffle & Repeat:** bỏ nền tròn, giữ thiết kế sạch gọn (tắt = xám mờ, bật = trắng sáng trên OLED / đen đậm trên Light kèm chấm chỉ báo nhỏ và nhãn trạng thái 1.3 giây khi bấm).
 - **Sửa lỗi xuống dòng ô tìm kiếm:** rút gọn chữ gợi ý và khoá 1 dòng (`maxLines = 1`, `Ellipsis`) cho cả tab Tìm kiếm và hộp thoại tìm lời bài hát.

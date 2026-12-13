@@ -80,6 +80,12 @@ fun BrowserScreen(
     onSelectBrowseMode: (LibraryBrowseMode) -> Unit = {},
     onOpenCategoryGroup: (LibraryCategoryGroup, ScrollAnchor) -> Unit = { _, _ -> },
     onExcludeFolder: (String) -> Unit = {},
+    onRenameFolder: (String, String) -> Unit = { _, _ -> },
+    onResetFolderName: (String) -> Unit = {},
+    onSaveAlbumMetadata: (List<Long>, String, String, Int, String) -> Unit = { _, _, _, _, _ -> },
+    onResetAlbumMetadata: (List<Long>) -> Unit = {},
+    onSaveTrackMetadata: (Long, String, String, String, Int, String, Int) -> Unit = { _, _, _, _, _, _, _ -> },
+    onResetTrackMetadata: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val collapsibleRangePx = with(LocalDensity.current) { BrowserHeaderMetrics.CollapsibleRange.toPx() }
@@ -88,6 +94,10 @@ fun BrowserScreen(
     val headerOffsetState = remember { mutableFloatStateOf(0f) }
     var lastDestinationKey by remember { mutableStateOf(state.destinationKey) }
     var folderMenuTarget by remember { mutableStateOf<FolderNode?>(null) }
+    var folderRenameTarget by remember { mutableStateOf<FolderNode?>(null) }
+    var folderExcludeTarget by remember { mutableStateOf<FolderNode?>(null) }
+    var editAlbumTarget by remember { mutableStateOf<Album?>(null) }
+    var editTrackTarget by remember { mutableStateOf<Track?>(null) }
 
     // Synchronously persist outgoing header offset & restore incoming destination's exact offset
     if (lastDestinationKey != state.destinationKey) {
@@ -321,6 +331,11 @@ fun BrowserScreen(
                                             onPlayTracks(directTracks, index, false)
                                         }
                                     },
+                                    onLongClick = {
+                                        if (!pageState.isSelectionMode) {
+                                            editTrackTarget = track
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -340,6 +355,11 @@ fun BrowserScreen(
                                             onToggleSelectKey(itemKey)
                                         } else {
                                             onOpenAlbum(album, currentScrollAnchor())
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (!pageState.isSelectionMode) {
+                                            editAlbumTarget = album
                                         }
                                     },
                                 )
@@ -365,6 +385,11 @@ fun BrowserScreen(
                                             onPlayTracks(albumTracks, index, false)
                                         }
                                     },
+                                    onLongClick = {
+                                        if (!pageState.isSelectionMode) {
+                                            editTrackTarget = track
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -386,6 +411,11 @@ fun BrowserScreen(
                                             onToggleSelectKey(itemKey)
                                         } else {
                                             onPlayTracks(tracks, index, false)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (!pageState.isSelectionMode) {
+                                            editTrackTarget = track
                                         }
                                     },
                                 )
@@ -418,14 +448,42 @@ fun BrowserScreen(
         }
     }
 
-    val targetFolder = folderMenuTarget
-    if (targetFolder != null) {
+    val targetFolderMenu = folderMenuTarget
+    if (targetFolderMenu != null) {
+        FolderActionsDialog(
+            folder = targetFolderMenu,
+            onRenameClick = {
+                folderMenuTarget = null
+                folderRenameTarget = targetFolderMenu
+            },
+            onExcludeClick = {
+                folderMenuTarget = null
+                folderExcludeTarget = targetFolderMenu
+            },
+            onDismiss = { folderMenuTarget = null },
+        )
+    }
+
+    val targetRename = folderRenameTarget
+    if (targetRename != null) {
+        val hasAlias = state.folderAliases.keys.any { it.equals(targetRename.path, ignoreCase = true) }
+        RenameFolderDialog(
+            folder = targetRename,
+            hasCustomAlias = hasAlias,
+            onSave = { newName -> onRenameFolder(targetRename.path, newName) },
+            onReset = { onResetFolderName(targetRename.path) },
+            onDismiss = { folderRenameTarget = null },
+        )
+    }
+
+    val targetExclude = folderExcludeTarget
+    if (targetExclude != null) {
         AlertDialog(
-            onDismissRequest = { folderMenuTarget = null },
-            title = { Text(text = targetFolder.name) },
+            onDismissRequest = { folderExcludeTarget = null },
+            title = { Text(text = targetExclude.name) },
             text = {
                 Text(
-                    text = stringResource(R.string.folder_exclude_confirm_body, targetFolder.path),
+                    text = stringResource(R.string.folder_exclude_confirm_body, targetExclude.path),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -433,18 +491,46 @@ fun BrowserScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onExcludeFolder(targetFolder.path)
-                        folderMenuTarget = null
+                        onExcludeFolder(targetExclude.path)
+                        folderExcludeTarget = null
                     },
                 ) {
                     Text(text = stringResource(R.string.folder_action_exclude))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { folderMenuTarget = null }) {
+                TextButton(onClick = { folderExcludeTarget = null }) {
                     Text(text = stringResource(R.string.action_cancel))
                 }
             },
+        )
+    }
+
+    val targetAlbum = editAlbumTarget
+    if (targetAlbum != null) {
+        val trackIds = targetAlbum.tracks.map { it.id }
+        val hasOverrides = trackIds.any { it in state.overriddenTrackIds }
+        EditAlbumDialog(
+            album = targetAlbum,
+            hasOverrides = hasOverrides,
+            onSave = { title, artist, year, genre ->
+                onSaveAlbumMetadata(trackIds, title, artist, year, genre)
+            },
+            onReset = { onResetAlbumMetadata(trackIds) },
+            onDismiss = { editAlbumTarget = null },
+        )
+    }
+
+    val targetTrack = editTrackTarget
+    if (targetTrack != null) {
+        EditTrackDialog(
+            track = targetTrack,
+            hasOverride = targetTrack.id in state.overriddenTrackIds,
+            onSave = { title, artist, album, year, genre, trackNumber ->
+                onSaveTrackMetadata(targetTrack.id, title, artist, album, year, genre, trackNumber)
+            },
+            onReset = { onResetTrackMetadata(targetTrack.id) },
+            onDismiss = { editTrackTarget = null },
         )
     }
 }
