@@ -67,7 +67,7 @@
     <string name="player_swipe_hint">Vuốt trái hoặc phải ảnh bìa để đổi bài</string>
 
     <!-- Search -->
-    <string name="search_placeholder">Tìm bài hát, album, nghệ sĩ, thư mục…</string>
+    <string name="search_placeholder">Tìm bài hát, album, nghệ sĩ…</string>
     <string name="search_clear">Xoá từ khoá</string>
     <string name="search_section_albums">Album (%1$d)</string>
     <string name="search_section_tracks">Bài hát (%1$d)</string>

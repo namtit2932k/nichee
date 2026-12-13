@@ -60,7 +60,13 @@ fun SearchScreen(
             onValueChange = onQueryChange,
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
-            placeholder = { Text(text = stringResource(R.string.search_placeholder)) },
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.search_placeholder),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Rounded.Search,

@@ -708,7 +708,13 @@ private fun ManualLyricsSearchDialog(
                         onValueChange = { query = it },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
-                        placeholder = { Text(text = stringResource(R.string.lyrics_search_hint)) },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.lyrics_search_hint),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     IconButton(onClick = ::runSearch) {
