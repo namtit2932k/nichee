@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -55,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -287,7 +289,7 @@ fun NowPlayingScreen(
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.Top,
                     ) {
                         // Large near-edge-to-edge album artwork (Poweramp proportions)
                         PowerampCoverCarousel(
@@ -297,9 +299,9 @@ fun NowPlayingScreen(
                             onSelectIndex = onSelectQueueIndex,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .aspectRatio(0.98f),
+                                .aspectRatio(1.02f),
                         )
+                        Spacer(modifier = Modifier.height(14.dp))
                         PlayerControlsColumn(
                             track = track,
                             playbackState = playbackState,
@@ -312,16 +314,17 @@ fun NowPlayingScreen(
                             onOpenAudioOutputInfo = onOpenAudioOutputInfo,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
 
-            // Whisper-quiet, minimal bottom "Lyrics" hint (swipe up anywhere or tap)
+            // Whisper-quiet, minimal bottom "Lyrics" hint with comfortable separation from Play button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { showLyrics = true }
-                    .padding(top = 4.dp, bottom = 2.dp),
+                    .padding(top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -444,14 +447,27 @@ private fun PowerampCoverCarousel(
 ) {
     val pages = if (queue.isNotEmpty()) queue else listOf(fallbackTrack)
     val safeIndex = currentIndex.coerceIn(0, pages.lastIndex)
+    val latestSafeIndex by rememberUpdatedState(safeIndex)
+    val latestOnSelectIndex by rememberUpdatedState(onSelectIndex)
     val pagerState = rememberPagerState(
         initialPage = safeIndex,
         pageCount = { pages.size },
     )
+    var userInitiatedSwipe by remember { mutableStateOf(false) }
+
+    // Track real finger drag gestures so programmatic Next/Prev animations NEVER echo back onSelectIndex
+    LaunchedEffect(pagerState.interactionSource) {
+        pagerState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                userInitiatedSwipe = true
+            }
+        }
+    }
 
     // Sync external track changes (Next/Prev buttons or auto-advance) smoothly into pager
     LaunchedEffect(safeIndex, pages.size) {
         if (pagerState.currentPage != safeIndex && !pagerState.isScrollInProgress) {
+            userInitiatedSwipe = false
             pagerState.animateScrollToPage(
                 page = safeIndex,
                 animationSpec = spring(
@@ -462,13 +478,16 @@ private fun PowerampCoverCarousel(
         }
     }
 
-    // Trigger track switch once user finishes swiping to a neighboring page
+    // Only trigger track switch when the user actually swiped the cover carousel
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
             .collect { settled ->
-                if (settled != safeIndex && settled in pages.indices) {
-                    onSelectIndex(settled)
+                if (userInitiatedSwipe) {
+                    userInitiatedSwipe = false
+                    if (settled != latestSafeIndex && settled in pages.indices) {
+                        latestOnSelectIndex(settled)
+                    }
                 }
             }
     }
@@ -572,16 +591,19 @@ private fun PlayerControlsColumn(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Poweramp-style center-playhead scrolling waveform seek bar
+        // Poweramp-style 120fps center-playhead scrolling waveform seek bar
         ScrollingWaveformSeekBar(
             trackId = track.id,
             positionMs = playbackState.positionMs,
+            positionUpdatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
             durationMs = playbackState.durationMs,
+            isPlaying = playbackState.isPlaying,
             onSeekTo = onSeekTo,
+            barHeight = 72.dp,
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         // Transport controls
         Row(

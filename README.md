@@ -28,7 +28,6 @@
   <a href="#-download--install">⬇️ Download APK</a> •
   <a href="#-what-makes-nichee-special">✨ Highlights</a> •
   <a href="#-screenshots">📱 Screenshots</a> •
-  <a href="#-easy-gestures">👆 Gestures</a> •
   <a href="#-hi-res-usb-dac-ready">🎧 USB DAC</a>
 </p>
 
@@ -71,18 +70,6 @@ No accounts, no ads, no clutter, and it takes less than **4 MB** of storage. You
 
 ---
 
-## 👆 Easy Gestures
-
-| Where | Gesture | Action |
-|---|---|---|
-| **Album Cover** | 👈 Swipe left / right 👉 | Next or previous song |
-| **Waveform Bar** | 👈 Drag left / right 👉 | Scrub smoothly through the song |
-| **Now Playing** | 👇 Swipe down *(or swipe from left edge)* | Minimize & jump straight back to the playing album |
-| **Now Playing** | 👆 Swipe up from bottom | Open fullscreen synced lyrics |
-| **Lyrics Screen** | 👇 Swipe down *(or tap any line)* | Return to Now Playing *(or jump to that lyric)* |
-
----
-
 ## 📱 Screenshots
 
 *Captured directly on a real phone with a 3,500+ FLAC library and external USB-C DAC:*
@@ -118,7 +105,7 @@ Tested on **Xiaomi 17T Pro (Android 17)** with an **EPZ TP35 Pro USB-C DAC** and
 
 ## ⬇️ Download & Install
 
-1. Open the [**Latest Release**](https://github.com/namtit2932k/nichee/releases/latest) page and download **`nichee-v1.2.0-release.apk`** (~4 MB).
+1. Open the [**Latest Release**](https://github.com/namtit2932k/nichee/releases/latest) page and download **`nichee-v1.2.1-release.apk`** (~4 MB).
 2. Tap the downloaded APK on your Android phone (**Android 7.0 or newer**) to install.
 3. Grant **Music & Audio** permission when prompted — nichee never modifies or deletes your files.
 4. *(Tip for Xiaomi / HyperOS / MIUI users)*: set **Battery saver → No restrictions** for **nichee** so long screen-off listening never stops.

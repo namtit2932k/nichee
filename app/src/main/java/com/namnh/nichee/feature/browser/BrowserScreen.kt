@@ -34,11 +34,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -79,18 +83,67 @@ fun BrowserScreen(
         )
     }
 
-    LaunchedEffect(state.scrollRestoreToken) {
+    val collapsibleRangePx = with(LocalDensity.current) { BrowserHeaderMetrics.CollapsibleRange.toPx() }
+    val headerOffsetState = remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(state.destinationKey, state.scrollRestoreToken) {
         val anchor = state.pendingScrollAnchor
         listState.scrollToItem(
             index = anchor.firstVisibleItemIndex.coerceAtLeast(0),
             scrollOffset = anchor.firstVisibleItemScrollOffset.coerceAtLeast(0),
         )
+        headerOffsetState.floatValue = if (anchor.firstVisibleItemIndex > 0 || anchor.firstVisibleItemScrollOffset > 0) {
+            -collapsibleRangePx
+        } else {
+            0f
+        }
     }
 
-    val isHeaderCollapsed by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 72
+    val headerNestedScroll = remember(listState, collapsibleRangePx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val dy = available.y
+                val current = headerOffsetState.floatValue
+                // Scrolling up: smoothly collapse header pixel-for-pixel before scrolling list
+                if (dy < 0f && current > -collapsibleRangePx && (listState.canScrollForward || listState.canScrollBackward)) {
+                    val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
+                    headerOffsetState.floatValue = next
+                    return Offset(0f, next - current)
+                }
+                // Pulling down at very top of list: smoothly expand header pixel-for-pixel
+                if (dy > 0f &&
+                    current < 0f &&
+                    listState.firstVisibleItemIndex == 0 &&
+                    listState.firstVisibleItemScrollOffset == 0
+                ) {
+                    val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
+                    headerOffsetState.floatValue = next
+                    return Offset(0f, next - current)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                val dy = available.y
+                val current = headerOffsetState.floatValue
+                if (dy > 0f && current < 0f) {
+                    val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
+                    headerOffsetState.floatValue = next
+                    return Offset(0f, next - current)
+                }
+                return Offset.Zero
+            }
         }
+    }
+
+    val collapseFraction = if (collapsibleRangePx > 0f) {
+        (-headerOffsetState.floatValue / collapsibleRangePx).coerceIn(0f, 1f)
+    } else {
+        0f
     }
 
     BackHandler(enabled = state.isSelectionMode || state.canNavigateUp) {
@@ -104,11 +157,12 @@ fun BrowserScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .nestedScroll(headerNestedScroll),
     ) {
         BrowserHeader(
             state = state,
-            isCollapsed = isHeaderCollapsed,
+            collapseFraction = collapseFraction,
             onNavigateUp = { onNavigateUp(currentScrollAnchor()) },
             onShuffleAll = onShuffleAll,
             onPlayAll = onPlayAll,

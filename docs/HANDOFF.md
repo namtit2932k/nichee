@@ -1,12 +1,11 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-13, coder (phát hành **`v1.2.0`** — English mặc định + đổi Tiếng Việt trong Cài đặt, README song ngữ thân thiện, thanh sóng âm cuộn giữa giống Poweramp, ảnh bìa lớn, gợi ý Lyrics mờ gọn & vuốt xuống từ Lyrics quay về Now Playing)
-- Trạng thái: pass 100% unit tests, `lintDebug` & `lintVitalRelease` 0 lỗi, đã kiểm chứng trực tiếp trên **Xiaomi 17T Pro (Android 17)** (0 crash, mở lạnh `780 ms`).
+- Cập nhật: 2026-12-13, coder (phát hành **`v1.2.1`** — sửa độ mượt sóng âm 120fps, sửa giật Next, đẩy cụm nút phát lên gần ảnh bìa, gắn sóng âm vào màn Lyrics, sửa header cuộn mượt 1:1 theo pixel)
+- Trạng thái: pass 100% unit tests, `lintDebug` & `lintVitalRelease` 0 lỗi, đã cài & kiểm chứng trực tiếp trên **Xiaomi 17T Pro (Android 17)**.
 - APK mới nhất:
-  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.2.0-release.apk` (`3.97 MB`, `versionCode = 10`, `versionName = "1.2.0"`).
-  - Debug (đã cài đè trên Xiaomi 17T Pro): `dist/nichee-v1.2.0-debug.apk`.
-- Thay đổi nổi bật ở `v1.2.0`:
-  - `AppLocaleManager` + `values/strings.xml` (English default) + `values-vi/strings.xml` + bộ chọn ngôn ngữ trong `MenuAndAudioOutputScreen`.
-  - `WaveformSeekBar.kt`: thanh sóng âm cuộn qua kim giữa cố định, kéo trái/phải tua mượt 1:1 theo tay.
-  - `NowPlayingScreen.kt` + `LyricsPanel.kt`: ảnh bìa lớn gần sát 2 cạnh, gợi ý `^ Lyrics` nhỏ mờ gọn gàng ở đáy, và `NestedScrollConnection` cho phép vuốt xuống từ màn Lyrics quay thẳng về Now Playing.
-  - `README.md` (English customer-friendly + icons) & `README.vi.md` (Tiếng Việt).
-- Việc nhỏ còn lại (ngoài phần mềm): test tai nghe Bluetooth và emulator API 24/29/34 (PC chưa bật WHPX/AEHD); sao lưu `keystore/release.keystore` & `keystore/release.properties`.
+  - Release ký riêng (phát hành trên GitHub): `dist/nichee-v1.2.1-release.apk` (`versionCode = 11`, `versionName = "1.2.1"`).
+  - Debug (đã cài đè trên Xiaomi 17T Pro): `dist/nichee-v1.2.1-debug.apk`.
+- Tóm tắt sửa lỗi ở `v1.2.1`:
+  - `WaveformSeekBar.kt` + `PlaybackController.kt`: thêm `positionUpdatedAtElapsedMs` + vòng lặp `withFrameNanos` cho sóng âm trôi liên tục 60/120fps không giật cục; tái sử dụng luôn trong `LyricsPanel.kt`.
+  - `NowPlayingScreen.kt`: lọc `DragInteraction.Start` trong `PowerampCoverCarousel` triệt tiêu lỗi giật phát lại khi bấm Next; đẩy cụm điều khiển lên gần ảnh bìa tạo khoảng thở trên dòng `^ Lyrics`.
+  - `BrowserHeader.kt` + `BrowserScreen.kt`: thay cờ `isCollapsed` + `animateContentSize` bằng `NestedScrollConnection` nội suy `collapseFraction` liên tục 1:1 theo từng pixel cuộn.
+  - `README.md` & `README.vi.md`: bỏ mục `Easy Gestures`.

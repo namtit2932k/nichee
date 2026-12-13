@@ -1,6 +1,5 @@
 package com.namnh.nichee.feature.browser
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,12 +10,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,24 +38,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.data.library.FolderViewMode
 import com.namnh.nichee.domain.AudioTextFormatter
 
+object BrowserHeaderMetrics {
+    val ExpandedContentHeight = 216.dp
+    val CollapsedContentHeight = 104.dp
+    val CollapsibleRange = ExpandedContentHeight - CollapsedContentHeight
+}
+
 /**
- * Poweramp-inspired collapsible header with cover-art backdrop, rounded translucent chips,
- * and action bar (Shuffle, Play, Search, Select, Overflow menu).
+ * Pixel-continuous collapsing header driven directly by NestedScroll collapseFraction (0f..1f).
+ * Eliminates binary layout jumps and glides 1:1 with finger scroll at 60/120fps.
  */
 @Composable
 fun BrowserHeader(
     state: BrowserUiState,
-    isCollapsed: Boolean,
+    collapseFraction: Float,
     onNavigateUp: () -> Unit,
     onShuffleAll: () -> Unit,
     onPlayAll: () -> Unit,
@@ -69,66 +75,75 @@ fun BrowserHeader(
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val fraction = collapseFraction.coerceIn(0f, 1f)
+    val contentHeight = lerp(
+        BrowserHeaderMetrics.ExpandedContentHeight,
+        BrowserHeaderMetrics.CollapsedContentHeight,
+        fraction,
+    )
     val bgColor = MaterialTheme.colorScheme.background
+    val surfaceColor = MaterialTheme.colorScheme.surface
+
+    val artworkAlpha = (1f - fraction * 1.15f).coerceIn(0f, 1f)
+    val expandedHeroAlpha = (1f - fraction * 1.65f).coerceIn(0f, 1f)
+    val collapsedTitleAlpha = ((fraction - 0.52f) / 0.48f).coerceIn(0f, 1f)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize()
-            .then(
-                if (isCollapsed) {
-                    Modifier.wrapContentHeight()
-                } else {
-                    Modifier.heightIn(min = 248.dp)
-                },
-            ),
+            .background(surfaceColor.copy(alpha = fraction))
+            .clipToBounds(),
     ) {
-        if (!isCollapsed) {
-            TrackArtwork(
-                trackUri = state.headerCoverUri,
-                contentDescription = null,
-                modifier = Modifier.matchParentSize(),
-                shape = RoundedCornerShape(0.dp),
-                iconSize = 64.dp,
-            )
+        // Artwork backdrop with smooth parallax fade-out (never unmounts mid-scroll)
+        if (artworkAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                bgColor.copy(alpha = 0.55f),
-                                bgColor.copy(alpha = 0.72f),
-                                bgColor,
+                    .graphicsLayer {
+                        alpha = artworkAlpha
+                        translationY = -fraction * 42f
+                    },
+            ) {
+                TrackArtwork(
+                    trackUri = state.headerCoverUri,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(0.dp),
+                    iconSize = 64.dp,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    bgColor.copy(alpha = 0.52f),
+                                    bgColor.copy(alpha = 0.72f),
+                                    bgColor,
+                                ),
                             ),
                         ),
-                    ),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(MaterialTheme.colorScheme.surface),
-            )
+                )
+            }
         }
 
-        Column(
+        // Fixed-frame smoothly interpolating content area below status bar
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(if (isCollapsed) 10.dp else 14.dp),
+                .height(contentHeight)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            // Top chips row: ↑ + parent chip, plus stats pill when collapsed
+            // 1. Top row (always pinned at top): ↑ parent chip + fading-in compact title
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopStart),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (state.canNavigateUp) {
-                    HeaderChip(
-                        onClick = onNavigateUp,
-                    ) {
+                    HeaderChip(onClick = onNavigateUp) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
                             contentDescription = stringResource(R.string.action_up),
@@ -154,22 +169,34 @@ fun BrowserHeader(
                     }
                 }
 
-                if (isCollapsed) {
-                    Text(
-                        text = state.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 10.dp),
-                    )
-                }
+                Text(
+                    text = state.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 10.dp)
+                        .graphicsLayer {
+                            alpha = collapsedTitleAlpha
+                            translationY = (1f - collapsedTitleAlpha) * 10f
+                        },
+                )
             }
 
-            if (!isCollapsed) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 2. Expanded Hero Title + Stats chips (glides gently up and fades out smoothly)
+            if (expandedHeroAlpha > 0.01f) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(top = 6.dp, bottom = 14.dp)
+                        .graphicsLayer {
+                            alpha = expandedHeroAlpha
+                            translationY = -fraction * 34f
+                        },
+                ) {
                     HeaderChip(onClick = null) {
                         Text(
                             text = state.title,
@@ -193,9 +220,11 @@ fun BrowserHeader(
                 }
             }
 
-            // Action row: Shuffle, Play, Search, Select, Overflow (⋮)
+            // 3. Bottom Action row (always rides smoothly at the bottom edge of header)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomStart),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {

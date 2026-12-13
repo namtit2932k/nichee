@@ -41,15 +41,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -432,8 +429,9 @@ fun LyricsPanel(
                 }
             }
 
-            // Compact Spotify-style bottom playback bar (also swipe-down-able to return to Now Playing)
+            // Compact Spotify-style bottom playback bar with scrolling waveform (also swipe-down-able)
             SpotifyLyricsBottomBar(
+                trackId = track.id,
                 playbackState = playbackState,
                 accentColor = activeInk,
                 onTogglePlayPause = onTogglePlayPause,
@@ -476,75 +474,52 @@ fun LyricsPanel(
 
 @Composable
 private fun SpotifyLyricsBottomBar(
+    trackId: Long,
     playbackState: PlaybackUiState,
     accentColor: Color,
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var isScrubbing by remember { mutableStateOf(false) }
-    var scrubPos by remember { mutableFloatStateOf(0f) }
-    val durationMs = playbackState.durationMs.coerceAtLeast(1L)
-    val sliderPos = if (isScrubbing) scrubPos else playbackState.positionMs.toFloat().coerceIn(0f, durationMs.toFloat())
-
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+            .padding(top = 4.dp, bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Slider(
-            value = sliderPos,
-            onValueChange = {
-                isScrubbing = true
-                scrubPos = it
-            },
-            onValueChangeFinished = {
-                onSeekTo(scrubPos.toLong())
-                isScrubbing = false
-            },
-            valueRange = 0f..durationMs.toFloat(),
-            colors = SliderDefaults.colors(
-                thumbColor = accentColor,
-                activeTrackColor = accentColor,
-                inactiveTrackColor = accentColor.copy(alpha = 0.24f),
-            ),
+        ScrollingWaveformSeekBar(
+            trackId = trackId,
+            positionMs = playbackState.positionMs,
+            positionUpdatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
+            durationMs = playbackState.durationMs,
+            isPlaying = playbackState.isPlaying,
+            onSeekTo = onSeekTo,
+            barHeight = 50.dp,
+            upcomingColor = accentColor,
+            playedColor = accentColor,
+            timeColor = accentColor.copy(alpha = 0.72f),
+            horizontalTimePadding = 24.dp,
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Spacer(modifier = Modifier.height(4.dp))
+        Surface(
+            shape = CircleShape,
+            color = accentColor,
+            modifier = Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onTogglePlayPause),
         ) {
-            Text(
-                text = AudioTextFormatter.formatDuration(sliderPos.toLong()),
-                style = MaterialTheme.typography.labelMedium,
-                color = accentColor.copy(alpha = 0.7f),
-            )
-            Surface(
-                shape = CircleShape,
-                color = accentColor,
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onTogglePlayPause),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(
-                            if (playbackState.isPlaying) R.string.player_pause else R.string.player_play,
-                        ),
-                        tint = Color(0xFF1A110E),
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(
+                        if (playbackState.isPlaying) R.string.player_pause else R.string.player_play,
+                    ),
+                    tint = Color(0xFF1A110E),
+                    modifier = Modifier.size(30.dp),
+                )
             }
-            Text(
-                text = AudioTextFormatter.formatDuration(playbackState.durationMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = accentColor.copy(alpha = 0.7f),
-            )
         }
     }
 }

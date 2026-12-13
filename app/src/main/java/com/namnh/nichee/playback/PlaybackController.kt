@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -31,6 +32,7 @@ data class PlaybackUiState(
     val queue: List<Track> = emptyList(),
     val currentIndex: Int = -1,
     val positionMs: Long = 0L,
+    val positionUpdatedAtElapsedMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
@@ -85,9 +87,11 @@ class PlaybackController(
             while (isActive) {
                 val c = controller
                 if (c != null && c.isPlaying) {
+                    val now = SystemClock.elapsedRealtime()
                     _state.update {
                         it.copy(
                             positionMs = c.currentPosition.coerceAtLeast(0L),
+                            positionUpdatedAtElapsedMs = now,
                             durationMs = c.duration.takeIf { d -> d > 0L } ?: it.currentTrack?.durationMs ?: 0L,
                         )
                     }
@@ -160,7 +164,12 @@ class PlaybackController(
         val c = controller ?: return
         val clamped = positionMs.coerceAtLeast(0L)
         c.seekTo(clamped)
-        _state.update { it.copy(positionMs = clamped) }
+        _state.update {
+            it.copy(
+                positionMs = clamped,
+                positionUpdatedAtElapsedMs = SystemClock.elapsedRealtime(),
+            )
+        }
     }
 
     fun skipNext() {
@@ -234,6 +243,7 @@ class PlaybackController(
         val currentIdx = c.currentMediaItemIndex.takeIf { it in queueTracks.indices } ?: -1
         val currentTrack = currentIdx.takeIf { it >= 0 }?.let { queueTracks[it] }
         val duration = c.duration.takeIf { it > 0L } ?: currentTrack?.durationMs ?: 0L
+        val now = SystemClock.elapsedRealtime()
         _state.update {
             it.copy(
                 isConnected = true,
@@ -242,6 +252,7 @@ class PlaybackController(
                 queue = queueTracks,
                 currentIndex = currentIdx,
                 positionMs = c.currentPosition.coerceAtLeast(0L),
+                positionUpdatedAtElapsedMs = now,
                 durationMs = duration,
                 shuffleEnabled = c.shuffleModeEnabled,
                 repeatMode = c.repeatMode,
@@ -273,7 +284,7 @@ class PlaybackController(
 
     companion object {
         private const val TAG = "PlaybackController"
-        private const val POSITION_POLL_MS = 500L
+        private const val POSITION_POLL_MS = 250L
         private const val RESTART_THRESHOLD_MS = 3_000L
     }
 }

@@ -28,7 +28,6 @@
   <a href="#-tải-về--cài-đặt">⬇️ Tải APK</a> •
   <a href="#-điểm-nổi-bật">✨ Điểm nổi bật</a> •
   <a href="#-ảnh-chụp-thực-tế">📱 Ảnh chụp</a> •
-  <a href="#-thao-tác-vuốt-nhanh">👆 Thao tác vuốt</a> •
   <a href="#-hỗ-trợ-dac-rời-usb-c">🎧 DAC rời</a>
 </p>
 
@@ -71,18 +70,6 @@ Không cần đăng nhập, không quảng cáo, dung lượng chỉ khoảng **
 
 ---
 
-## 👆 Thao tác vuốt nhanh
-
-| Vị trí | Thao tác | Tác dụng |
-|---|---|---|
-| **Ảnh bìa album** | 👈 Vuốt trái / phải 👉 | Chuyển bài tiếp theo hoặc bài trước |
-| **Thanh sóng âm** | 👈 Kéo trái / phải 👉 | Tua nhanh, mượt đến đúng giây muốn nghe |
-| **Màn Đang phát** | 👇 Vuốt xuống *(hoặc vuốt từ viền trái)* | Thu gọn và quay thẳng về album đang nghe |
-| **Màn Đang phát** | 👆 Vuốt từ dưới lên | Mở màn hình lời bài hát toàn màn hình |
-| **Màn Lời bài hát** | 👇 Vuốt xuống *(hoặc chạm một câu)* | Quay về bài đang nghe *(hoặc tua tới câu đó)* |
-
----
-
 ## 📱 Ảnh chụp thực tế
 
 <div align="center">
@@ -116,7 +103,7 @@ Không cần đăng nhập, không quảng cáo, dung lượng chỉ khoảng **
 
 ## ⬇️ Tải về & Cài đặt
 
-1. Mở trang [**Bản phát hành mới nhất**](https://github.com/namtit2932k/nichee/releases/latest) và tải tệp **`nichee-v1.2.0-release.apk`** (~4 MB).
+1. Mở trang [**Bản phát hành mới nhất**](https://github.com/namtit2932k/nichee/releases/latest) và tải tệp **`nichee-v1.2.1-release.apk`** (~4 MB).
 2. Chạm vào tệp APK vừa tải trên máy Android (**Android 7.0 trở lên**) để cài đặt.
 3. Cấp quyền đọc nhạc khi ứng dụng hỏi — nichee không bao giờ sửa hay xoá tệp của bạn.
 4. *(Mẹo cho máy Xiaomi / HyperOS / MIUI)*: đặt pin ứng dụng **nichee → Không hạn chế** để nghe tắt màn hình lâu không bị gián đoạn.

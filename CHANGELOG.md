@@ -1,4 +1,11 @@
 # Changelog
+## v1.2.1 (2026-12-13)
+- **Thanh sóng âm 120fps mượt tuyệt đối:** nội suy vị trí phát theo khung hình màn hình (`withFrameNanos`) thay vì nhảy từng nấc 500 ms, đồng thời gắn luôn thanh sóng âm cuộn giữa vào đáy màn hình **Lyrics**.
+- **Sửa dứt điểm lỗi giật khi bấm Next:** tách rõ thao tác vuốt bìa của người dùng (`DragInteraction.Start`) khỏi hiệu ứng trượt tự động khi bấm nút Next/Prev để không bị kích hoạt phát lại từ `0:00` lần thứ hai.
+- **Cân đối lại màn Đang phát:** đẩy cụm nút phát lên gần ảnh bìa hơn, tạo khoảng thở thoáng phía trên gợi ý `^ Lyrics`.
+- **Header thư viện mượt 1:1 theo ngón tay:** thay cơ chế co giãn bật/tắt bằng `NestedScrollConnection` nội suy từng pixel không nhảy layout hay tạo khoảng trống khi cuộn.
+- Bỏ mục `Easy Gestures` khỏi `README.md` và `README.vi.md`.
+
 ## v1.2.0 (2026-12-13)
 - **Mặc định Tiếng Anh + tuỳ chọn Tiếng Việt:** chuyển toàn bộ chuỗi giao diện mặc định sang Tiếng Anh (`values/strings.xml`) và lưu bản Tiếng Việt tại `values-vi/strings.xml`, kèm nút chọn **English / Tiếng Việt** ngay trong Cài đặt (`AppLocaleManager`, hỗ trợ API 24–37).
 - **Trang giới thiệu khách hàng song ngữ:** viết lại `README.md` (tiếng Anh mặc định, dễ hiểu cho người không chuyên, thêm icon bắt mắt) và bổ sung `README.vi.md` (tiếng Việt).
