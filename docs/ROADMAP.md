@@ -47,6 +47,7 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 - [x] T-22 DONE Giao diện Đen chuẩn OLED + chuyển Theme (Sáng/Tối/Theo máy), tối giản nút Shuffle/Repeat, tối ưu ô Search 1 dòng & Lyrics (`v1.3.0` – `v1.3.1`).
 - [x] T-23 DONE Chỉnh sửa tên Thư mục, thông tin Album/Bài hát nội bộ trong Room DB `v3` (chỉ đọc file gốc), trình chọn thư mục con 3 trạng thái, cố định vị trí cuộn & header khi Back (`v1.4.0` – `v1.4.2`, đã kiểm thử E2E đủ 5 kịch bản trên Xiaomi 17T Pro).
 - [x] T-24 DONE Thanh sóng âm & thanh tiến độ Lyrics chạy mượt 60/120fps khoá pha mềm + tô màu theo từng pixel tại kim giữa + vuốt thoát Now Playing quay thẳng về màn hình trước đó (`v1.4.3`).
+- [x] T-25 DONE Giao diện xoay ngang hoàn chỉnh toàn ứng dụng (`NavigationRail`, `BrowserHeader` 1 dòng, `MiniPlayerBar` gọn, `NowPlaying` & `Lyrics` cân đối không bẹp nút) + hiệu ứng chuyển bài & cột sóng âm co giãn mượt kiểu Poweramp (`v1.5.0`).
 
 ## Sau v1
 EQ (spike trước), driver USB riêng, waveform, playlist.

@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -185,7 +186,7 @@ fun LyricsPanel(
     val lyricsBg = MaterialTheme.colorScheme.background
     val activeInk = MaterialTheme.colorScheme.onBackground
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
@@ -197,6 +198,8 @@ fun LyricsPanel(
             .background(lyricsBg)
             .safeDrawingPadding(),
     ) {
+        val isCompactHeight = maxHeight < 500.dp
+
         Column(modifier = Modifier.fillMaxSize()) {
             // Draggable Spotify-style top header (swipe down here to close)
             Column(
@@ -228,21 +231,26 @@ fun LyricsPanel(
                             },
                         )
                     }
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(
+                        horizontal = if (isCompactHeight) 14.dp else 20.dp,
+                        vertical = if (isCompactHeight) 2.dp else 8.dp,
+                    ),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                if (!isCompactHeight) {
                     Box(
                         modifier = Modifier
-                            .width(42.dp)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(activeInk.copy(alpha = 0.28f)),
-                    )
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(42.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(activeInk.copy(alpha = 0.28f)),
+                        )
+                    }
                 }
 
                 Row(
@@ -356,10 +364,10 @@ fun LyricsPanel(
                             contentPadding = PaddingValues(
                                 start = 24.dp,
                                 end = 24.dp,
-                                top = 28.dp,
-                                bottom = 96.dp,
+                                top = if (isCompactHeight) 10.dp else 28.dp,
+                                bottom = if (isCompactHeight) 36.dp else 96.dp,
                             ),
-                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 12.dp else 20.dp),
                         ) {
                             itemsIndexed(
                                 items = document.lines,
@@ -445,6 +453,7 @@ fun LyricsPanel(
                 playbackState = playbackState,
                 accentColor = MaterialTheme.colorScheme.primary,
                 onAccentColor = MaterialTheme.colorScheme.onPrimary,
+                compact = isCompactHeight,
                 onTogglePlayPause = onTogglePlayPause,
                 onSeekTo = onSeekTo,
                 modifier = Modifier.pointerInput(Unit) {
@@ -491,7 +500,49 @@ private fun SpotifyLyricsBottomBar(
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
+    if (compact) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            SlimLyricsProgressBar(
+                trackId = playbackState.currentTrack?.id ?: 0L,
+                positionMs = playbackState.positionMs,
+                positionUpdatedAtElapsedMs = playbackState.positionUpdatedAtElapsedMs,
+                durationMs = playbackState.durationMs,
+                isPlaying = playbackState.isPlaying,
+                accentColor = accentColor,
+                onSeekTo = onSeekTo,
+                modifier = Modifier.weight(1f),
+            )
+            Surface(
+                shape = CircleShape,
+                color = accentColor,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onTogglePlayPause),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(
+                            if (playbackState.isPlaying) R.string.player_pause else R.string.player_play,
+                        ),
+                        tint = onAccentColor,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+        }
+        return
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()

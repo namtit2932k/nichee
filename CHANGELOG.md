@@ -1,4 +1,13 @@
 # Changelog
+## v1.5.0 (2026-12-13)
+- **Giao diện xoay ngang hoàn chỉnh toàn ứng dụng (Landscape & Tablet):**
+  - Chuyển thanh điều hướng đáy sang thanh **NavigationRail bên trái** trên màn hình ngang/tablet, giải phóng hoàn toàn 80 dp chiều cao cho danh sách nhạc, tìm kiếm và cài đặt.
+  - Thu gọn **BrowserHeader** thành thanh công cụ 1 dòng sắc nét & **MiniPlayerBar** 1 dòng gọn gàng trong chế độ ngang để danh sách Thư viện hiển thị 4–5 dòng và cuộn lên xuống thoải mái không còn bị che khuất.
+  - Thiết kế lại **Now Playing** và **Lyrics** riêng cho màn hình ngang điện thoại (`compactHeight`): ảnh bìa bên trái kèm gợi ý Lyrics gọn, cột điều khiển bên phải cân đối với cụm nút **Play/Pause tròn chuẩn 52 dp**, Prev/Next, Shuffle & Repeat đầy đủ không bao giờ bị bẹp nút; màn Lyrics gộp thanh tua và nút phát thành 1 hàng gọn.
+- **Hiệu ứng chuyển bài & cột sóng âm mượt kiểu Poweramp:**
+  - Khi sang bài (Next/Prev hoặc tự chuyển bài), từng cột sóng âm trên màn hình **co ngắn / vươn dài mượt theo làn sóng (`barMorph` 400 ms)** từ hình dạng bài cũ sang bài mới thay vì giật bật đột ngột.
+  - Thêm chuyển cảnh trượt có hướng (`AnimatedContent`) cho tên bài / nghệ sĩ / thông số FLAC, tối ưu `HorizontalPager` (thêm `key`, bỏ chặn khi bấm Next liên tiếp, cache `ImageRequest` trong `TrackArtwork`) giúp sang bài mượt tuyệt đối.
+
 ## v1.4.3 (2026-12-13)
 - **Thanh sóng âm & thanh tiến độ Lyrics mượt tuyệt đối 60/120fps, tô cột theo từng pixel qua kim giữa:**
   - Dùng vòng lặp `withFrameNanos` liên tục khoá pha mềm (`±8%`) thay vì huỷ/chạy lại mỗi 250 ms khi `MediaController` gửi mốc thời gian, triệt tiêu hoàn toàn hiện tượng giật cục hay giật lùi nhỏ; chỉ redraw `Canvas` không recompose lại cây UI 120 lần/giây.

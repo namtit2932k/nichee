@@ -44,6 +44,7 @@ fun SearchScreen(
     query: String,
     result: LibrarySearchResult,
     activeTrackId: Long?,
+    isCompactHeight: Boolean = false,
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
     onOpenAlbum: (Album) -> Unit,
@@ -96,7 +97,10 @@ fun SearchScreen(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = if (isCompactHeight) 12.dp else 16.dp,
+                    vertical = if (isCompactHeight) 6.dp else 12.dp,
+                ),
         )
 
         when {

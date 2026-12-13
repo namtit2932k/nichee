@@ -14,10 +14,19 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -46,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.MainTab
 import com.namnh.nichee.core.ui.NicheeBottomBar
+import com.namnh.nichee.core.ui.NicheeNavigationRail
 import com.namnh.nichee.domain.ScrollAnchor
 import com.namnh.nichee.feature.browser.BrowserLocalizedLabels
 import com.namnh.nichee.feature.browser.BrowserScreen
@@ -205,35 +215,17 @@ private fun NicheeMainContent(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                Column {
-                    if (playbackState.currentTrack != null) {
-                        MiniPlayerBar(
-                            playbackState = playbackState,
-                            onOpenNowPlaying = { isNowPlayingOpen = true },
-                            onTogglePlayPause = container.playbackController::togglePlayPause,
-                            onSkipNext = container.playbackController::skipNext,
-                        )
-                    }
-                    NicheeBottomBar(
-                        selectedTab = selectedTab,
-                        onSelectTab = { selectedTab = it },
-                    )
-                }
-            },
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = innerPadding.calculateBottomPadding()),
-            ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useNavigationRail = maxWidth >= 600.dp
+        val isCompactHeight = maxHeight < 500.dp
+
+        val tabContent: @Composable (Modifier) -> Unit = { contentModifier ->
+            Box(modifier = contentModifier) {
                 when (selectedTab) {
                     MainTab.LIBRARY -> BrowserScreen(
                         state = browserState,
                         activeTrackId = playbackState.currentTrack?.id,
+                        isCompactHeight = isCompactHeight,
                         onOpenFolder = browserViewModel::openFolder,
                         onOpenAlbum = browserViewModel::openAlbum,
                         onNavigateUp = { anchor -> browserViewModel.navigateUp(anchor) },
@@ -272,12 +264,15 @@ private fun NicheeMainContent(
                         onResetTrackMetadata = browserViewModel::resetTrackMetadata,
                     )
 
-                    MainTab.EQUALIZER -> EqualizerPlaceholderScreen()
+                    MainTab.EQUALIZER -> EqualizerPlaceholderScreen(
+                        isCompactHeight = isCompactHeight,
+                    )
 
                     MainTab.SEARCH -> SearchScreen(
                         query = searchQuery,
                         result = searchResult,
                         activeTrackId = playbackState.currentTrack?.id,
+                        isCompactHeight = isCompactHeight,
                         onQueryChange = searchViewModel::updateQuery,
                         onClearQuery = searchViewModel::clearQuery,
                         onOpenAlbum = { album ->
@@ -307,6 +302,67 @@ private fun NicheeMainContent(
                         onSelectLanguage = onChangeLanguage,
                     )
                 }
+            }
+        }
+
+        if (useNavigationRail) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                NicheeNavigationRail(
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it },
+                    compactHeight = isCompactHeight,
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)),
+                ) {
+                    tabContent(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                    if (playbackState.currentTrack != null) {
+                        MiniPlayerBar(
+                            playbackState = playbackState,
+                            onOpenNowPlaying = { isNowPlayingOpen = true },
+                            onTogglePlayPause = container.playbackController::togglePlayPause,
+                            onSkipNext = container.playbackController::skipNext,
+                            compact = isCompactHeight,
+                            modifier = Modifier.windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
+                            ),
+                        )
+                    }
+                }
+            }
+        } else {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                bottomBar = {
+                    Column {
+                        if (playbackState.currentTrack != null) {
+                            MiniPlayerBar(
+                                playbackState = playbackState,
+                                onOpenNowPlaying = { isNowPlayingOpen = true },
+                                onTogglePlayPause = container.playbackController::togglePlayPause,
+                                onSkipNext = container.playbackController::skipNext,
+                                compact = false,
+                            )
+                        }
+                        NicheeBottomBar(
+                            selectedTab = selectedTab,
+                            onSelectTab = { selectedTab = it },
+                        )
+                    }
+                },
+            ) { innerPadding ->
+                tabContent(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(bottom = innerPadding.calculateBottomPadding()),
+                )
             }
         }
 

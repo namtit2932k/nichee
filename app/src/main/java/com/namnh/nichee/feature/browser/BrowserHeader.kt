@@ -73,8 +73,157 @@ fun BrowserHeader(
     onToggleViewMode: () -> Unit,
     onRescan: () -> Unit,
     modifier: Modifier = Modifier,
+    compactLandscape: Boolean = false,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+
+    if (compactLandscape) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (state.canNavigateUp) {
+                    HeaderChip(onClick = onNavigateUp) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowUpward,
+                            contentDescription = stringResource(R.string.action_up),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = state.parentTitle ?: stringResource(R.string.action_up),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    HeaderChip(onClick = null) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp),
+                ) {
+                    Text(
+                        text = state.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.folder_summary_stats,
+                            state.trackCount,
+                            AudioTextFormatter.formatDuration(state.totalDurationMs),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                ActionIconPill(
+                    icon = Icons.Rounded.Shuffle,
+                    contentDescription = stringResource(R.string.action_shuffle),
+                    onClick = onShuffleAll,
+                    highlighted = true,
+                )
+                ActionIconPill(
+                    icon = Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(R.string.action_play),
+                    onClick = onPlayAll,
+                    highlighted = true,
+                )
+                ActionIconPill(
+                    icon = Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.action_search),
+                    onClick = onOpenSearch,
+                )
+                HeaderChip(
+                    onClick = onToggleSelect,
+                    containerColor = if (state.isSelectionMode) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckBox,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.action_select),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.action_more),
+                            tint = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        if (state.canToggleViewMode) {
+                            val targetLabel = if (state.currentFolderViewMode == FolderViewMode.GROUPED_ALBUMS) {
+                                stringResource(R.string.view_mode_tree)
+                            } else {
+                                stringResource(R.string.view_mode_grouped)
+                            }
+                            DropdownMenuItem(
+                                text = { Text(text = targetLabel) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onToggleViewMode()
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.scan_library)) },
+                            onClick = {
+                                menuExpanded = false
+                                onRescan()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
     val fraction = collapseFraction.coerceIn(0f, 1f)
     val contentHeight = lerp(
         BrowserHeaderMetrics.ExpandedContentHeight,

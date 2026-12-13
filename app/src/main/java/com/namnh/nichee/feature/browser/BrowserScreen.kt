@@ -61,6 +61,7 @@ import com.namnh.nichee.domain.ScrollAnchor
 fun BrowserScreen(
     state: BrowserUiState,
     activeTrackId: Long?,
+    isCompactHeight: Boolean = false,
     onOpenFolder: (String, ScrollAnchor) -> Unit,
     onOpenAlbum: (Album, ScrollAnchor) -> Unit,
     onNavigateUp: (ScrollAnchor) -> Unit,
@@ -85,7 +86,11 @@ fun BrowserScreen(
     onResetTrackMetadata: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val collapsibleRangePx = with(LocalDensity.current) { BrowserHeaderMetrics.CollapsibleRange.toPx() }
+    val collapsibleRangePx = if (isCompactHeight) {
+        0f
+    } else {
+        with(LocalDensity.current) { BrowserHeaderMetrics.CollapsibleRange.toPx() }
+    }
     val listStateCache = remember { HashMap<String, LazyListState>() }
     val headerOffsetCache = remember { HashMap<String, MutableFloatState>() }
     var lastDestinationKey by remember { mutableStateOf(state.destinationKey) }
@@ -213,6 +218,7 @@ fun BrowserScreen(
             BrowserHeader(
                 state = pageState,
                 collapseFraction = pageCollapseFraction,
+                compactLandscape = isCompactHeight,
                 onNavigateUp = { onNavigateUp(currentScrollAnchor()) },
                 onShuffleAll = onShuffleAll,
                 onPlayAll = onPlayAll,
@@ -226,6 +232,7 @@ fun BrowserScreen(
                 LibraryBrowseModeStrip(
                     selectedMode = pageState.browseMode,
                     onSelectMode = onSelectBrowseMode,
+                    compact = isCompactHeight,
                 )
             }
 
@@ -525,6 +532,7 @@ fun BrowserScreen(
 private fun LibraryBrowseModeStrip(
     selectedMode: LibraryBrowseMode,
     onSelectMode: (LibraryBrowseMode) -> Unit,
+    compact: Boolean = false,
 ) {
     val items = listOf(
         LibraryBrowseMode.FOLDERS to R.string.browse_mode_folders,
@@ -537,8 +545,8 @@ private fun LibraryBrowseModeStrip(
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+            .padding(vertical = if (compact) 2.dp else 6.dp),
+        contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(items, key = { it.first.name }) { (mode, labelRes) ->

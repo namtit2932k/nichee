@@ -1,6 +1,7 @@
 package com.namnh.nichee.feature.player
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -15,8 +16,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -37,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -157,7 +162,9 @@ fun NowPlayingScreen(
         },
     )
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isCompactHeight = maxHeight < 500.dp
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -221,45 +228,54 @@ fun NowPlayingScreen(
                     )
                 }
                 .safeDrawingPadding()
-                .padding(vertical = 4.dp),
+                .padding(vertical = if (isCompactHeight) 0.dp else 4.dp),
         ) {
-            // Subtle top swipe-down handle pill
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp, bottom = 2.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+            if (!isCompactHeight) {
+                // Subtle top swipe-down handle pill
                 Box(
                     modifier = Modifier
-                        .width(38.dp)
-                        .height(3.5.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                )
+                        .fillMaxWidth()
+                        .padding(top = 2.dp, bottom = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(38.dp)
+                            .height(3.5.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.outlineVariant),
+                    )
+                }
             }
 
-            // Ultra-clean top bar (only centered title + Queue; navigation is pure gestures!)
+            // Ultra-clean top bar (compact in landscape so controls get full vertical breathing room)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp)
+                    .height(if (isCompactHeight) 32.dp else 40.dp)
                     .padding(horizontal = 12.dp),
             ) {
                 Text(
                     text = stringResource(R.string.player_now_playing),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (isCompactHeight) {
+                        MaterialTheme.typography.titleSmall
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.Center),
                 )
                 IconButton(
                     onClick = { showQueue = true },
-                    modifier = Modifier.align(Alignment.CenterEnd),
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(if (isCompactHeight) 34.dp else 44.dp),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                         contentDescription = stringResource(R.string.player_queue),
                         tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(if (isCompactHeight) 22.dp else 24.dp),
                     )
                 }
             }
@@ -274,22 +290,41 @@ fun NowPlayingScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .padding(
+                                horizontal = if (isCompactHeight) 14.dp else 20.dp,
+                                vertical = if (isCompactHeight) 2.dp else 6.dp,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 18.dp else 24.dp),
                     ) {
-                        PowerampCoverCarousel(
-                            queue = playbackState.queue,
-                            currentIndex = playbackState.currentIndex,
-                            fallbackTrack = track,
-                            onSelectIndex = onSelectQueueIndex,
-                            modifier = Modifier
-                                .fillMaxHeight(0.92f)
-                                .aspectRatio(1f),
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            PowerampCoverCarousel(
+                                queue = playbackState.queue,
+                                currentIndex = playbackState.currentIndex,
+                                fallbackTrack = track,
+                                onSelectIndex = onSelectQueueIndex,
+                                contentHorizontalPadding = if (isCompactHeight) 6.dp else 12.dp,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .fillMaxHeight(if (isCompactHeight) 0.84f else 0.90f)
+                                    .aspectRatio(1f),
+                            )
+                            if (isCompactHeight) {
+                                LyricsBounceHint(
+                                    onClick = { showLyrics = true },
+                                    compact = true,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                        }
                         PlayerControlsColumn(
                             track = track,
                             playbackState = playbackState,
+                            compact = isCompactHeight,
                             onTogglePlayPause = onTogglePlayPause,
                             onSkipNext = onSkipNext,
                             onSkipPrevious = onSkipPrevious,
@@ -320,6 +355,7 @@ fun NowPlayingScreen(
                         PlayerControlsColumn(
                             track = track,
                             playbackState = playbackState,
+                            compact = false,
                             onTogglePlayPause = onTogglePlayPause,
                             onSkipNext = onSkipNext,
                             onSkipPrevious = onSkipPrevious,
@@ -334,13 +370,16 @@ fun NowPlayingScreen(
                 }
             }
 
-            // Subtle gently-bouncing "Lyrics" hint (no full-bar touch highlight)
-            LyricsBounceHint(
-                onClick = { showLyrics = true },
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(top = 4.dp, bottom = 6.dp),
-            )
+            if (!isCompactHeight) {
+                // Subtle gently-bouncing "Lyrics" hint (no full-bar touch highlight)
+                LyricsBounceHint(
+                    onClick = { showLyrics = true },
+                    compact = false,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(top = 4.dp, bottom = 6.dp),
+                )
+            }
         }
 
         // Dedicated left-edge swipe-right strip so dragging from left edge back feels instantaneous
@@ -444,6 +483,7 @@ private fun PowerampCoverCarousel(
     fallbackTrack: Track,
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    contentHorizontalPadding: androidx.compose.ui.unit.Dp = 12.dp,
 ) {
     val pages = if (queue.isNotEmpty()) queue else listOf(fallbackTrack)
     val safeIndex = currentIndex.coerceIn(0, pages.lastIndex)
@@ -464,15 +504,15 @@ private fun PowerampCoverCarousel(
         }
     }
 
-    // Sync external track changes (Next/Prev buttons or auto-advance) smoothly into pager
+    // Sync external track changes (Next/Prev buttons or auto-advance) smoothly into pager.
+    // Cancels & redirects seamlessly on rapid Next/Prev taps with zero stutter.
     LaunchedEffect(safeIndex, pages.size) {
-        if (pagerState.currentPage != safeIndex && !pagerState.isScrollInProgress) {
-            userInitiatedSwipe = false
+        if (pagerState.currentPage != safeIndex && !userInitiatedSwipe) {
             pagerState.animateScrollToPage(
                 page = safeIndex,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
+                animationSpec = tween(
+                    durationMillis = 320,
+                    easing = FastOutSlowInEasing,
                 ),
             )
         }
@@ -494,7 +534,8 @@ private fun PowerampCoverCarousel(
 
     HorizontalPager(
         state = pagerState,
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        key = { page -> "${pages[page].id}_$page" },
+        contentPadding = PaddingValues(horizontal = contentHorizontalPadding),
         pageSpacing = 12.dp,
         beyondViewportPageCount = 1,
         modifier = modifier,
@@ -532,6 +573,7 @@ private fun PowerampCoverCarousel(
 private fun PlayerControlsColumn(
     track: Track,
     playbackState: PlaybackUiState,
+    compact: Boolean,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -541,57 +583,95 @@ private fun PlayerControlsColumn(
     onOpenAudioOutputInfo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Track slide direction for fluid Poweramp-style directional metadata transition
+    var previousIndex by remember { mutableIntStateOf(playbackState.currentIndex) }
+    val slideDirection = if (playbackState.currentIndex >= previousIndex) 1 else -1
+    if (playbackState.currentIndex != previousIndex) {
+        previousIndex = playbackState.currentIndex
+    }
+
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            text = track.title,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        val subtitle = listOf(track.effectiveArtist, track.album)
-            .filter { it.isNotBlank() }
-            .joinToString(" — ")
-            .ifBlank { stringResource(R.string.unknown_artist) }
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Technical format pill (e.g. "FLAC · 24 bit · 96 kHz · 2840 kbps")
-        val techLine = AudioTextFormatter.formatTechnicalLine(track)
-        if (techLine.isNotBlank()) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable(onClick = onOpenAudioOutputInfo),
+        AnimatedContent(
+            targetState = track,
+            contentKey = { it.id },
+            transitionSpec = {
+                val enter = slideInHorizontally(
+                    animationSpec = tween(260, easing = FastOutSlowInEasing),
+                    initialOffsetX = { fullWidth -> (fullWidth / 5) * slideDirection },
+                ) + fadeIn(animationSpec = tween(220))
+                val exit = slideOutHorizontally(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    targetOffsetX = { fullWidth -> -(fullWidth / 5) * slideDirection },
+                ) + fadeOut(animationSpec = tween(160))
+                enter togetherWith exit
+            },
+            label = "now_playing_metadata",
+            modifier = Modifier.fillMaxWidth(),
+        ) { displayedTrack ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = techLine,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                    text = displayedTrack.title,
+                    style = if (compact) {
+                        MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                    } else {
+                        MaterialTheme.typography.headlineMedium
+                    },
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = if (compact) 12.dp else 20.dp),
                 )
+                Spacer(modifier = Modifier.height(if (compact) 2.dp else 3.dp))
+                val subtitle = listOf(displayedTrack.effectiveArtist, displayedTrack.album)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" — ")
+                    .ifBlank { stringResource(R.string.unknown_artist) }
+                Text(
+                    text = subtitle,
+                    style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = if (compact) 12.dp else 20.dp),
+                )
+                Spacer(modifier = Modifier.height(if (compact) 5.dp else 8.dp))
+
+                // Technical format pill (e.g. "FLAC · 24 bit · 96 kHz · 2840 kbps")
+                val techLine = AudioTextFormatter.formatTechnicalLine(displayedTrack)
+                if (techLine.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onOpenAudioOutputInfo),
+                    ) {
+                        Text(
+                            text = techLine,
+                            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(
+                                horizontal = if (compact) 12.dp else 14.dp,
+                                vertical = if (compact) 3.dp else 5.dp,
+                            ),
+                        )
+                    }
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
 
-        // Poweramp-style 120fps center-playhead scrolling waveform seek bar
+        // Poweramp-style 120fps center-playhead scrolling & morphing waveform seek bar
         ScrollingWaveformSeekBar(
             trackId = track.id,
             positionMs = playbackState.positionMs,
@@ -599,7 +679,8 @@ private fun PlayerControlsColumn(
             durationMs = playbackState.durationMs,
             isPlaying = playbackState.isPlaying,
             onSeekTo = onSeekTo,
-            barHeight = 72.dp,
+            barHeight = if (compact) 48.dp else 72.dp,
+            horizontalTimePadding = if (compact) 12.dp else 20.dp,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -614,7 +695,7 @@ private fun PlayerControlsColumn(
         }
 
         Box(
-            modifier = Modifier.height(22.dp),
+            modifier = Modifier.height(if (compact) 16.dp else 22.dp),
             contentAlignment = Alignment.Center,
         ) {
             androidx.compose.animation.AnimatedVisibility(
@@ -639,11 +720,16 @@ private fun PlayerControlsColumn(
             }
         }
 
-        // Transport controls
+        // Transport controls (strictly circular, never squished in compact landscape!)
+        val playButtonSize = if (compact) 52.dp else 68.dp
+        val playIconSize = if (compact) 30.dp else 38.dp
+        val skipButtonSize = if (compact) 44.dp else 52.dp
+        val skipIconSize = if (compact) 30.dp else 36.dp
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = if (compact) 4.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
@@ -653,6 +739,7 @@ private fun PlayerControlsColumn(
                     if (playbackState.shuffleEnabled) R.string.player_shuffle_on else R.string.player_shuffle_off,
                 ),
                 active = playbackState.shuffleEnabled,
+                compact = compact,
                 onClick = {
                     val nextEnabled = !playbackState.shuffleEnabled
                     modeFeedbackRes = if (nextEnabled) R.string.player_shuffle_on else R.string.player_shuffle_off
@@ -660,19 +747,19 @@ private fun PlayerControlsColumn(
                     onToggleShuffle()
                 },
             )
-            IconButton(onClick = onSkipPrevious, modifier = Modifier.size(52.dp)) {
+            IconButton(onClick = onSkipPrevious, modifier = Modifier.requiredSize(skipButtonSize)) {
                 Icon(
                     imageVector = Icons.Rounded.SkipPrevious,
                     contentDescription = stringResource(R.string.player_previous),
                     tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(skipIconSize),
                 )
             }
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
-                    .size(68.dp)
+                    .requiredSize(playButtonSize)
                     .clip(CircleShape)
                     .clickable(onClick = onTogglePlayPause),
             ) {
@@ -683,16 +770,16 @@ private fun PlayerControlsColumn(
                             if (playbackState.isPlaying) R.string.player_pause else R.string.player_play,
                         ),
                         tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(38.dp),
+                        modifier = Modifier.size(playIconSize),
                     )
                 }
             }
-            IconButton(onClick = onSkipNext, modifier = Modifier.size(52.dp)) {
+            IconButton(onClick = onSkipNext, modifier = Modifier.requiredSize(skipButtonSize)) {
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = stringResource(R.string.player_next),
                     tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(skipIconSize),
                 )
             }
             val (repeatIcon, repeatDescRes, repeatActive) = when (playbackState.repeatMode) {
@@ -704,6 +791,7 @@ private fun PlayerControlsColumn(
                 icon = repeatIcon,
                 contentDescription = stringResource(repeatDescRes),
                 active = repeatActive,
+                compact = compact,
                 onClick = {
                     val nextFeedback = when (playbackState.repeatMode) {
                         Player.REPEAT_MODE_OFF -> R.string.player_repeat_all
@@ -729,6 +817,7 @@ private fun TransportModeButton(
     icon: ImageVector,
     contentDescription: String,
     active: Boolean,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val iconColor by animateColorAsState(
@@ -747,15 +836,18 @@ private fun TransportModeButton(
         modifier = Modifier
             .clip(CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(
+                horizontal = if (compact) 8.dp else 10.dp,
+                vertical = if (compact) 4.dp else 6.dp,
+            ),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = iconColor,
-            modifier = Modifier.size(25.dp),
+            modifier = Modifier.size(if (compact) 22.dp else 25.dp),
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(if (compact) 3.dp else 4.dp))
         Box(
             modifier = Modifier
                 .size(4.5.dp)
@@ -774,13 +866,14 @@ private fun TransportModeButton(
 private fun LyricsBounceHint(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val infiniteTransition = rememberInfiniteTransition(label = "lyrics_hint_bounce")
     val idleFloatPx by infiniteTransition.animateFloat(
         initialValue = 0f,
-        targetValue = -4.5f,
+        targetValue = if (compact) -3f else -4.5f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
@@ -812,7 +905,10 @@ private fun LyricsBounceHint(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .padding(
+                horizontal = if (compact) 14.dp else 24.dp,
+                vertical = if (compact) 2.dp else 6.dp,
+            )
             .graphicsLayer {
                 translationY = with(density) { (idleFloatPx + pressLiftDp).dp.toPx() }
                 scaleX = pressScale
@@ -828,13 +924,13 @@ private fun LyricsBounceHint(
             imageVector = Icons.Rounded.KeyboardArrowUp,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(if (compact) 18.dp else 20.dp),
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = stringResource(R.string.lyrics_swipe_up_hint),
             style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 14.sp,
+                fontSize = if (compact) 13.sp else 14.sp,
                 fontWeight = FontWeight.Medium,
             ),
             color = tint,

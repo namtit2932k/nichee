@@ -1,6 +1,9 @@
 package com.namnh.nichee.feature.player
 
 import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -30,6 +33,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -99,6 +103,7 @@ internal fun computeInitialSmoothPositionMs(
  * - Fixed vertical playhead hairline in the center
  * - Vsync phase-locked sub-pixel conveyor scroll (zero 250ms IPC snaps, draw-phase only)
  * - Exact pixel-level progressive fill as each bar glides across the center playhead needle
+ * - Fluid vertical bar-height morph ("growing/shrinking columns") when switching tracks
  * - Instant 1:1 finger tracking when dragging left (forward) or right (rewind)
  */
 @Composable
@@ -117,11 +122,11 @@ fun ScrollingWaveformSeekBar(
     horizontalTimePadding: Dp = 20.dp,
 ) {
     val safeDuration = durationMs.coerceAtLeast(1L)
-    val bars = remember(trackId, safeDuration) { generateMusicalWaveform(trackId, BAR_COUNT) }
+    val bars = remember(trackId) { generateMusicalWaveform(trackId, BAR_COUNT) }
 
-    var isScrubbing by remember(trackId) { mutableStateOf(false) }
-    var scrubFraction by remember(trackId) { mutableFloatStateOf(0f) }
-    val smoothPosState = remember(trackId) {
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableFloatStateOf(0f) }
+    val smoothPosState = remember {
         mutableDoubleStateOf(
             computeInitialSmoothPositionMs(
                 positionMs = positionMs,
@@ -131,12 +136,54 @@ fun ScrollingWaveformSeekBar(
             ),
         )
     }
-    var seekGraceUntilElapsedMs by remember(trackId) { mutableLongStateOf(0L) }
+    var seekGraceUntilElapsedMs by remember { mutableLongStateOf(0L) }
+
+    // Track-switch fluid bar-height morph state (captures screen-relative slot heights across track switches)
+    var renderedTrackId by remember { mutableLongStateOf(trackId) }
+    var renderedBars by remember { mutableStateOf(bars) }
+    var renderedDuration by remember { mutableLongStateOf(safeDuration) }
+    var prevSlotAmps by remember { mutableStateOf<Map<Int, Float>>(emptyMap()) }
+    val barMorph = remember { Animatable(1f) }
 
     val latestPositionMs by rememberUpdatedState(positionMs)
     val latestUpdatedAtMs by rememberUpdatedState(positionUpdatedAtElapsedMs)
     val latestDuration by rememberUpdatedState(safeDuration)
     val latestOnSeekTo by rememberUpdatedState(onSeekTo)
+
+    LaunchedEffect(trackId) {
+        if (renderedTrackId != trackId) {
+            val prevFrac = (smoothPosState.doubleValue / renderedDuration.coerceAtLeast(1L).toDouble())
+                .toFloat()
+                .coerceIn(0f, 1f)
+            val prevCenterIdx = (prevFrac * (renderedBars.size - 1)).roundToInt()
+            val captured = HashMap<Int, Float>(160)
+            for (slot in -MORPH_SLOT_RADIUS..MORPH_SLOT_RADIUS) {
+                val idx = prevCenterIdx + slot
+                if (idx in renderedBars.indices) {
+                    captured[slot] = renderedBars[idx]
+                }
+            }
+            prevSlotAmps = captured
+            renderedTrackId = trackId
+            renderedBars = bars
+            renderedDuration = safeDuration
+            isScrubbing = false
+            seekGraceUntilElapsedMs = 0L
+            smoothPosState.doubleValue = computeInitialSmoothPositionMs(
+                positionMs = latestPositionMs,
+                positionUpdatedAtElapsedMs = latestUpdatedAtMs,
+                durationMs = safeDuration,
+                isPlaying = isPlaying,
+            )
+            barMorph.snapTo(0f)
+            barMorph.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = BAR_MORPH_DURATION_MS, easing = FastOutSlowInEasing),
+            )
+        } else {
+            renderedDuration = safeDuration
+        }
+    }
 
     // Keep static position synced while paused (e.g. external seek or session restore)
     LaunchedEffect(trackId, positionMs, isPlaying, isScrubbing) {
@@ -253,7 +300,7 @@ fun ScrollingWaveformSeekBar(
                 val minBarHeight = barWidthPx * 1.15f
                 val corner = CornerRadius(barWidthPx / 2f, barWidthPx / 2f)
 
-                // Read smoothPosState ONLY in the draw phase -> zero per-frame recomposition
+                // Read smoothPosState & barMorph ONLY in the draw phase -> zero per-frame recomposition
                 val displayFraction = if (isScrubbing) {
                     scrubFraction
                 } else {
@@ -262,72 +309,87 @@ fun ScrollingWaveformSeekBar(
 
                 val currentBarFloat = displayFraction * (bars.size - 1)
                 val visibleHalfBars = (centerX / barStepPx).toInt() + 2
-                val startIdx = (currentBarFloat.toInt() - visibleHalfBars).coerceAtLeast(0)
-                val endIdx = (currentBarFloat.toInt() + visibleHalfBars).coerceAtMost(bars.lastIndex)
+                val morphT = barMorph.value
 
-                for (i in startIdx..endIdx) {
-                    val xCenter = centerX + (i - currentBarFloat) * barStepPx
-                    val barLeft = xCenter - barWidthPx / 2f
-                    val barRight = xCenter + barWidthPx / 2f
-                    if (barRight < 0f || barLeft > width) continue
+                if (morphT < 0.999f) {
+                    // Fluid Poweramp-style vertical bar morphing across track changes
+                    val baseIdx = currentBarFloat.roundToInt()
+                    val subOffset = (baseIdx - currentBarFloat) * barStepPx
+                    for (slot in -visibleHalfBars..visibleHalfBars) {
+                        val xCenter = centerX + slot * barStepPx + subOffset
+                        val barLeft = xCenter - barWidthPx / 2f
+                        val barRight = xCenter + barWidthPx / 2f
+                        if (barRight < 0f || barLeft > width) continue
 
-                    val distRatio = (abs(xCenter - centerX) / centerX).coerceIn(0f, 1f)
-                    val edgeAlpha = (1f - (distRatio * distRatio * 0.45f)).coerceIn(0.35f, 1f)
+                        val prevAmp = prevSlotAmps[slot]
+                        val newIdx = baseIdx + slot
+                        val newAmp = if (newIdx in bars.indices) bars[newIdx] else null
+                        if (prevAmp == null && newAmp == null) continue
 
-                    val amp = bars[i]
-                    val barH = (minBarHeight + amp * (maxBarHeight - minBarHeight)).coerceAtMost(maxBarHeight)
-                    val barTop = centerY - barH / 2f
-                    val barSize = Size(barWidthPx, barH)
+                        val stagger = (abs(slot) * 0.011f).coerceAtMost(0.30f)
+                        val localT = ((morphT - stagger) / (1f - stagger)).coerceIn(0f, 1f)
+                        val eased = localT * localT * (3f - 2f * localT)
 
-                    val playedPaint = playedColor.copy(alpha = 0.36f * edgeAlpha)
-                    val upcomingPaint = upcomingColor.copy(alpha = 0.94f * edgeAlpha)
-
-                    when {
-                        barRight <= centerX -> {
-                            drawRoundRect(
-                                color = playedPaint,
-                                topLeft = Offset(barLeft, barTop),
-                                size = barSize,
-                                cornerRadius = corner,
-                            )
+                        val prevH = if (prevAmp != null) {
+                            (minBarHeight + prevAmp * (maxBarHeight - minBarHeight)).coerceAtMost(maxBarHeight)
+                        } else {
+                            0f
                         }
-                        barLeft >= centerX -> {
-                            drawRoundRect(
-                                color = upcomingPaint,
-                                topLeft = Offset(barLeft, barTop),
-                                size = barSize,
-                                cornerRadius = corner,
-                            )
+                        val newH = if (newAmp != null) {
+                            (minBarHeight + newAmp * (maxBarHeight - minBarHeight)).coerceAtMost(maxBarHeight)
+                        } else {
+                            0f
                         }
-                        else -> {
-                            // Column is passing through the playhead needle: darken pixel-by-pixel right up to centerX
-                            clipRect(
-                                left = barLeft - 1f,
-                                top = barTop - 1f,
-                                right = centerX,
-                                bottom = barTop + barH + 1f,
-                            ) {
-                                drawRoundRect(
-                                    color = playedPaint,
-                                    topLeft = Offset(barLeft, barTop),
-                                    size = barSize,
-                                    cornerRadius = corner,
-                                )
-                            }
-                            clipRect(
-                                left = centerX,
-                                top = barTop - 1f,
-                                right = barRight + 1f,
-                                bottom = barTop + barH + 1f,
-                            ) {
-                                drawRoundRect(
-                                    color = upcomingPaint,
-                                    topLeft = Offset(barLeft, barTop),
-                                    size = barSize,
-                                    cornerRadius = corner,
-                                )
-                            }
+                        val barH = prevH + (newH - prevH) * eased
+                        if (barH < 1f) continue
+
+                        val presenceAlpha = when {
+                            prevAmp != null && newAmp != null -> 1f
+                            newAmp != null -> eased
+                            else -> 1f - eased
                         }
+                        val distRatio = (abs(xCenter - centerX) / centerX).coerceIn(0f, 1f)
+                        val edgeAlpha = (1f - (distRatio * distRatio * 0.45f)).coerceIn(0.35f, 1f) * presenceAlpha
+
+                        drawSplitWaveformBar(
+                            barLeft = barLeft,
+                            barRight = barRight,
+                            barTop = centerY - barH / 2f,
+                            barWidth = barWidthPx,
+                            barHeight = barH,
+                            corner = corner,
+                            centerX = centerX,
+                            playedPaint = playedColor.copy(alpha = 0.36f * edgeAlpha),
+                            upcomingPaint = upcomingColor.copy(alpha = 0.94f * edgeAlpha),
+                        )
+                    }
+                } else {
+                    val startIdx = (currentBarFloat.toInt() - visibleHalfBars).coerceAtLeast(0)
+                    val endIdx = (currentBarFloat.toInt() + visibleHalfBars).coerceAtMost(bars.lastIndex)
+
+                    for (i in startIdx..endIdx) {
+                        val xCenter = centerX + (i - currentBarFloat) * barStepPx
+                        val barLeft = xCenter - barWidthPx / 2f
+                        val barRight = xCenter + barWidthPx / 2f
+                        if (barRight < 0f || barLeft > width) continue
+
+                        val distRatio = (abs(xCenter - centerX) / centerX).coerceIn(0f, 1f)
+                        val edgeAlpha = (1f - (distRatio * distRatio * 0.45f)).coerceIn(0.35f, 1f)
+
+                        val amp = bars[i]
+                        val barH = (minBarHeight + amp * (maxBarHeight - minBarHeight)).coerceAtMost(maxBarHeight)
+
+                        drawSplitWaveformBar(
+                            barLeft = barLeft,
+                            barRight = barRight,
+                            barTop = centerY - barH / 2f,
+                            barWidth = barWidthPx,
+                            barHeight = barH,
+                            corner = corner,
+                            centerX = centerX,
+                            playedPaint = playedColor.copy(alpha = 0.36f * edgeAlpha),
+                            upcomingPaint = upcomingColor.copy(alpha = 0.94f * edgeAlpha),
+                        )
                     }
                 }
 
@@ -367,6 +429,67 @@ fun ScrollingWaveformSeekBar(
     }
 }
 
+private fun DrawScope.drawSplitWaveformBar(
+    barLeft: Float,
+    barRight: Float,
+    barTop: Float,
+    barWidth: Float,
+    barHeight: Float,
+    corner: CornerRadius,
+    centerX: Float,
+    playedPaint: Color,
+    upcomingPaint: Color,
+) {
+    val barSize = Size(barWidth, barHeight)
+    when {
+        barRight <= centerX -> {
+            drawRoundRect(
+                color = playedPaint,
+                topLeft = Offset(barLeft, barTop),
+                size = barSize,
+                cornerRadius = corner,
+            )
+        }
+        barLeft >= centerX -> {
+            drawRoundRect(
+                color = upcomingPaint,
+                topLeft = Offset(barLeft, barTop),
+                size = barSize,
+                cornerRadius = corner,
+            )
+        }
+        else -> {
+            // Column is passing through the playhead needle: darken pixel-by-pixel right up to centerX
+            clipRect(
+                left = barLeft - 1f,
+                top = barTop - 1f,
+                right = centerX,
+                bottom = barTop + barHeight + 1f,
+            ) {
+                drawRoundRect(
+                    color = playedPaint,
+                    topLeft = Offset(barLeft, barTop),
+                    size = barSize,
+                    cornerRadius = corner,
+                )
+            }
+            clipRect(
+                left = centerX,
+                top = barTop - 1f,
+                right = barRight + 1f,
+                bottom = barTop + barHeight + 1f,
+            ) {
+                drawRoundRect(
+                    color = upcomingPaint,
+                    topLeft = Offset(barLeft, barTop),
+                    size = barSize,
+                    cornerRadius = corner,
+                )
+            }
+        }
+    }
+}
+
 private fun generateMusicalWaveform(trackId: Long, count: Int): FloatArray {
     val rng = Random(trackId * 31L + 17L)
     val phase1 = rng.nextDouble(0.0, PI * 2)
@@ -390,6 +513,8 @@ private fun generateMusicalWaveform(trackId: Long, count: Int): FloatArray {
 }
 
 private const val BAR_COUNT = 150
+private const val MORPH_SLOT_RADIUS = 80
+private const val BAR_MORPH_DURATION_MS = 400
 private const val HARD_RESYNC_DRIFT_MS = 350.0
 private const val PHASE_LOCK_WINDOW_MS = 400.0
 private const val MAX_RATE_CORRECTION = 0.08

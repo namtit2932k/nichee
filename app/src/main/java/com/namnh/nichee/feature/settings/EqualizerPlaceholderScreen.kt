@@ -25,13 +25,14 @@ import com.namnh.nichee.R
 @Composable
 fun EqualizerPlaceholderScreen(
     modifier: Modifier = Modifier,
+    isCompactHeight: Boolean = false,
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .padding(32.dp),
+            .padding(if (isCompactHeight) 16.dp else 32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -39,15 +40,19 @@ fun EqualizerPlaceholderScreen(
             imageVector = Icons.Rounded.GraphicEq,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(56.dp),
+            modifier = Modifier.size(if (isCompactHeight) 40.dp else 56.dp),
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(if (isCompactHeight) 10.dp else 16.dp))
         Text(
             text = stringResource(R.string.eq_coming_soon_title),
-            style = MaterialTheme.typography.headlineMedium,
+            style = if (isCompactHeight) {
+                MaterialTheme.typography.titleLarge
+            } else {
+                MaterialTheme.typography.headlineMedium
+            },
             color = MaterialTheme.colorScheme.primary,
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(if (isCompactHeight) 6.dp else 10.dp))
         Text(
             text = stringResource(R.string.eq_coming_soon_body),
             style = MaterialTheme.typography.bodyMedium,
