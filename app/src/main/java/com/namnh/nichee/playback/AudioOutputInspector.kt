@@ -66,8 +66,7 @@ class AudioOutputInspector(
         targetSampleRateHz: Int = 0,
         targetBitDepth: Int = 0,
     ): AudioOutputInfo {
-        val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        val activeDevice = selectPrimaryOutputDevice(outputs)
+        val activeDevice = resolveActiveMediaOutputDevice()
         val routeType = activeDevice?.let { classifyDevice(it) } ?: AudioRouteType.SPEAKER
         val deviceName = activeDevice?.productName?.toString().orEmpty()
 
@@ -108,19 +107,41 @@ class AudioOutputInspector(
         )
     }
 
-    private fun selectPrimaryOutputDevice(devices: Array<AudioDeviceInfo>): AudioDeviceInfo? {
-        val priority = listOf(
-            AudioRouteType.USB_DAC,
-            AudioRouteType.WIRED_HEADSET,
-            AudioRouteType.BLUETOOTH,
-            AudioRouteType.SPEAKER,
-            AudioRouteType.OTHER,
-        )
-        for (target in priority) {
-            val match = devices.firstOrNull { classifyDevice(it) == target }
-            if (match != null) return match
+    private fun resolveActiveMediaOutputDevice(): AudioDeviceInfo? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val routed = try {
+                audioManager.getAudioDevicesForAttributes(mediaAudioAttributes)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (routed.isNotEmpty()) {
+                return selectPrimaryOutputDevice(routed)
+            }
         }
-        return devices.firstOrNull()
+        return selectPrimaryOutputDevice(audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList())
+    }
+
+    private fun selectPrimaryOutputDevice(devices: List<AudioDeviceInfo>): AudioDeviceInfo? {
+        val candidates = devices.mapIndexed { index, device ->
+            AudioRouteCandidate(
+                index = index,
+                routeType = classifyDevice(device),
+                bluetoothTransport = classifyBluetoothTransport(device),
+            )
+        }
+        val preferred = BluetoothAudioPolicy.selectPreferredCandidate(candidates) ?: return devices.firstOrNull()
+        return devices.getOrNull(preferred.index)
+    }
+
+    private fun classifyBluetoothTransport(device: AudioDeviceInfo): BluetoothTransport = when (device.type) {
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> BluetoothTransport.A2DP
+        AudioDeviceInfo.TYPE_BLE_HEADSET,
+        AudioDeviceInfo.TYPE_BLE_SPEAKER,
+        AudioDeviceInfo.TYPE_BLE_BROADCAST,
+        -> BluetoothTransport.LE_AUDIO
+
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> BluetoothTransport.SCO
+        else -> BluetoothTransport.NONE
     }
 
     private fun classifyDevice(device: AudioDeviceInfo): AudioRouteType = when (device.type) {

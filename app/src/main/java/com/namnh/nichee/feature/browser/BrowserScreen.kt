@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -55,6 +57,8 @@ import com.namnh.nichee.core.ui.AlbumRow
 import com.namnh.nichee.core.ui.EmptyStateMessage
 import com.namnh.nichee.core.ui.NicheeMotion
 import com.namnh.nichee.core.ui.TrackRow
+import com.namnh.nichee.core.ui.nicheeFilterChipBorder
+import com.namnh.nichee.core.ui.nicheeFilterChipColors
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryGroup
@@ -264,119 +268,128 @@ fun BrowserScreen(
             if (pageState.trackCount == 0 && !pageState.scanProgress.isScanning) {
                 EmptyStateMessage(text = stringResource(R.string.library_empty, pageState.title))
             } else {
-                LazyColumn(
-                    state = pageListState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
-                ) {
-                    when (pageState.screenMode) {
-                        BrowserScreenMode.TREE -> {
-                            val tree = pageState.treeContent
-                            items(
-                                items = tree?.subfolders.orEmpty(),
-                                key = { "folder:${it.path}" },
-                            ) { folder ->
-                                val itemKey = "folder:${folder.path}"
-                                FolderRow(
-                                    folder = folder,
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val gridColumns = if (maxWidth >= 680.dp) 2 else 1
+                    LazyColumn(
+                        state = pageListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
+                    ) {
+                        when (pageState.screenMode) {
+                            BrowserScreenMode.TREE -> {
+                                val tree = pageState.treeContent
+                                responsiveGridItems(
+                                    items = tree?.subfolders.orEmpty(),
+                                    columns = gridColumns,
+                                    rowKeyPrefix = "folder_row",
+                                    itemKey = { it.path },
+                                ) { folder ->
+                                    val itemKey = "folder:${folder.path}"
+                                    FolderRow(
+                                        folder = folder,
+                                        isSelectionMode = pageState.isSelectionMode,
+                                        isSelected = itemKey in pageState.selectedKeys,
+                                        onClick = {
+                                            if (pageState.isSelectionMode) {
+                                                onToggleSelectKey(itemKey)
+                                            } else {
+                                                onOpenFolder(folder.path, currentScrollAnchor())
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (!pageState.isSelectionMode) {
+                                                folderMenuTarget = folder
+                                            }
+                                        },
+                                    )
+                                }
+                                trackListItems(
+                                    tracks = tree?.directTracks.orEmpty(),
+                                    activeTrackId = activeTrackId,
+                                    isPlaying = isPlaying,
                                     isSelectionMode = pageState.isSelectionMode,
-                                    isSelected = itemKey in pageState.selectedKeys,
-                                    onClick = {
-                                        if (pageState.isSelectionMode) {
-                                            onToggleSelectKey(itemKey)
-                                        } else {
-                                            onOpenFolder(folder.path, currentScrollAnchor())
-                                        }
-                                    },
-                                    onLongClick = {
-                                        if (!pageState.isSelectionMode) {
-                                            folderMenuTarget = folder
-                                        }
-                                    },
+                                    selectedKeys = pageState.selectedKeys,
+                                    onToggleSelectKey = onToggleSelectKey,
+                                    onPlayTracks = onPlayTracks,
+                                    onEditTrack = { editTrackTarget = it },
                                 )
                             }
-                            trackListItems(
-                                tracks = tree?.directTracks.orEmpty(),
-                                activeTrackId = activeTrackId,
-                                isPlaying = isPlaying,
-                                isSelectionMode = pageState.isSelectionMode,
-                                selectedKeys = pageState.selectedKeys,
-                                onToggleSelectKey = onToggleSelectKey,
-                                onPlayTracks = onPlayTracks,
-                                onEditTrack = { editTrackTarget = it },
-                            )
-                        }
 
-                        BrowserScreenMode.GROUPED_ALBUMS -> {
-                            items(
-                                items = pageState.albums,
-                                key = { "album:${it.id}" },
-                            ) { album ->
-                                val itemKey = "album:${album.id}"
-                                AlbumRow(
-                                    album = album,
+                            BrowserScreenMode.GROUPED_ALBUMS -> {
+                                responsiveGridItems(
+                                    items = pageState.albums,
+                                    columns = gridColumns,
+                                    rowKeyPrefix = "album_row",
+                                    itemKey = { it.id },
+                                ) { album ->
+                                    val itemKey = "album:${album.id}"
+                                    AlbumRow(
+                                        album = album,
+                                        isSelectionMode = pageState.isSelectionMode,
+                                        isSelected = itemKey in pageState.selectedKeys,
+                                        onClick = {
+                                            if (pageState.isSelectionMode) {
+                                                onToggleSelectKey(itemKey)
+                                            } else {
+                                                onOpenAlbum(album, currentScrollAnchor())
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (!pageState.isSelectionMode) {
+                                                editAlbumTarget = album
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+
+                            BrowserScreenMode.ALBUM_DETAIL -> {
+                                trackListItems(
+                                    tracks = pageState.activeAlbum?.tracks.orEmpty(),
+                                    activeTrackId = activeTrackId,
+                                    isPlaying = isPlaying,
                                     isSelectionMode = pageState.isSelectionMode,
-                                    isSelected = itemKey in pageState.selectedKeys,
-                                    onClick = {
-                                        if (pageState.isSelectionMode) {
-                                            onToggleSelectKey(itemKey)
-                                        } else {
-                                            onOpenAlbum(album, currentScrollAnchor())
-                                        }
-                                    },
-                                    onLongClick = {
-                                        if (!pageState.isSelectionMode) {
-                                            editAlbumTarget = album
-                                        }
-                                    },
+                                    selectedKeys = pageState.selectedKeys,
+                                    onToggleSelectKey = onToggleSelectKey,
+                                    onPlayTracks = onPlayTracks,
+                                    onEditTrack = { editTrackTarget = it },
                                 )
                             }
-                        }
 
-                        BrowserScreenMode.ALBUM_DETAIL -> {
-                            trackListItems(
-                                tracks = pageState.activeAlbum?.tracks.orEmpty(),
-                                activeTrackId = activeTrackId,
-                                isPlaying = isPlaying,
-                                isSelectionMode = pageState.isSelectionMode,
-                                selectedKeys = pageState.selectedKeys,
-                                onToggleSelectKey = onToggleSelectKey,
-                                onPlayTracks = onPlayTracks,
-                                onEditTrack = { editTrackTarget = it },
-                            )
-                        }
-
-                        BrowserScreenMode.ALL_TRACKS -> {
-                            trackListItems(
-                                tracks = pageState.flatTracks,
-                                activeTrackId = activeTrackId,
-                                isPlaying = isPlaying,
-                                isSelectionMode = pageState.isSelectionMode,
-                                selectedKeys = pageState.selectedKeys,
-                                onToggleSelectKey = onToggleSelectKey,
-                                onPlayTracks = onPlayTracks,
-                                onEditTrack = { editTrackTarget = it },
-                            )
-                        }
-
-                        BrowserScreenMode.CATEGORY_GROUPS -> {
-                            items(
-                                items = pageState.categoryGroups,
-                                key = { "group:${it.id}" },
-                            ) { group ->
-                                val itemKey = "group:${group.id}"
-                                CategoryGroupRow(
-                                    group = group,
+                            BrowserScreenMode.ALL_TRACKS -> {
+                                trackListItems(
+                                    tracks = pageState.flatTracks,
+                                    activeTrackId = activeTrackId,
+                                    isPlaying = isPlaying,
                                     isSelectionMode = pageState.isSelectionMode,
-                                    isSelected = itemKey in pageState.selectedKeys,
-                                    onClick = {
-                                        if (pageState.isSelectionMode) {
-                                            onToggleSelectKey(itemKey)
-                                        } else {
-                                            onOpenCategoryGroup(group, currentScrollAnchor())
-                                        }
-                                    },
+                                    selectedKeys = pageState.selectedKeys,
+                                    onToggleSelectKey = onToggleSelectKey,
+                                    onPlayTracks = onPlayTracks,
+                                    onEditTrack = { editTrackTarget = it },
                                 )
+                            }
+
+                            BrowserScreenMode.CATEGORY_GROUPS -> {
+                                responsiveGridItems(
+                                    items = pageState.categoryGroups,
+                                    columns = gridColumns,
+                                    rowKeyPrefix = "group_row",
+                                    itemKey = { it.id },
+                                ) { group ->
+                                    val itemKey = "group:${group.id}"
+                                    CategoryGroupRow(
+                                        group = group,
+                                        isSelectionMode = pageState.isSelectionMode,
+                                        isSelected = itemKey in pageState.selectedKeys,
+                                        onClick = {
+                                            if (pageState.isSelectionMode) {
+                                                onToggleSelectKey(itemKey)
+                                            } else {
+                                                onOpenCategoryGroup(group, currentScrollAnchor())
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -481,6 +494,37 @@ fun BrowserScreen(
             },
             onDismiss = { showSortDialog = false },
         )
+    }
+}
+
+private fun <T> LazyListScope.responsiveGridItems(
+    items: List<T>,
+    columns: Int,
+    rowKeyPrefix: String,
+    itemKey: (T) -> String,
+    itemContent: @Composable (T) -> Unit,
+) {
+    if (columns <= 1) {
+        items(items = items, key = { "$rowKeyPrefix:${itemKey(it)}" }) { item ->
+            itemContent(item)
+        }
+        return
+    }
+    val rows = items.chunked(columns)
+    items(
+        items = rows,
+        key = { row -> "$rowKeyPrefix:${itemKey(row.first())}" },
+    ) { rowItems ->
+        Row(modifier = Modifier.fillMaxWidth()) {
+            rowItems.forEach { item ->
+                Box(modifier = Modifier.weight(1f)) {
+                    itemContent(item)
+                }
+            }
+            repeat(columns - rowItems.size) {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+        }
     }
 }
 
@@ -608,8 +652,9 @@ private fun LibraryBrowseModeStrip(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(items, key = { it.first.name }) { (mode, labelRes) ->
+            val isSelected = selectedMode == mode
             FilterChip(
-                selected = selectedMode == mode,
+                selected = isSelected,
                 onClick = { onSelectMode(mode) },
                 label = {
                     Text(
@@ -617,10 +662,8 @@ private fun LibraryBrowseModeStrip(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
+                colors = nicheeFilterChipColors(),
+                border = nicheeFilterChipBorder(selected = isSelected),
             )
         }
     }

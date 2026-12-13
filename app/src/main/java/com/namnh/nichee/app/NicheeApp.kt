@@ -210,7 +210,8 @@ private fun NicheeMainContent(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavigationRail = maxWidth >= 600.dp
+        // Side NavigationRail for landscape phones & landscape tablets; full-bleed BottomBar for portrait phones & portrait tablets
+        val useNavigationRail = maxWidth >= 600.dp && maxWidth > maxHeight
         val isCompactHeight = maxHeight < 500.dp
         val isCompactLandscape = useNavigationRail && isCompactHeight
 
@@ -300,6 +301,7 @@ private fun NicheeMainContent(
                         onRescanLibrary = settingsViewModel::rescanLibrary,
                         onSelectReplayGain = settingsViewModel::setReplayGainMode,
                         onToggleBitPerfect = settingsViewModel::setBitPerfectEnabled,
+                        onToggleBluetoothAutoResume = settingsViewModel::setBluetoothAutoResumeEnabled,
                         onToggleOnlineLyrics = settingsViewModel::setOnlineLyricsEnabled,
                         onToggleNeteaseLyrics = settingsViewModel::setNeteaseLyricsEnabled,
                         onSelectThemeMode = settingsViewModel::setThemeMode,

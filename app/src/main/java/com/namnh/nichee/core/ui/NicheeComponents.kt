@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,8 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +38,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -42,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
+import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 
 /**
  * Shared circular Play/Pause transport button used in Now Playing and Lyrics (portrait & landscape).
@@ -57,24 +64,35 @@ fun PlayPauseCircleButton(
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
 ) {
-    Surface(
-        shape = CircleShape,
-        color = containerColor,
+    val tokens = LocalNicheeThemeTokens.current
+    val useGradient = containerColor == MaterialTheme.colorScheme.primary && tokens.playButtonGradient.size >= 2
+    val bgModifier = if (useGradient) {
+        Modifier.background(
+            Brush.linearGradient(
+                colors = tokens.playButtonGradient,
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+            ),
+        )
+    } else {
+        Modifier.background(containerColor)
+    }
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .requiredSize(buttonSize)
             .clip(CircleShape)
+            .then(bgModifier)
             .clickable(onClick = onClick),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = stringResource(
-                    if (isPlaying) R.string.player_pause else R.string.player_play,
-                ),
-                tint = contentColor,
-                modifier = Modifier.size(iconSize),
-            )
-        }
+        Icon(
+            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            contentDescription = stringResource(
+                if (isPlaying) R.string.player_pause else R.string.player_play,
+            ),
+            tint = contentColor,
+            modifier = Modifier.size(iconSize),
+        )
     }
 }
 
@@ -123,33 +141,92 @@ fun NicheeCircleIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
+    accentFilled: Boolean = false,
     size: Dp = 38.dp,
     iconSize: Dp = 20.dp,
 ) {
-    Surface(
-        shape = CircleShape,
-        color = if (highlighted) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-        },
+    val tokens = LocalNicheeThemeTokens.current
+    val cs = MaterialTheme.colorScheme
+    val bgModifier = when {
+        accentFilled && tokens.playButtonGradient.size >= 2 -> Modifier.background(
+            Brush.linearGradient(
+                colors = tokens.playButtonGradient,
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+            ),
+        )
+
+        accentFilled -> Modifier.background(cs.primary)
+        highlighted -> Modifier.background(cs.primaryContainer)
+        else -> Modifier.background(cs.surfaceVariant.copy(alpha = 0.85f))
+    }
+    val tint = when {
+        accentFilled -> cs.onPrimary
+        highlighted -> cs.onPrimaryContainer
+        else -> cs.onBackground
+    }
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
             .clip(CircleShape)
+            .then(bgModifier)
             .clickable(onClick = onClick),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = if (highlighted) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onBackground
-                },
-                modifier = Modifier.size(iconSize),
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/**
+ * Unified FilterChip styling across Library browse strip and Settings selectors so selected chips
+ * always match the active theme's accent container, label, and subtle accent outline.
+ */
+@Composable
+fun nicheeFilterChipColors(): SelectableChipColors {
+    val cs = MaterialTheme.colorScheme
+    return FilterChipDefaults.filterChipColors(
+        selectedContainerColor = cs.primaryContainer,
+        selectedLabelColor = cs.onPrimaryContainer,
+        containerColor = Color.Transparent,
+        labelColor = cs.onSurfaceVariant,
+    )
+}
+
+@Composable
+fun nicheeFilterChipBorder(selected: Boolean): BorderStroke {
+    val cs = MaterialTheme.colorScheme
+    return BorderStroke(
+        width = 1.dp,
+        color = if (selected) cs.primary.copy(alpha = 0.55f) else cs.outline,
+    )
+}
+
+/**
+ * Draw-phase subtle top ambient glow used by signature themes (zero recompositions, transparent on OLED/Light).
+ */
+@Composable
+fun Modifier.nicheeAmbientBackdrop(glowHeightDp: Dp = 260.dp): Modifier {
+    val glow = LocalNicheeThemeTokens.current.screenTopGlow
+    if (glow == Color.Transparent) return this
+    return this.drawBehind {
+        val h = glowHeightDp.toPx().coerceAtMost(size.height)
+        drawRect(
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to glow.copy(alpha = 0.65f),
+                    0.48f to glow.copy(alpha = 0.22f),
+                    1.0f to Color.Transparent,
+                ),
+                startY = 0f,
+                endY = h,
+            ),
+            size = size.copy(height = h),
+        )
     }
 }
 

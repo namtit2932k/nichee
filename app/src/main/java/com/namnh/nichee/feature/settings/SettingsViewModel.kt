@@ -22,6 +22,7 @@ data class SettingsUiState(
     val scanProgress: ScanProgress = ScanProgress(),
     val replayGainMode: ReplayGainMode = ReplayGainMode.OFF,
     val bitPerfectEnabled: Boolean = false,
+    val bluetoothAutoResumeEnabled: Boolean = false,
     val onlineLyricsEnabled: Boolean = true,
     val neteaseLyricsEnabled: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
@@ -48,9 +49,10 @@ class SettingsViewModel(
                 libraryPreferences.onlineLyricsEnabled,
                 libraryPreferences.neteaseLyricsEnabled,
                 libraryPreferences.themeMode,
+                libraryPreferences.bluetoothAutoResumeEnabled,
                 folderFilterFlow,
-            ) { online, netease, theme, folderFilter ->
-                UiPrefsBundle(online, netease, theme, folderFilter.first, folderFilter.second)
+            ) { online, netease, theme, btAutoResume, folderFilter ->
+                UiPrefsBundle(online, netease, theme, btAutoResume, folderFilter.first, folderFilter.second)
             }
 
             combine(
@@ -74,6 +76,7 @@ class SettingsViewModel(
                     scanProgress = values[3] as ScanProgress,
                     replayGainMode = values[4] as ReplayGainMode,
                     bitPerfectEnabled = values[5] as Boolean,
+                    bluetoothAutoResumeEnabled = uiPrefs.bluetoothAutoResume,
                     onlineLyricsEnabled = uiPrefs.onlineLyrics,
                     neteaseLyricsEnabled = uiPrefs.neteaseLyrics,
                     themeMode = uiPrefs.themeMode,
@@ -100,6 +103,10 @@ class SettingsViewModel(
 
     fun setBitPerfectEnabled(enabled: Boolean) {
         viewModelScope.launch { libraryPreferences.setBitPerfectEnabled(enabled) }
+    }
+
+    fun setBluetoothAutoResumeEnabled(enabled: Boolean) {
+        viewModelScope.launch { libraryPreferences.setBluetoothAutoResumeEnabled(enabled) }
     }
 
     fun setOnlineLyricsEnabled(enabled: Boolean) {
@@ -132,6 +139,7 @@ class SettingsViewModel(
         val onlineLyrics: Boolean,
         val neteaseLyrics: Boolean,
         val themeMode: AppThemeMode,
+        val bluetoothAutoResume: Boolean,
         val folderNodes: List<FolderFilterNode>,
         val excludedFolders: Set<String>,
     )

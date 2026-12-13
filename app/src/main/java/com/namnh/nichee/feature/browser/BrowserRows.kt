@@ -20,6 +20,7 @@ import com.namnh.nichee.R
 import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.ui.MediaListRow
 import com.namnh.nichee.core.ui.TrackArtwork
+import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.LibraryCategoryGroup
 
@@ -39,7 +40,7 @@ fun FolderRow(
         leading = {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(66.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
@@ -48,14 +49,15 @@ fun FolderRow(
                     TrackArtwork(
                         trackUri = folder.coverTrackUri,
                         contentDescription = folder.name,
-                        size = 56.dp,
+                        size = 66.dp,
+                        iconSize = 26.dp,
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Folder,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(30.dp),
                     )
                 }
             }
@@ -78,7 +80,8 @@ fun FolderRow(
         Text(
             text = AudioTextFormatter.formatDuration(folder.totalDurationMs),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+            color = LocalNicheeThemeTokens.current.staticMetaColor
+                ?: MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
         )
     }
 }
@@ -98,8 +101,8 @@ fun CategoryGroupRow(
             TrackArtwork(
                 trackUri = group.coverTrackUri,
                 contentDescription = group.title,
-                size = 52.dp,
-                iconSize = 24.dp,
+                size = 62.dp,
+                iconSize = 26.dp,
             )
         },
     ) {
@@ -120,7 +123,8 @@ fun CategoryGroupRow(
         Text(
             text = AudioTextFormatter.formatDuration(group.totalDurationMs),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+            color = LocalNicheeThemeTokens.current.staticMetaColor
+                ?: MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
         )
     }
 }

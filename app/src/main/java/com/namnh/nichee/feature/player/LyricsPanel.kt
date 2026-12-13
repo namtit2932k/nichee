@@ -79,6 +79,7 @@ import com.namnh.nichee.core.ui.EmptyStateMessage
 import com.namnh.nichee.core.ui.NicheePillButton
 import com.namnh.nichee.core.ui.PlayPauseCircleButton
 import com.namnh.nichee.core.ui.SheetDragHandle
+import com.namnh.nichee.core.ui.nicheeAmbientBackdrop
 import com.namnh.nichee.core.ui.rememberDismissibleOverlaySheetState
 import com.namnh.nichee.core.ui.sheetVerticalDismissDrag
 import com.namnh.nichee.data.lyrics.LyricsCandidate
@@ -146,6 +147,7 @@ fun LyricsPanel(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                .nicheeAmbientBackdrop()
                 .safeDrawingPadding(),
         ) {
             val isCompactHeight = maxHeight < 500.dp

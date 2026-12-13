@@ -50,6 +50,7 @@ import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.NicheeCircleIconButton
 import com.namnh.nichee.core.ui.NicheePillButton
 import com.namnh.nichee.core.ui.TrackArtwork
+import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.data.library.FolderViewMode
 import com.namnh.nichee.domain.AudioTextFormatter
 
@@ -107,7 +108,7 @@ fun BrowserHeader(
                             Icon(
                                 imageVector = Icons.Rounded.ArrowUpward,
                                 contentDescription = stringResource(R.string.action_up),
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.onBackground,
                                 modifier = Modifier.size(15.dp),
                             )
                             Spacer(modifier = Modifier.width(5.dp))
@@ -147,16 +148,15 @@ fun BrowserHeader(
                     }
 
                     NicheeCircleIconButton(
-                        icon = Icons.Rounded.Shuffle,
-                        contentDescription = stringResource(R.string.action_shuffle),
-                        onClick = onShuffleAll,
-                        highlighted = true,
-                    )
-                    NicheeCircleIconButton(
                         icon = Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(R.string.action_play),
                         onClick = onPlayAll,
-                        highlighted = true,
+                        accentFilled = true,
+                    )
+                    NicheeCircleIconButton(
+                        icon = Icons.Rounded.Shuffle,
+                        contentDescription = stringResource(R.string.action_shuffle),
+                        onClick = onShuffleAll,
                     )
                     NicheeCircleIconButton(
                         icon = Icons.Rounded.Search,
@@ -193,6 +193,12 @@ fun BrowserHeader(
 
     val bgColor = MaterialTheme.colorScheme.background
     val surfaceColor = MaterialTheme.colorScheme.surface
+    val tokens = LocalNicheeThemeTokens.current
+    val topScrimColor = if (tokens.screenTopGlow != androidx.compose.ui.graphics.Color.Transparent) {
+        tokens.screenTopGlow.copy(alpha = 0.62f)
+    } else {
+        bgColor.copy(alpha = 0.52f)
+    }
 
     Box(
         modifier = modifier
@@ -228,7 +234,7 @@ fun BrowserHeader(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                bgColor.copy(alpha = 0.52f),
+                                topScrimColor,
                                 bgColor.copy(alpha = 0.72f),
                                 bgColor,
                             ),
@@ -268,7 +274,7 @@ fun BrowserHeader(
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
                             contentDescription = stringResource(R.string.action_up),
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -329,7 +335,7 @@ fun BrowserHeader(
                             AudioTextFormatter.formatDuration(state.totalDurationMs),
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = tokens.staticMetaColor ?: MaterialTheme.colorScheme.primary,
                     )
                 }
             }
@@ -350,16 +356,15 @@ fun BrowserHeader(
                     )
                 } else {
                     NicheeCircleIconButton(
-                        icon = Icons.Rounded.Shuffle,
-                        contentDescription = stringResource(R.string.action_shuffle),
-                        onClick = onShuffleAll,
-                        highlighted = true,
-                    )
-                    NicheeCircleIconButton(
                         icon = Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(R.string.action_play),
                         onClick = onPlayAll,
-                        highlighted = true,
+                        accentFilled = true,
+                    )
+                    NicheeCircleIconButton(
+                        icon = Icons.Rounded.Shuffle,
+                        contentDescription = stringResource(R.string.action_shuffle),
+                        onClick = onShuffleAll,
                     )
                     NicheeCircleIconButton(
                         icon = Icons.Rounded.Search,

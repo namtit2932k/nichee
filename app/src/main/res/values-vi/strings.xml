@@ -90,8 +90,10 @@
 
     <!-- Menu, Settings & Audio Output -->
     <string name="menu_title">Cài đặt &amp; Âm thanh</string>
-    <string name="menu_theme_section">Giao diện</string>
-    <string name="theme_dark_oled">Tối (OLED)</string>
+    <string name="menu_display_language_section">Hiển thị</string>
+    <string name="menu_theme_section">Chủ đề</string>
+    <string name="theme_orange_dark">nichee (Cam)</string>
+    <string name="theme_dark_oled">Tối</string>
     <string name="theme_light">Sáng</string>
     <string name="theme_system">Theo thiết bị</string>
     <string name="menu_language_section">Ngôn ngữ</string>
@@ -141,7 +143,9 @@
     <string name="output_bit_perfect_old_api">Tính năng này cần Android 14 trở lên.</string>
     <string name="output_usb_formats_show">Xem chi tiết kỹ thuật DAC (%1$d định dạng) ▾</string>
     <string name="output_usb_formats_hide">Ẩn chi tiết kỹ thuật DAC ▴</string>
-    <string name="output_bluetooth_note">Chất lượng qua Bluetooth phụ thuộc vào chuẩn kết nối của tai nghe và điện thoại.</string>
+    <string name="output_bluetooth_note">Đang phát ở chất lượng tốt nhất mà tai nghe Bluetooth của bạn hỗ trợ.</string>
+    <string name="output_bt_auto_resume_title">Tự phát tiếp khi kết nối Bluetooth</string>
+    <string name="output_bt_auto_resume_subtitle">Tự động phát tiếp bài đang nghe khi kết nối lại tai nghe Bluetooth. Khi ngắt kết nối, nhạc luôn tự tạm dừng.</string>
 
     <!-- Lyrics -->
     <string name="lyrics_title">Lời bài hát</string>

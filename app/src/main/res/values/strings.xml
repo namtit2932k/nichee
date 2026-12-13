@@ -90,8 +90,10 @@
 
     <!-- Menu, Settings & Audio Output (Plain non-tech English) -->
     <string name="menu_title">Settings &amp; Sound</string>
-    <string name="menu_theme_section">Appearance</string>
-    <string name="theme_dark_oled">Dark (OLED)</string>
+    <string name="menu_display_language_section">Display</string>
+    <string name="menu_theme_section">Theme</string>
+    <string name="theme_orange_dark">nichee (Orange)</string>
+    <string name="theme_dark_oled">Dark</string>
     <string name="theme_light">Light</string>
     <string name="theme_system">System</string>
     <string name="menu_language_section">Language</string>
@@ -141,7 +143,9 @@
     <string name="output_bit_perfect_old_api">Requires Android 14 or newer.</string>
     <string name="output_usb_formats_show">View DAC technical details (%1$d formats) ▾</string>
     <string name="output_usb_formats_hide">Hide DAC technical details ▴</string>
-    <string name="output_bluetooth_note">Bluetooth audio quality depends on the wireless codec supported by your headphones and phone.</string>
+    <string name="output_bluetooth_note">Playing at the highest quality your Bluetooth headphones support.</string>
+    <string name="output_bt_auto_resume_title">Resume when Bluetooth connects</string>
+    <string name="output_bt_auto_resume_subtitle">Automatically continue playback when your Bluetooth headphones reconnect. Playback always pauses when disconnected.</string>
 
     <!-- Lyrics -->
     <string name="lyrics_title">Lyrics</string>

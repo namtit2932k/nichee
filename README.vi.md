@@ -6,7 +6,7 @@
 
 # nichee
 
-**Trình phát nhạc nội bộ gọn nhẹ, không quảng cáo cho Android. Dung lượng chỉ khoảng 4 MB.**
+**Trình phát nhạc nội bộ gọn nhẹ, không quảng cáo, không cần tài khoản cho Android.**
 
 <p>
   <b>🌐 Ngôn ngữ:</b> <a href="README.md">English</a> · <b>Tiếng Việt</b>
@@ -15,8 +15,8 @@
 <p>
   <a href="https://github.com/namtit2932k/nichee/releases/latest"><img src="https://img.shields.io/github/v/release/namtit2932k/nichee?style=flat-square&color=D9A690&labelColor=221916&label=Tải%20về" alt="Bản mới nhất" /></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-EFE0D8?style=flat-square&labelColor=221916" alt="Android 7.0+" />
-  <img src="https://img.shields.io/badge/Dung%20lượng-~4%20MB-D9A690?style=flat-square&labelColor=221916" alt="Dung lượng ~4 MB" />
-  <img src="https://img.shields.io/badge/Không%20quảng%20cáo-EFE0D8?style=flat-square&labelColor=221916" alt="Không quảng cáo" />
+  <img src="https://img.shields.io/badge/Âm%20thanh-FLAC%20gốc-D9A690?style=flat-square&labelColor=221916" alt="Âm thanh FLAC gốc" />
+  <img src="https://img.shields.io/badge/Riêng%20tư-Không%20quảng%20cáo-EFE0D8?style=flat-square&labelColor=221916" alt="Không quảng cáo" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/Giấy%20phép-MIT-D9A690?style=flat-square&labelColor=221916" alt="MIT License" /></a>
 </p>
 
@@ -24,7 +24,7 @@
   <a href="#-tải-về">⬇️ Tải về</a> ·
   <a href="#-tính-năng-chính">✨ Tính năng</a> ·
   <a href="#-ảnh-chụp-thực-tế">📱 Ảnh chụp</a> ·
-  <a href="#-hỗ-trợ-dac-rời-usb-c">🎧 DAC rời</a>
+  <a href="#-âm-thanh-chất-lượng-cao-trên-mọi-thiết-bị">🎧 Chất lượng âm thanh</a>
 </p>
 
 </div>
@@ -52,10 +52,10 @@ Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trê
 - Nhấn giữ **album** hoặc **bài hát** để chỉnh lại tên bài, ca sĩ, năm hoặc thể loại.
 - Mọi chỉnh sửa chỉ lưu riêng bên trong nichee. File nhạc và thư mục gốc trên máy luôn nguyên vẹn.
 
-### 🎵 Giao diện đen OLED, hỗ trợ đầy đủ màn hình ngang
-- Chuyển đổi dễ dàng giữa **Tối (OLED đen tuyệt đối)**, **Sáng** và **Theo thiết bị**.
+### 🎵 Giao diện tinh gọn, nhiều chủ đề và hỗ trợ trọn vẹn Tablet
+- Chuyển đổi dễ dàng giữa **nichee (Cam đen)**, **Tối** (đen sâu), **Sáng** và **Theo thiết bị**.
 - Thanh tua dạng sóng âm trượt mượt và vuốt bìa album chuyển bài êm.
-- Thiết kế đầy đủ cho **màn hình xoay ngang** trên cả điện thoại lẫn máy tính bảng.
+- Bố cục thích ứng cho cả điện thoại, máy tính bảng và màn hình xoay ngang.
 - Có sẵn **Tiếng Anh** và **Tiếng Việt** trong Cài đặt.
 
 ### 🎤 Lời bài hát chạy theo nhạc
@@ -63,8 +63,9 @@ Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trê
 - Tuỳ chọn tự tìm lời trên mạng rồi lưu sẵn vào máy để lần sau nghe không cần Internet.
 - Có thể tắt hoàn toàn tìm lời online trong Cài đặt nếu muốn dùng offline 100%.
 
-### 🎧 Âm thanh sạch cho tai nghe & DAC rời USB-C
+### 🎧 Tối ưu cho Bluetooth, tai nghe dây và DAC rời USB-C
 - Phát FLAC chất lượng cao tới 24-bit / 192 kHz, chuyển bài liền mạch không ngắt quãng và tuỳ chọn cân bằng âm lượng giữa các bài.
+- Hỗ trợ đầy đủ nút điều khiển trên tai nghe Bluetooth (kể cả đánh thức phát tiếp từ nền), tự tạm dừng khi ngắt kết nối và tuỳ chọn tự phát tiếp khi kết nối lại.
 - Trên Android 14+, giữ nguyên chuẩn âm thanh gốc khi cắm DAC rời USB-C thay vì để điện thoại tự đổi về 48 kHz.
 
 ---
@@ -88,21 +89,21 @@ Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trê
 
 ---
 
-## 🎧 Hỗ trợ DAC rời USB-C
+## 🎧 Âm thanh chất lượng cao trên mọi thiết bị
 
-Đã kiểm chứng trên Android 14+ với các dòng DAC rời USB-C hỗ trợ Hi-Res PCM:
+nichee tự động tối ưu đường truyền âm thanh ở mức cao nhất mà thiết bị của bạn hỗ trợ:
 
-| File nhạc gốc | Truyền ra DAC rời | Giữ nguyên chất lượng gốc? |
+| Thiết bị kết nối | Cách nichee xử lý âm thanh | Điểm nổi bật |
 |---|---|---|
-| FLAC chuẩn CD (`16-bit · 44.1 kHz`) | **`44.1 kHz · 16-bit`** | ✅ Có |
-| FLAC Hi-Res (`24-bit · 96 kHz`) | **`96 kHz · 24-bit`** | ✅ Có |
-| FLAC Studio Master (`24-bit · 192 kHz`) | **`192 kHz · 24-bit`** | ✅ Có |
+| **DAC rời USB-C** | Xuất trực tiếp đúng tần số và độ sâu bit gốc (`44.1 / 96 / 192 kHz`, tới `24-bit`) trên Android 14+ | ✅ Giữ nguyên chất lượng gốc, không bị hạ về 48 kHz |
+| **Tai nghe Bluetooth** (`LDAC`, `aptX`, `AAC`, `SBC`) | Giải mã FLAC ở chuẩn 32-bit float đưa thẳng vào đường âm thanh chính xác cao của Android | ✅ Âm thanh sạch chi tiết, đủ nút điều khiển tai nghe, tự tạm dừng & tuỳ chọn tự phát tiếp |
+| **Tai nghe dây & Loa máy** | Phát FLAC liền mạch không ngắt quãng lên tới `24-bit / 192 kHz` | ✅ Chất âm mộc nguyên bản, tuỳ chọn cân bằng âm lượng |
 
 ---
 
 ## ⬇️ Tải về
 
-1. Vào trang [**Bản mới nhất**](https://github.com/namtit2932k/nichee/releases/latest) và tải tệp `.apk` (~4 MB).
+1. Vào trang [**Bản mới nhất**](https://github.com/namtit2932k/nichee/releases/latest) và tải tệp `.apk`.
 2. Chạm vào tệp vừa tải trên điện thoại (**Android 7.0 trở lên**) để cài đặt.
 3. Cấp quyền đọc nhạc khi ứng dụng hỏi. nichee chỉ đọc, không sửa hay xoá tệp.
 4. Trên các máy có chế độ tiết kiệm pin gắt, hãy đặt **Pin > Không hạn chế** cho nichee để tắt màn hình nghe lâu không bị ngắt.

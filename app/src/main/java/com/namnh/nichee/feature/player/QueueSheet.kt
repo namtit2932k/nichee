@@ -2,6 +2,7 @@ package com.namnh.nichee.feature.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -102,12 +103,15 @@ fun QueueBottomSheet(
                             TrackArtwork(
                                 trackUri = track.contentUri,
                                 contentDescription = track.title,
-                                size = 40.dp,
-                                iconSize = 18.dp,
+                                size = 48.dp,
+                                iconSize = 20.dp,
                                 cacheKey = track.albumCoverCacheKey(),
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 Text(
                                     text = track.title,
                                     style = if (isCurrent) {

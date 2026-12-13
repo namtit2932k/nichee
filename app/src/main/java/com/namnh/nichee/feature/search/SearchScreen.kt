@@ -35,6 +35,7 @@ import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.AlbumRow
 import com.namnh.nichee.core.ui.EmptyStateMessage
 import com.namnh.nichee.core.ui.TrackRow
+import com.namnh.nichee.core.ui.nicheeAmbientBackdrop
 import com.namnh.nichee.domain.LibrarySearchResult
 
 @Composable
@@ -56,6 +57,7 @@ fun SearchScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .nicheeAmbientBackdrop()
             .statusBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -80,7 +82,7 @@ fun SearchScreen(
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
             trailingIcon = {

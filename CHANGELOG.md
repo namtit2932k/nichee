@@ -1,4 +1,17 @@
 # Changelog
+## v1.5.6 (2026-12-13)
+- **Giao diện signature Cam / Đen (`nichee Orange`) & bộ chọn Chủ đề / Ngôn ngữ gọn gàng:**
+  - Bổ sung chủ đề signature **`nichee (Orange)` / `nichee (Cam)`** phối nền than obsidian ấm + gradient ánh sáng trầm có chiều sâu trên Đang phát, Header, MiniPlayer, Cài đặt, Tìm kiếm và Lời bài hát cùng điểm nhấn cam cháy đúng trọng tâm 85/12/3 (chế độ **Tối / Dark** vẫn giữ đen tuyệt đối).
+  - Gộp **Chủ đề** và **Ngôn ngữ** vào 1 thẻ **`Display`** (*Hiển thị*) mở bảng chọn trượt (`SettingsOptionPickerSheet`) kèm chấm màu sắc nét để sẵn sàng mở rộng nhiều theme và ngôn ngữ về sau; rút gọn tên `Dark (OLED)` thành `Dark` (*Tối*).
+- **Nâng cấp trọn vẹn trải nghiệm tai nghe Bluetooth (đã kiểm chứng thực tế trên máy thật với cả AAC & LDAC 96 kHz):**
+  - Đăng ký `MediaButtonReceiver` và triển khai `MediaSession.Callback.onPlaybackResumption()` để nút Play trên tai nghe Bluetooth đánh thức và phát tiếp đúng bài nghe dở cả khi app đã dừng nền; đồng bộ đầy đủ metadata AVRCP (`PlaybackMediaItemMapper`) cho tai nghe, đồng hồ và màn hình xe.
+  - Nhận diện chính xác đường ra media thực tế (`getAudioDevicesForAttributes` trên Android 13+, ưu tiên A2DP/LE Audio hơn SCO), tự tạm dừng tức thì khi ngắt kết nối tai nghe và thêm tuỳ chọn **Tự phát tiếp khi kết nối Bluetooth** (đợi `800 ms` cho luồng ổn định).
+  - Xác minh chuỗi Hi-Res end-to-end khi phát FLAC 24-bit/96 kHz qua LDAC: `PCM 32-bit float @ 96 kHz` → mixer `96000 Hz / 32-bit` → `LDAC 32-bit / 96 kHz`, 0 underruns.
+- **Sửa bố cục Tablet dọc & ngang + phóng to ảnh bìa danh sách:**
+  - Sửa lỗi Tablet cầm dọc bị ép dùng layout ngang: Now Playing giữ bố cục dọc bìa lớn căn giữa (tối đa `520dp`), giữ Bottom Bar tràn 2 mép không cắt header, `NavigationRail` trên Tablet ngang gom gọn căn giữa, và chia lưới **2 cột** tự động cho Thư mục / Album khi bề rộng `>= 680dp`.
+  - Tăng kích thước ảnh bìa danh sách (`48dp → 62dp` cho bài hát, `56dp → 66dp` cho album/thư mục, `40dp → 48dp` cho hàng đợi) và giãn thoáng `4dp` giữa các dòng chữ.
+- **Cập nhật thương hiệu README & Banner:** đồng bộ logo app icon lên banner, đổi phụ đề thành `FAST OFFLINE PLAYER · NO ADS · PURE SOUND`, chuẩn hoá toàn bộ badge có đủ tiêu đề và mở rộng mục chất lượng âm thanh cho mọi chuẩn kết nối (USB-C DAC, Bluetooth, tai nghe dây).
+
 ## v1.5.5 (2026-12-13)
 - **Tối ưu responsive toàn bộ ứng dụng cho mọi kích cỡ điện thoại & máy tính bảng:**
   - `NowPlayingScreen` tính toán kích thước ảnh bìa động theo cả chiều rộng lẫn chiều cao (`computeNowPlayingLayoutMetrics` + unit test) để máy `16:9`, `19.5:9`, `20:9`, chia đôi màn hình, xoay ngang và tablet đều cân đối, không bao giờ ép bẹp hay cắt mất nút.

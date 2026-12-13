@@ -1,9 +1,12 @@
 package com.namnh.nichee.feature.player
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,7 +19,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.core.ui.albumCoverCacheKey
+import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.playback.PlaybackPositionState
 import com.namnh.nichee.playback.PlaybackUiState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +54,12 @@ fun MiniPlayerBar(
     val track = playbackState.currentTrack ?: return
 
     val cornerRadius = if (compact) 12.dp else 14.dp
+    val tokens = LocalNicheeThemeTokens.current
+    val cardGradientModifier = if (tokens.miniPlayerGradient.size >= 2) {
+        Modifier.background(Brush.horizontalGradient(tokens.miniPlayerGradient))
+    } else {
+        Modifier
+    }
     Surface(
         shape = RoundedCornerShape(cornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -64,7 +74,7 @@ fun MiniPlayerBar(
             .clip(RoundedCornerShape(cornerRadius))
             .clickable(onClick = onOpenNowPlaying),
     ) {
-        Column {
+        Column(modifier = cardGradientModifier) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -132,7 +142,7 @@ fun MiniPlayerBar(
                         contentDescription = stringResource(
                             if (playbackState.isPlaying) R.string.player_pause else R.string.player_play,
                         ),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(if (compact) 24.dp else 28.dp),
                     )
                 }
@@ -170,12 +180,23 @@ private fun MiniPlayerProgressBar(
     } else {
         0f
     }
-    LinearProgressIndicator(
-        progress = { progress },
+    val tokens = LocalNicheeThemeTokens.current
+    val fillModifier = if (tokens.progressGradient.size >= 2) {
+        Modifier.background(Brush.horizontalGradient(tokens.progressGradient))
+    } else {
+        Modifier.background(MaterialTheme.colorScheme.primary)
+    }
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (compact) 2.dp else 2.5.dp),
-        color = MaterialTheme.colorScheme.primary,
-        trackColor = MaterialTheme.colorScheme.outlineVariant,
-    )
+            .height(if (compact) 2.dp else 2.5.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(progress)
+                .then(fillModifier),
+        )
+    }
 }

@@ -27,6 +27,7 @@ enum class ReplayGainMode {
 }
 
 enum class AppThemeMode {
+    ORANGE_DARK,
     SYSTEM,
     DARK,
     LIGHT,
@@ -66,6 +67,10 @@ class LibraryPreferences(
 
     val bitPerfectEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_BIT_PERFECT] ?: false
+    }
+
+    val bluetoothAutoResumeEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_BLUETOOTH_AUTO_RESUME] ?: false
     }
 
     val onlineLyricsEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -134,6 +139,10 @@ class LibraryPreferences(
         dataStore.edit { it[KEY_BIT_PERFECT] = enabled }
     }
 
+    suspend fun setBluetoothAutoResumeEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_BLUETOOTH_AUTO_RESUME] = enabled }
+    }
+
     suspend fun setOnlineLyricsEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_ONLINE_LYRICS] = enabled }
     }
@@ -178,6 +187,7 @@ class LibraryPreferences(
         private val KEY_TREE_MODE_FOLDERS = stringSetPreferencesKey("tree_mode_folders")
         private val KEY_REPLAY_GAIN_MODE = stringPreferencesKey("replay_gain_mode")
         private val KEY_BIT_PERFECT = booleanPreferencesKey("bit_perfect_enabled")
+        private val KEY_BLUETOOTH_AUTO_RESUME = booleanPreferencesKey("bluetooth_auto_resume")
         private val KEY_ONLINE_LYRICS = booleanPreferencesKey("online_lyrics_enabled")
         private val KEY_NETEASE_LYRICS = booleanPreferencesKey("netease_lyrics_enabled")
         private val KEY_THEME_MODE = stringPreferencesKey("app_theme_mode")

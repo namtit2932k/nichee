@@ -65,6 +65,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,6 +92,7 @@ import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.core.ui.albumCoverCacheKey
 import com.namnh.nichee.core.ui.rememberDismissibleOverlaySheetState
 import com.namnh.nichee.core.ui.sheetVerticalDismissDrag
+import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.data.lyrics.LyricsCandidate
 import com.namnh.nichee.domain.AudioTextFormatter
@@ -116,7 +120,8 @@ internal fun computeNowPlayingLayoutMetrics(
     contentWidthDp: Float,
     contentHeightDp: Float,
 ): NowPlayingLayoutMetrics {
-    val isWide = contentWidthDp >= 600f
+    // Side-by-side layout only when actually horizontal/landscape (never on portrait tablets!)
+    val isWide = contentWidthDp >= 600f && contentWidthDp > contentHeightDp
     if (isWide) {
         val compact = contentHeightDp < 440f
         val maxArtByHeight = contentHeightDp * if (compact) 0.80f else 0.86f
@@ -130,10 +135,14 @@ internal fun computeNowPlayingLayoutMetrics(
     }
     val compact = contentHeightDp < 580f
     val controlsReserveDp = if (compact) 236f else 284f
-    val artwork = minOf(
-        contentWidthDp,
-        (contentHeightDp - controlsReserveDp).coerceAtLeast(140f),
-    )
+    val isPortraitTablet = contentWidthDp >= 600f
+    val maxArtWidth = if (isPortraitTablet) minOf(contentWidthDp - 96f, 520f) else contentWidthDp
+    val maxArtHeight = if (isPortraitTablet) {
+        minOf(contentHeightDp * 0.50f, contentHeightDp - controlsReserveDp)
+    } else {
+        contentHeightDp - controlsReserveDp
+    }
+    val artwork = minOf(maxArtWidth, maxArtHeight.coerceAtLeast(140f))
     return NowPlayingLayoutMetrics(
         isWide = false,
         compactControls = compact,
@@ -221,7 +230,28 @@ fun NowPlayingScreen(
                 onSwipeUpTriggered = { showLyrics = true },
             ),
         ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val tokens = LocalNicheeThemeTokens.current
+            val ambientGlow = tokens.nowPlayingAmbientGlow
+            val topGlow = tokens.screenTopGlow
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        if (ambientGlow != Color.Transparent) {
+                            drawRect(
+                                brush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to ambientGlow.copy(alpha = 0.72f),
+                                        0.48f to topGlow.copy(alpha = 0.28f),
+                                        1.0f to Color.Transparent,
+                                    ),
+                                    center = Offset(size.width * 0.5f, size.height * 0.30f),
+                                    radius = size.maxDimension * 0.62f,
+                                ),
+                            )
+                        }
+                    },
+            ) {
                 val isCompactHeight = maxHeight < 500.dp
 
                 Column(
@@ -278,7 +308,7 @@ fun NowPlayingScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                                 contentDescription = stringResource(R.string.player_queue),
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(if (isCompactHeight) 22.dp else 24.dp),
                             )
                         }
@@ -347,10 +377,15 @@ fun NowPlayingScreen(
                             val maxCoverWidth = (maxWidth - 24.dp).coerceAtLeast(120.dp)
                             val coverSquare = minOf(maxCoverWidth, metrics.artworkSizeDp.dp)
                             val horizontalInset = ((maxWidth - coverSquare) / 2f).coerceAtLeast(12.dp)
+                            val isPortraitTablet = maxWidth >= 600.dp
                             Column(
                                 modifier = Modifier.fillMaxSize(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.SpaceEvenly,
+                                verticalArrangement = if (isPortraitTablet) {
+                                    Arrangement.spacedBy(28.dp, Alignment.CenterVertically)
+                                } else {
+                                    Arrangement.SpaceEvenly
+                                },
                             ) {
                                 CoverArtCarousel(
                                     queue = playbackState.queue,
@@ -377,7 +412,7 @@ fun NowPlayingScreen(
                                     onOpenAudioOutputInfo = onOpenAudioOutputInfo,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .widthIn(max = 520.dp),
+                                        .widthIn(max = if (isPortraitTablet) 560.dp else 520.dp),
                                 )
                             }
                         }
@@ -610,7 +645,8 @@ private fun PlayerControlsColumn(
                         Text(
                             text = techLine,
                             style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = LocalNicheeThemeTokens.current.sectionTitleColor
+                                ?: MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(
                                 horizontal = if (compact) 12.dp else 14.dp,
                                 vertical = if (compact) 3.dp else 5.dp,

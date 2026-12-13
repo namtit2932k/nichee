@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.domain.AudioTextFormatter
 
 /**
@@ -43,6 +45,8 @@ fun MediaListRow(
     isSelected: Boolean = false,
     backgroundColor: Color = Color.Transparent,
     leadingSpacing: Dp = 14.dp,
+    verticalPadding: Dp = 10.dp,
+    contentSpacing: Dp = 4.dp,
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -56,7 +60,7 @@ fun MediaListRow(
             .fillMaxWidth()
             .then(if (backgroundColor != Color.Transparent) Modifier.background(backgroundColor) else Modifier)
             .then(interactionModifier)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isSelectionMode) {
@@ -65,7 +69,11 @@ fun MediaListRow(
         }
         leading()
         Spacer(modifier = Modifier.width(leadingSpacing))
-        Column(modifier = Modifier.weight(1f), content = content)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(contentSpacing),
+            content = content,
+        )
         if (trailing != null) {
             Spacer(modifier = Modifier.width(10.dp))
             trailing()
@@ -95,7 +103,8 @@ fun AlbumRow(
             TrackArtwork(
                 trackUri = album.coverTrackUri,
                 contentDescription = album.title,
-                size = 56.dp,
+                size = 66.dp,
+                iconSize = 26.dp,
             )
         },
     ) {
@@ -121,7 +130,8 @@ fun AlbumRow(
         Text(
             text = if (album.year > 0) "${album.year} · $statsText" else statsText,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+            color = LocalNicheeThemeTokens.current.staticMetaColor
+                ?: MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
         )
     }
 }
@@ -152,13 +162,13 @@ fun TrackRow(
         isSelectionMode = isSelectionMode,
         isSelected = isSelected,
         backgroundColor = highlightBg,
-        leadingSpacing = 12.dp,
+        leadingSpacing = 14.dp,
         leading = {
             TrackArtwork(
                 trackUri = track.contentUri,
                 contentDescription = track.title,
-                size = 48.dp,
-                iconSize = 20.dp,
+                size = 62.dp,
+                iconSize = 24.dp,
                 cacheKey = track.albumCoverCacheKey(),
             )
         },
@@ -193,6 +203,8 @@ fun TrackRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        val inactiveMetaColor = LocalNicheeThemeTokens.current.staticMetaColor
+            ?: MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
         Text(
             text = stringResource(
                 R.string.track_row_meta,
@@ -200,7 +212,11 @@ fun TrackRow(
                 AudioTextFormatter.formatTrackFormatBadge(track),
             ),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = if (isCurrent) 0.95f else 0.78f),
+            color = if (isCurrent) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.95f)
+            } else {
+                inactiveMetaColor
+            },
         )
     }
 }

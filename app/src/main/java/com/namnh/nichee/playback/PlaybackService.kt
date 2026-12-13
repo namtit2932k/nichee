@@ -7,6 +7,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -14,6 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.ListenableFuture
 import com.namnh.nichee.app.MainActivity
 import com.namnh.nichee.app.NicheeApplication
 import com.namnh.nichee.data.library.LastPlaybackSnapshot
@@ -25,7 +27,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Foreground media playback service powered by Media3 MediaSessionService.
@@ -41,6 +46,7 @@ class PlaybackService : MediaSessionService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pauseTimeoutJob: Job? = null
+    private var btAutoResumeJob: Job? = null
 
     private lateinit var audioOutputInspector: AudioOutputInspector
     private lateinit var audioManager: AudioManager
@@ -48,16 +54,28 @@ class PlaybackService : MediaSessionService() {
     private var currentActualOutput = ActualOutputFormat()
     private var currentReplayGainMode = ReplayGainMode.OFF
     private var currentBitPerfect = false
+    private var currentBluetoothAutoResume = false
     private var lastAppliedUsbMixerKey = ""
+    private var lastActiveRouteType: AudioRouteType? = null
 
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
-            // Never auto-play on plug-in; refresh output route and sink mode safely.
-            refreshAudioOutputAndAlignSink()
+            handleAudioRouteChanged()
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
-            refreshAudioOutputAndAlignSink()
+            handleAudioRouteChanged()
+        }
+    }
+
+    private val mediaSessionCallback = object : MediaSession.Callback {
+        @OptIn(UnstableApi::class)
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = serviceScope.future {
+            resolvePlaybackResumptionItems()
         }
     }
 
@@ -83,22 +101,28 @@ class PlaybackService : MediaSessionService() {
 
         mediaSession = MediaSession.Builder(this, exoPlayer)
             .setSessionActivity(sessionActivityPendingIntent)
+            .setCallback(mediaSessionCallback)
             .build()
 
         val prefs = (application as NicheeApplication).container.libraryPreferences
         serviceScope.launch {
-            combine(prefs.replayGainMode, prefs.bitPerfectEnabled) { rgMode, bitPerfect ->
-                rgMode to bitPerfect
-            }.collect { (rgMode, bitPerfect) ->
+            combine(
+                prefs.replayGainMode,
+                prefs.bitPerfectEnabled,
+                prefs.bluetoothAutoResumeEnabled,
+            ) { rgMode, bitPerfect, btAutoResume ->
+                Triple(rgMode, bitPerfect, btAutoResume)
+            }.collect { (rgMode, bitPerfect, btAutoResume) ->
                 val bitPerfectChanged = currentBitPerfect != bitPerfect
                 currentReplayGainMode = rgMode
                 currentBitPerfect = bitPerfect
+                currentBluetoothAutoResume = btAutoResume
                 applyCurrentTrackReplayGain()
                 refreshAudioOutputAndAlignSink(recreateOnMixerChange = bitPerfectChanged)
             }
         }
 
-        refreshAudioOutputAndAlignSink()
+        lastActiveRouteType = refreshAudioOutputAndAlignSink().routeType
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -113,6 +137,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         persistPlaybackSnapshot()
         pauseTimeoutJob?.cancel()
+        btAutoResumeJob?.cancel()
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         mediaSession?.run {
             player.removeListener(playerListener)
@@ -236,7 +261,134 @@ class PlaybackService : MediaSessionService() {
         activePlayer.volume = volume
     }
 
-    private fun refreshAudioOutputAndAlignSink(recreateOnMixerChange: Boolean = false) {
+    private fun handleAudioRouteChanged() {
+        val previousRoute = lastActiveRouteType
+        val info = refreshAudioOutputAndAlignSink()
+        val currentRoute = info.routeType
+        lastActiveRouteType = currentRoute
+
+        val activePlayer = player ?: return
+        if (BluetoothAudioPolicy.shouldPauseOnRouteChange(
+                previousRoute = previousRoute,
+                currentRoute = currentRoute,
+                isPlaying = activePlayer.isPlaying,
+            )
+        ) {
+            btAutoResumeJob?.cancel()
+            btAutoResumeJob = null
+            activePlayer.pause()
+            return
+        }
+
+        if (BluetoothAudioPolicy.shouldAutoResumeOnRouteChange(
+                previousRoute = previousRoute,
+                currentRoute = currentRoute,
+                autoResumeEnabled = currentBluetoothAutoResume,
+                isPlaying = activePlayer.isPlaying || activePlayer.playWhenReady,
+            )
+        ) {
+            scheduleBluetoothAutoResume()
+        } else if (currentRoute != AudioRouteType.BLUETOOTH) {
+            btAutoResumeJob?.cancel()
+            btAutoResumeJob = null
+        }
+    }
+
+    private fun scheduleBluetoothAutoResume() {
+        btAutoResumeJob?.cancel()
+        btAutoResumeJob = serviceScope.launch {
+            // Wait briefly for the Bluetooth A2DP/LE Audio patch to stabilize so the first second doesn't clip.
+            delay(BT_RESUME_SETTLE_MS)
+            val activePlayer = player ?: return@launch
+            if (lastActiveRouteType != AudioRouteType.BLUETOOTH || activePlayer.isPlaying) return@launch
+
+            if (activePlayer.mediaItemCount == 0) {
+                val restored = loadResumptionState() ?: return@launch
+                activePlayer.shuffleModeEnabled = restored.shuffleEnabled
+                activePlayer.repeatMode = restored.repeatMode
+                activePlayer.setMediaItems(restored.mediaItems, restored.startIndex, restored.startPositionMs)
+            }
+            if (activePlayer.mediaItemCount > 0) {
+                if (activePlayer.playbackState == Player.STATE_IDLE) {
+                    activePlayer.prepare()
+                }
+                activePlayer.play()
+            }
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private suspend fun resolvePlaybackResumptionItems(): MediaSession.MediaItemsWithStartPosition {
+        val activePlayer = player
+        if (activePlayer != null && activePlayer.mediaItemCount > 0) {
+            val items = (0 until activePlayer.mediaItemCount).map { activePlayer.getMediaItemAt(it) }
+            val safeIndex = activePlayer.currentMediaItemIndex.coerceIn(0, items.lastIndex)
+            return MediaSession.MediaItemsWithStartPosition(
+                items,
+                safeIndex,
+                activePlayer.currentPosition.coerceAtLeast(0L),
+            )
+        }
+
+        val restored = loadResumptionState()
+        if (restored != null) {
+            activePlayer?.let { p ->
+                p.shuffleModeEnabled = restored.shuffleEnabled
+                p.repeatMode = restored.repeatMode
+            }
+            return MediaSession.MediaItemsWithStartPosition(
+                restored.mediaItems,
+                restored.startIndex,
+                restored.startPositionMs,
+            )
+        }
+        return MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0L)
+    }
+
+    private data class RestoredPlaybackState(
+        val mediaItems: List<MediaItem>,
+        val startIndex: Int,
+        val startPositionMs: Long,
+        val shuffleEnabled: Boolean,
+        val repeatMode: Int,
+    )
+
+    private suspend fun loadResumptionState(): RestoredPlaybackState? {
+        return try {
+            val container = (application as NicheeApplication).container
+            withContext(Dispatchers.IO) {
+                val snapshot = container.libraryPreferences.lastPlaybackSnapshot.first()
+                val allTracks = container.libraryRepository.allTracksFlow.first()
+                if (allTracks.isEmpty()) return@withContext null
+
+                val byId = allTracks.associateBy { it.id }
+                val resolvedTracks = snapshot.queueTrackIds.mapNotNull { byId[it] }
+                val queue = resolvedTracks.ifEmpty { allTracks }
+                val startIndex = if (resolvedTracks.isNotEmpty()) {
+                    snapshot.currentIndex.coerceIn(0, queue.lastIndex)
+                } else {
+                    0
+                }
+                val startPositionMs = if (resolvedTracks.isNotEmpty()) {
+                    snapshot.positionMs.coerceAtLeast(0L)
+                } else {
+                    0L
+                }
+                RestoredPlaybackState(
+                    mediaItems = queue.map(PlaybackMediaItemMapper::toMediaItem),
+                    startIndex = startIndex,
+                    startPositionMs = startPositionMs,
+                    shuffleEnabled = snapshot.shuffleEnabled,
+                    repeatMode = snapshot.repeatMode,
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to restore last playback session for resumption", e)
+            null
+        }
+    }
+
+    private fun refreshAudioOutputAndAlignSink(recreateOnMixerChange: Boolean = false): AudioOutputInfo {
         val info = audioOutputInspector.inspect(
             actualOutput = currentActualOutput,
             bitPerfectRequested = currentBitPerfect,
@@ -258,6 +410,7 @@ class PlaybackService : MediaSessionService() {
                 forceRecreate = needReopenForMixer,
             )
         }
+        return info
     }
 
     private fun currentTrackSampleRate(): Int =
@@ -286,7 +439,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        private const val TAG = "PlaybackService"
         private const val PAUSE_KEEP_ALIVE_MS = 10 * 60 * 1000L
+        private const val BT_RESUME_SETTLE_MS = 800L
 
         const val EXTRA_RG_TRACK_GAIN = "rg_track_gain"
         const val EXTRA_RG_ALBUM_GAIN = "rg_album_gain"

@@ -55,3 +55,38 @@ val LightOutline = Color(0xFFC4C4CC)
 val LightOutlineVariant = Color(0xFFE2E2E8)
 val LightError = Color(0xFFDC2626)
 val LightOnError = Color(0xFFFFFFFF)
+
+// Signature nichee Orange & Black palette: warm obsidian canvas + burnt-tangerine accent (85/12/3 balance)
+val OrangeDarkBackground = Color(0xFF0A0909)
+val OrangeDarkSurface = Color(0xFF131110)
+val OrangeDarkSurfaceVariant = Color(0xFF1E1A18)
+val OrangeDarkSurfaceHigh = Color(0xFF191513)
+
+val OrangeDarkPrimary = Color(0xFFFF6219)
+val OrangeDarkOnPrimary = Color(0xFF0E0907)
+val OrangeDarkPrimaryContainer = Color(0xFF34180B)
+val OrangeDarkOnPrimaryContainer = Color(0xFFFF9A5C)
+
+val OrangeDarkSecondary = Color(0xFFD9956A)
+val OrangeDarkOnSecondary = Color(0xFF0E0907)
+val OrangeDarkSecondaryContainer = Color(0xFF24160F)
+val OrangeDarkOnSecondaryContainer = Color(0xFFF3E6DC)
+
+val OrangeDarkTertiary = Color(0xFFFF8F42)
+val OrangeDarkOnTertiary = Color(0xFF0E0907)
+
+val OrangeDarkOnBackground = Color(0xFFF3EFEA)
+val OrangeDarkOnSurface = Color(0xFFEDE8E2)
+val OrangeDarkOnSurfaceVariant = Color(0xFF9C938D)
+val OrangeDarkOutline = Color(0xFF3A2B22)
+val OrangeDarkOutlineVariant = Color(0xFF231C18)
+val OrangeDarkError = Color(0xFFFF5252)
+val OrangeDarkOnError = Color(0xFF0E0907)
+
+// Signature ambient ember gradient accents
+val OrangeDarkTopGlow = Color(0xFF331406)
+val OrangeDarkAmbientGlow = Color(0xFF471A07)
+val OrangeDarkPlayStart = Color(0xFFFF8235)
+val OrangeDarkPlayEnd = Color(0xFFE64B0C)
+val OrangeDarkMiniStart = Color(0xFF241610)
+val OrangeDarkMiniEnd = Color(0xFF141110)

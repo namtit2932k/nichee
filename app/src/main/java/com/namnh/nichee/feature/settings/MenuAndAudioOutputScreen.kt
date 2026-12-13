@@ -3,7 +3,10 @@ package com.namnh.nichee.feature.settings
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,13 +29,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -58,6 +65,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
@@ -69,7 +80,17 @@ import com.namnh.nichee.R
 import com.namnh.nichee.app.AppLanguage
 import com.namnh.nichee.core.ui.EmptyStateMessage
 import com.namnh.nichee.core.ui.NicheePillButton
+import com.namnh.nichee.core.ui.nicheeAmbientBackdrop
+import com.namnh.nichee.core.ui.nicheeFilterChipBorder
+import com.namnh.nichee.core.ui.nicheeFilterChipColors
+import com.namnh.nichee.core.ui.theme.LightBackground
+import com.namnh.nichee.core.ui.theme.LightPrimary
+import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.core.ui.theme.NicheeTheme
+import com.namnh.nichee.core.ui.theme.OledBackground
+import com.namnh.nichee.core.ui.theme.OledPrimary
+import com.namnh.nichee.core.ui.theme.OrangeDarkBackground
+import com.namnh.nichee.core.ui.theme.OrangeDarkPrimary
 import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.domain.AudioTextFormatter
@@ -92,6 +113,7 @@ fun MenuAndAudioOutputScreen(
     onRescanLibrary: () -> Unit,
     onSelectReplayGain: (ReplayGainMode) -> Unit,
     onToggleBitPerfect: (Boolean) -> Unit,
+    onToggleBluetoothAutoResume: (Boolean) -> Unit = {},
     onToggleOnlineLyrics: (Boolean) -> Unit = {},
     onToggleNeteaseLyrics: (Boolean) -> Unit = {},
     onSelectThemeMode: (AppThemeMode) -> Unit = {},
@@ -104,11 +126,25 @@ fun MenuAndAudioOutputScreen(
     val outputInfo = playbackState.audioOutputInfo
     val currentTrack = playbackState.currentTrack
     var showFolderPicker by remember { mutableStateOf(false) }
+    var showThemePicker by remember { mutableStateOf(false) }
+    var showLanguagePicker by remember { mutableStateOf(false) }
+
+    val themeLabelRes = when (settingsState.themeMode) {
+        AppThemeMode.ORANGE_DARK -> R.string.theme_orange_dark
+        AppThemeMode.DARK -> R.string.theme_dark_oled
+        AppThemeMode.LIGHT -> R.string.theme_light
+        AppThemeMode.SYSTEM -> R.string.theme_system
+    }
+    val languageLabelRes = when (currentLanguage) {
+        AppLanguage.ENGLISH -> R.string.language_english
+        AppLanguage.VIETNAMESE -> R.string.language_vietnamese
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .nicheeAmbientBackdrop()
             .statusBarsPadding()
             .verticalScroll(rememberScrollState()),
         contentAlignment = Alignment.TopCenter,
@@ -123,39 +159,23 @@ fun MenuAndAudioOutputScreen(
         Text(
             text = stringResource(R.string.menu_title),
             style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onBackground,
         )
 
-        // Theme selector (Dark OLED / Light / Follow device)
-        SectionCard(title = stringResource(R.string.menu_theme_section)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val themeOptions = listOf(
-                    AppThemeMode.DARK to R.string.theme_dark_oled,
-                    AppThemeMode.LIGHT to R.string.theme_light,
-                    AppThemeMode.SYSTEM to R.string.theme_system,
+        // Compact Display & Language card (scales cleanly to many themes & languages via bottom sheets)
+        SectionCard(title = stringResource(R.string.menu_display_language_section)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsPickerRow(
+                    icon = Icons.Rounded.Palette,
+                    title = stringResource(R.string.menu_theme_section),
+                    summary = stringResource(themeLabelRes),
+                    onClick = { showThemePicker = true },
                 )
-                themeOptions.forEach { (mode, labelRes) ->
-                    FilterChip(
-                        selected = settingsState.themeMode == mode,
-                        onClick = { onSelectThemeMode(mode) },
-                        label = { Text(text = stringResource(labelRes)) },
-                    )
-                }
-            }
-        }
-
-        // Language selector (English default / Tiếng Việt)
-        SectionCard(title = stringResource(R.string.menu_language_section)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = currentLanguage == AppLanguage.ENGLISH,
-                    onClick = { onSelectLanguage(AppLanguage.ENGLISH) },
-                    label = { Text(text = stringResource(R.string.language_english)) },
-                )
-                FilterChip(
-                    selected = currentLanguage == AppLanguage.VIETNAMESE,
-                    onClick = { onSelectLanguage(AppLanguage.VIETNAMESE) },
-                    label = { Text(text = stringResource(R.string.language_vietnamese)) },
+                SettingsPickerRow(
+                    icon = Icons.Rounded.Language,
+                    title = stringResource(R.string.menu_language_section),
+                    summary = stringResource(languageLabelRes),
+                    onClick = { showLanguagePicker = true },
                 )
             }
         }
@@ -176,7 +196,8 @@ fun MenuAndAudioOutputScreen(
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
+                        tint = (LocalNicheeThemeTokens.current.sectionTitleColor
+                            ?: MaterialTheme.colorScheme.primary).copy(alpha = contentAlpha),
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
@@ -203,42 +224,12 @@ fun MenuAndAudioOutputScreen(
                     settingsState.totalTrackCount,
                 )
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { showFolderPicker = true }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Folder,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.menu_music_folders_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = summaryText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            SettingsPickerRow(
+                icon = Icons.Rounded.Folder,
+                title = stringResource(R.string.menu_music_folders_title),
+                summary = summaryText,
+                onClick = { showFolderPicker = true },
+            )
             if (settingsState.scanProgress.isScanning) {
                 Spacer(modifier = Modifier.height(10.dp))
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -264,11 +255,14 @@ fun MenuAndAudioOutputScreen(
                     ReplayGainMode.ALBUM to R.string.menu_replaygain_album,
                 )
                 options.forEach { (mode, labelRes) ->
+                    val isSelected = settingsState.replayGainMode == mode
                     FilterChip(
-                        selected = settingsState.replayGainMode == mode,
+                        selected = isSelected,
                         onClick = { onSelectReplayGain(mode) },
                         enabled = !settingsState.bitPerfectEnabled,
                         label = { Text(text = stringResource(labelRes)) },
+                        colors = nicheeFilterChipColors(),
+                        border = nicheeFilterChipBorder(selected = isSelected),
                     )
                 }
             }
@@ -280,7 +274,7 @@ fun MenuAndAudioOutputScreen(
             )
         }
 
-        // Section 3: Audio Output Path & Bit-perfect USB DAC (Android 14+)
+        // Section 3: Audio Output Path, Bluetooth & Bit-perfect USB DAC (Android 14+)
         SectionCard(title = stringResource(R.string.menu_audio_output_section)) {
             val routeLabel = when (outputInfo.routeType) {
                 AudioRouteType.USB_DAC -> stringResource(R.string.output_route_usb)
@@ -309,6 +303,27 @@ fun MenuAndAudioOutputScreen(
                 stringResource(R.string.output_not_playing)
             }
             InfoRow(label = stringResource(R.string.output_actual_format), value = actualText)
+
+            if (outputInfo.routeType == AudioRouteType.BLUETOOTH) {
+                Text(
+                    text = stringResource(R.string.output_bluetooth_note),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
+
+            SettingSwitchRow(
+                title = stringResource(R.string.output_bt_auto_resume_title),
+                subtitle = stringResource(R.string.output_bt_auto_resume_subtitle),
+                checked = settingsState.bluetoothAutoResumeEnabled,
+                onCheckedChange = onToggleBluetoothAutoResume,
+            )
 
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant,
@@ -340,15 +355,6 @@ fun MenuAndAudioOutputScreen(
                 },
                 modifier = Modifier.padding(top = 6.dp),
             )
-
-            if (outputInfo.routeType == AudioRouteType.BLUETOOTH) {
-                Text(
-                    text = stringResource(R.string.output_bluetooth_note),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
 
             if (outputInfo.supportedUsbMixerFormats.isNotEmpty()) {
                 var showTechFormats by remember { mutableStateOf(false) }
@@ -417,6 +423,249 @@ fun MenuAndAudioOutputScreen(
             onResetAll = onClearExcludedFolders,
             onDismiss = { showFolderPicker = false },
         )
+    }
+
+    if (showThemePicker) {
+        ThemePickerSheet(
+            selectedMode = settingsState.themeMode,
+            onSelectMode = { mode ->
+                onSelectThemeMode(mode)
+                showThemePicker = false
+            },
+            onDismiss = { showThemePicker = false },
+        )
+    }
+
+    if (showLanguagePicker) {
+        LanguagePickerSheet(
+            selectedLanguage = currentLanguage,
+            onSelectLanguage = { language ->
+                onSelectLanguage(language)
+                showLanguagePicker = false
+            },
+            onDismiss = { showLanguagePicker = false },
+        )
+    }
+}
+
+@Composable
+private fun SettingsPickerRow(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = LocalNicheeThemeTokens.current.sectionTitleColor
+                ?: MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private data class ThemeOptionItem(
+    val mode: AppThemeMode,
+    val labelRes: Int,
+    val firstHalf: Color,
+    val secondHalf: Color,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThemePickerSheet(
+    selectedMode: AppThemeMode,
+    onSelectMode: (AppThemeMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val options = remember {
+        listOf(
+            ThemeOptionItem(AppThemeMode.ORANGE_DARK, R.string.theme_orange_dark, OrangeDarkBackground, OrangeDarkPrimary),
+            ThemeOptionItem(AppThemeMode.DARK, R.string.theme_dark_oled, OledBackground, OledBackground),
+            ThemeOptionItem(AppThemeMode.LIGHT, R.string.theme_light, LightBackground, LightBackground),
+            ThemeOptionItem(AppThemeMode.SYSTEM, R.string.theme_system, OledBackground, LightBackground),
+        )
+    }
+    SettingsOptionPickerSheet(
+        title = stringResource(R.string.menu_theme_section),
+        options = options,
+        key = { it.mode.name },
+        isSelected = { it.mode == selectedMode },
+        label = { stringResource(it.labelRes) },
+        leading = { option ->
+            val borderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+            Canvas(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .border(1.25.dp, borderColor, CircleShape),
+            ) {
+                if (option.firstHalf == option.secondHalf) {
+                    drawRect(color = option.firstHalf)
+                } else {
+                    drawArc(
+                        color = option.firstHalf,
+                        startAngle = 135f,
+                        sweepAngle = 180f,
+                        useCenter = true,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, size.height),
+                    )
+                    drawArc(
+                        color = option.secondHalf,
+                        startAngle = -45f,
+                        sweepAngle = 180f,
+                        useCenter = true,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, size.height),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+        },
+        onSelect = { onSelectMode(it.mode) },
+        onDismiss = onDismiss,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LanguagePickerSheet(
+    selectedLanguage: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val options = remember {
+        listOf(
+            AppLanguage.ENGLISH to R.string.language_english,
+            AppLanguage.VIETNAMESE to R.string.language_vietnamese,
+        )
+    }
+    SettingsOptionPickerSheet(
+        title = stringResource(R.string.menu_language_section),
+        options = options,
+        key = { it.first.name },
+        isSelected = { it.first == selectedLanguage },
+        label = { stringResource(it.second) },
+        onSelect = { onSelectLanguage(it.first) },
+        onDismiss = onDismiss,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> SettingsOptionPickerSheet(
+    title: String,
+    options: List<T>,
+    key: (T) -> Any,
+    isSelected: (T) -> Boolean,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+    leading: (@Composable (T) -> Unit)? = null,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 18.dp)
+                .heightIn(max = 460.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            )
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                items(options, key = key) { option ->
+                    val selected = isSelected(option)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        border = if (selected) {
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                        } else {
+                            null
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelect(option) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            leading?.invoke(option)
+                            Text(
+                                text = label(option),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -510,10 +759,13 @@ private fun MusicFoldersPickerSheet(
             ) {
                 availableRootFolders.forEach { folder ->
                     val label = folder.ifBlank { stringResource(R.string.root_folder_all) }
+                    val isSelected = folder.equals(rootFolder, ignoreCase = true)
                     FilterChip(
-                        selected = folder.equals(rootFolder, ignoreCase = true),
+                        selected = isSelected,
                         onClick = { onSelectRootFolder(folder) },
                         label = { Text(text = label) },
+                        colors = nicheeFilterChipColors(),
+                        border = nicheeFilterChipBorder(selected = isSelected),
                     )
                 }
             }
@@ -745,7 +997,8 @@ private fun SectionCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = LocalNicheeThemeTokens.current.sectionTitleColor
+                        ?: MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                 )
                 if (headerAction != null) {

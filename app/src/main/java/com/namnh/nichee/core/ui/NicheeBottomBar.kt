@@ -92,7 +92,11 @@ fun NicheeNavigationRail(
     ) {
         Column(
             modifier = Modifier.fillMaxHeight(),
-            verticalArrangement = Arrangement.SpaceEvenly,
+            verticalArrangement = if (compactHeight) {
+                Arrangement.SpaceEvenly
+            } else {
+                Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+            },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             MainTab.entries.forEach { tab ->

@@ -2,12 +2,8 @@ package com.namnh.nichee.playback
 
 import android.content.ComponentName
 import android.content.Context
-import android.net.Uri
-import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -144,7 +140,7 @@ class PlaybackController(
         val safeIndex = snapshot.currentIndex.coerceIn(0, resolvedQueue.lastIndex)
         c.shuffleModeEnabled = snapshot.shuffleEnabled
         c.repeatMode = snapshot.repeatMode
-        c.setMediaItems(resolvedQueue.map { it.toMediaItem() }, safeIndex, snapshot.positionMs.coerceAtLeast(0L))
+        c.setMediaItems(resolvedQueue.map(PlaybackMediaItemMapper::toMediaItem), safeIndex, snapshot.positionMs.coerceAtLeast(0L))
         c.prepare()
         // Never auto-start playback on app relaunch; leave ready to resume.
         c.pause()
@@ -165,7 +161,7 @@ class PlaybackController(
 
         val safeIndex = if (shuffle) tracks.indices.random() else startIndex.coerceIn(0, tracks.lastIndex)
         c.shuffleModeEnabled = shuffle
-        c.setMediaItems(tracks.map { it.toMediaItem() }, safeIndex, 0L)
+        c.setMediaItems(tracks.map(PlaybackMediaItemMapper::toMediaItem), safeIndex, 0L)
         c.prepare()
         c.play()
         hasRestoredSession = true
@@ -323,28 +319,6 @@ class PlaybackController(
                 repeatMode = c.repeatMode,
             )
         }
-    }
-
-    private fun Track.toMediaItem(): MediaItem {
-        val extras = Bundle().apply {
-            replayGainTrackDb?.let { putFloat(PlaybackService.EXTRA_RG_TRACK_GAIN, it) }
-            replayGainAlbumDb?.let { putFloat(PlaybackService.EXTRA_RG_ALBUM_GAIN, it) }
-            replayGainTrackPeak?.let { putFloat(PlaybackService.EXTRA_RG_TRACK_PEAK, it) }
-            replayGainAlbumPeak?.let { putFloat(PlaybackService.EXTRA_RG_ALBUM_PEAK, it) }
-            putInt(PlaybackService.EXTRA_SAMPLE_RATE, sampleRateHz)
-            putInt(PlaybackService.EXTRA_BIT_DEPTH, bitDepth)
-        }
-        val metadata = MediaMetadata.Builder()
-            .setTitle(title)
-            .setArtist(effectiveArtist)
-            .setAlbumTitle(album)
-            .setExtras(extras)
-            .build()
-        return MediaItem.Builder()
-            .setMediaId(id.toString())
-            .setUri(Uri.parse(contentUri))
-            .setMediaMetadata(metadata)
-            .build()
     }
 
     companion object {

@@ -16,8 +16,8 @@ android {
         applicationId = "com.namnh.nichee"
         minSdk = 24
         targetSdk = 37
-        versionCode = 23
-        versionName = "1.5.5"
+        versionCode = 24
+        versionName = "1.5.6"
     }
 
     signingConfigs {
