@@ -52,8 +52,26 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 - [x] T-27 DONE Đánh bóng UI/UX (bỏ pill `nichee`, gộp `Select` 1 hàng, highlight bài đang phát + 3 cột equalizer, Sort trong menu `⋮`, tương phản Switch OLED, nút `Rescan` inline + footer `sickyturtlez`, dời nhãn `Repeat/Shuffle`), refactor toàn dự án dùng chung `core/ui/` (`NicheeMotion`, `DismissibleOverlaySheet`, `NicheeComponents`, `MediaRows`) + cập nhật README, chụp mới 5 ảnh OLED và dọn sạch thông tin thiết bị cá nhân / thương hiệu bên thứ ba (`v1.5.4`).
 - [x] T-28 DONE Responsive toàn ứng dụng cho mọi tỷ lệ điện thoại (`16:9`, `19.5:9`, `20:9`, chia đôi màn hình), xoay ngang và tablet (`computeNowPlayingLayoutMetrics` + unit test, giới hạn chiều rộng `760dp` trên màn rộng) + chuyển trạng thái `Repeat / Shuffle` lên thanh tiêu đề `Crossfade` khóa tâm `0dp` (`v1.5.5`).
 
-## Sau v1
-EQ (spike trước), driver USB riêng, waveform, playlist.
+## M11: Equalizer chuẩn Hi-Res (v1.6.x)
+- [ ] T-29 TODO **Spike DSP trên đường float:** khảo sát giải pháp EQ giữ nguyên độ sâu bit 24-bit/float (bọc `AudioProcessor` biquad thuần Kotlin 32-bit float vs `DynamicsProcessing` API 28+), xác nhận tự động bypass 100% khi bật **Original quality for USB-C DAC**; ghi quyết định vào `docs/DECISIONS.md` trước khi code.
+- [ ] T-30 TODO **10-band Graphic EQ + Preamp + Preset:** thay thế màn hình chờ `EqualizerPlaceholderScreen`, bổ sung thanh kéo 10 dải tần, Preamp, công tắc bật/tắt nhanh và preset sẵn + preset cá nhân lưu cục bộ.
+- [ ] T-31 TODO **Parametric EQ & nhập AutoEQ (`.txt`):** hỗ trợ nhập cấu hình AutoEQ cho tai nghe/IEM phổ biến, giữ giao diện gọn nhẹ không rối.
+
+## M12: Tiện ích nghe hàng ngày — Playlist, Hẹn giờ & Widget (v1.7.x)
+- [ ] T-32 TODO **Playlist nội bộ (Room DB `v4`) & đọc `.m3u/.m3u8`:** tạo/đổi tên/xoá playlist, thêm từ menu nhấn giữ hoặc chế độ `Select` (`[×] N selected`), hỗ trợ đọc file `.m3u/.m3u8` có sẵn (chỉ đọc, tuyệt đối không sửa file gốc).
+- [ ] T-33 TODO **Hẹn giờ tắt nhạc (Sleep Timer):** chọn nhanh 15 / 30 / 45 / 60 phút, hết bài hiện tại hoặc hết album hiện tại, kèm giảm âm lượng êm (fade-out 5 giây) trước khi tạm dừng.
+- [ ] T-34 TODO **Widget màn hình chính & Quick Settings Tile:** widget OLED tối giản hiện ảnh bìa, tên bài, Play/Pause/Prev/Next cho màn hình chính.
+
+## M13: Định dạng & Quản lý thư viện chuyên sâu (v1.8.x)
+- [ ] T-35 TODO **Hỗ trợ Album 1 file FLAC + `.cue`:** parser CUE sheet thuần Kotlin trong `domain/` (+ unit test) để hiển thị & tua từng bài ảo theo mốc thời gian mà không cần cắt file gốc.
+- [ ] T-36 TODO **Ảnh bìa thư mục (`cover.jpg` / `folder.jpg` / `front.png`):** fallback cho các album chưa nhúng ảnh vào tag (hỏi user về quyền đọc ảnh trước khi triển khai theo `docs/ARCHITECTURE.md`).
+- [ ] T-37 TODO **Lịch sử & Thống kê nghe 100% offline:** thêm mục `Recently Played`, `Most Played`, `Recently Added` lưu cục bộ trong Room DB.
+- [ ] T-38 TODO **Sao lưu & Khôi phục cấu hình (Export/Import JSON):** xuất/nhập 1 tệp JSON gọn chứa toàn bộ tên thư mục đã đổi, tag chỉnh sửa nội bộ, thư mục ẩn, playlist và preset EQ để chuyển máy không mất dữ liệu.
+
+## M14: Độ bền, Đa thiết bị & Tự động hoá kiểm thử (v1.9.x – v2.0)
+- [ ] T-39 TODO **Hoàn thiện ma trận tương thích (tiếp T-15):** kiểm thử thực tế **Bluetooth** (SBC/AAC/LDAC, tự pause khi ngắt kết nối), **Android Auto** (`MediaLibraryService` duyệt thư mục/album trên xe), và emulator **API 24 / 29 / 34**.
+- [ ] T-40 TODO **Spike USB DAC nâng cao:** đánh giá tính cần thiết của custom USB Audio Class driver (cho máy HAL không hỗ trợ `MIXER_BEHAVIOR_BIT_PERFECT` hoặc DSD/DoP) so với độ gọn nhẹ hiện tại (~3.86 MB).
+- [ ] T-41 TODO **Compose UI Test & GitHub Actions CI:** tự động chạy `testDebugUnitTest` + `lintDebug` trên mỗi push/PR và bổ sung Compose UI test kiểm tra responsive đa kích thước.
 
 ## Bugs
 (chưa có)
