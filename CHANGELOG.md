@@ -1,4 +1,17 @@
 # Changelog
+## v1.6.2 (2026-12-14)
+- **Gia cố độ tin cậy động cơ phát nhạc, EQ DSP & USB-C DAC (6 hạng mục kiểm định sâu `T1 → T6`):**
+  - **Sửa lỗi dừng phát khi bật EQ đúng lúc buffer passthrough đang retry (`T1`):** lưu đúng tham chiếu buffer delegate trên cả đường passthrough lẫn đường EQ, và không xoá buffer chờ trong `handleDiscontinuity()` để luôn tuân thủ bất biến `DefaultAudioSink` của Media3 1.11.1.
+  - **Chặn hạ độ phân giải nguồn 24/32-bit trên USB-C DAC (`T2`):** chỉ bật `BIT_PERFECT` (tắt float output) khi nguồn là `16-bit`, biết rõ tần số lấy mẫu khớp tuyệt đối và DAC hỗ trợ candidate `PCM 16-bit` bit-perfect; giữ nguyên float output + chọn mixer `HIFI_NATIVE_RATE` khớp đúng sample rate cho nguồn 24/32-bit, đồng thời bổ sung log `AudioTrackConfig` thực tế.
+  - **Sửa ReplayGain bị tắt oan trên loa & Bluetooth (`T3`):** gom chung 1 hàm quyết định `AudioOutputInfo.isOriginalQualityBypassActive()` (đổi tên `bypassedByOriginalQuality`) cho EQ, ReplayGain và giao diện Equalizer; tự áp lại ReplayGain ngay khi rút/cắm USB DAC hoặc đổi đường ra âm thanh.
+  - **Khử tiếng click khi chỉnh EQ lúc đang phát (`T4`):** cố định slot bộ lọc trong `EqualizerDspBank` (band `0 dB` = `IDENTITY`, không còn dịch slot hay reset trạng thái `z1/z2` của các band khác khi kéo qua `0 dB`) và thêm ramp crossfade dry↔wet ~5 ms trong `EqualizerAudioSink` khi bật/tắt EQ hoặc kéo band cuối về `0 dB` (vẫn trả về 100% bit-exact ngay sau ramp và giữ nguyên quy tắc retry `T1`).
+  - **Không mất lệnh phát khi mở app lạnh (`T5`):** `PlaybackController` lưu 1 yêu cầu `playQueue()` mới nhất nếu chạm bài trước khi `MediaController` kết nối xong, ưu tiên hơn session restore và huỷ sạch kèm log khi kết nối thất bại.
+  - **Tái tạo ExoPlayer an toàn (`T6`):** dời `recreatePlayerWithFloatMode()` ra khỏi callback `Player.Listener` qua `MainLooper` (`PlayerRecreateCoordinator`), gộp các yêu cầu trùng, thử lại một lần với float mặc định nếu tạo player lỗi và không bao giờ để lại player đã giải phóng.
+- **Tiện ích điều hướng nhanh cho Thư viện & Đang phát:**
+  - Chạm lại / bấm 2 lần vào chip **Browse Mode** (`Folders`, `All tracks`, `Albums`, `Artists`, `Genres`, `Years`) để cuộn mượt danh sách đang duyệt về đầu trang kèm hiệu ứng mở rộng header.
+  - Trên **Now Playing**, viên thuốc thông số kỹ thuật chỉ hiển thị (không còn nhảy sang Cài đặt khi chạm), đồng thời tách **Artist** và **Album** thành 2 liên kết lớn dễ chạm, tự căn responsive giúp nhảy thẳng tới thư viện Nghệ sĩ hoặc Album tương ứng.
+  - **Kiểm chứng:** 107/107 unit test đạt, `lintDebug` & `lintVitalRelease` sạch lỗi.
+
 ## v1.6.1 (2026-12-14)
 - **Kiểm toán & tối ưu toàn diện hiệu năng, bộ nhớ và độ mượt 120fps (17 hạng mục trên toàn bộ mã nguồn):**
   - **Bộ nhớ đệm ảnh bìa & dữ liệu:** hoàn thiện đọc/ghi `DiskCache` thực tế trong `EmbeddedCoverArtFetcher` (giới hạn 3 luồng `MediaMetadataRetriever` song song, gộp bucket giải mã thumbnail `256 px` dùng chung toàn app và LRU cache theo từng `trackUri`); tách snapshot phát nhạc ra DataStore riêng `nichee_playback_state` + thêm `.distinctUntilChanged()` cho toàn bộ 15 flow cấu hình; chia sẻ `LibraryRepository` flows qua `shareIn` chạy ngoài Main thread và nâng cấp Room DB `v3 → v4` (`MIGRATION_3_4`) với chỉ mục phủ ghép `(relativeFolderPath, discNumber, trackNumber, fileName)` (D-10).

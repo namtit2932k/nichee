@@ -1,17 +1,16 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-14, coder (hoàn tất **Kiểm toán & tối ưu toàn diện 17 hạng mục** và phát hành **`v1.6.1`** trên GitHub, đã cài & kiểm chứng thực tế trên máy thật với 87/87 unit test pass, `0.43%` janky frames, p50 = `6 ms`, p90 = `8 ms`)
+- Cập nhật: 2026-12-14, coder (hoàn tất **6 hạng mục Remediation Brief v2 (`T1 → T6`)** và phát hành **`v1.6.2`** trên GitHub với **107/107 unit test pass**, `lintDebug` & `lintVitalRelease` sạch lỗi)
 - Trạng thái hiện tại:
-  - Toàn bộ `M0`–`M11` + đợt kiểm toán tối ưu toàn dự án (`v1.6.1`) đã hoàn tất:
-    - **Dữ liệu & Lưu trữ:** Room DB `v4` (`MIGRATION_3_4`, chỉ mục phủ ghép `(relativeFolderPath, discNumber, trackNumber, fileName)` - D-10), tách `nichee_playback_state` DataStore riêng, `.distinctUntilChanged()` trên toàn bộ 15 flow, chia sẻ flow thư viện bằng `shareIn` chạy ngoài Main thread, Coil `EmbeddedCoverArtFetcher` đọc/ghi `DiskCache` thực tế + bucket `256 px` dùng chung.
-    - **Thư viện & Tìm kiếm:** trạng thái điều hướng bất biến trong `BrowserViewModel`, tách selection & scan progress khỏi pipeline gom nhóm/sắp xếp, mọi thao tác `Sort by` luôn chuyển mượt về đầu trang, chỉ mục tìm kiếm không dấu dựng sẵn (`LibrarySearchIndex`) + debounce 120 ms, sửa trạng thái `PARTIAL` cho thư mục có bài lẻ trong `FolderExclusionHelper`.
-    - **Phát nhạc & Equalizer (`M11`):** `EqualizerAudioSink` dùng `AtomicReference<Snapshot>` (0 cấp phát trên audio thread), hỗ trợ preamp AutoEQ tới `-20 dB`, đồ thị tần số dùng bảng lượng giác dựng sẵn, ghi DataStore tuần tự bằng `Mutex`, `AudioOutputInspector` cache tránh Binder IPC lặp khi chuyển bài, `PlaybackController` chỉ bật ticker 250 ms khi có subscriber.
-    - **UI 120fps:** tách `collectAsStateWithLifecycle()` theo từng tab trong `NicheeApp`, `PlayingEqualizerBars` vẽ thuần Canvas, `DismissibleOverlaySheet` kéo đồng bộ 0 coroutine/frame, `ScrollingWaveformSeekBar` & `MiniPlayerProgressBar` vẽ thuần draw-phase, `LyricsPanel` chỉ recompose theo dòng/từ đang hát và tạm ngưng auto-scroll khi người dùng tự cuộn, khối metadata Now Playing cố định chiều cao không nhảy dòng.
-    - **Giao diện & Đa thiết bị:** 4 chủ đề (mặc định **`nichee (Orange)`**, `Dark`, `Light`, `System`) + song ngữ English (mặc định) / Tiếng Việt; USB-C DAC & Bluetooth Hi-Res đầy đủ; responsive điện thoại, xoay ngang và Tablet.
+  - Toàn bộ `M0`–`M11`, đợt kiểm toán tối ưu 17 hạng mục (`v1.6.1`) và 6 hạng mục gia cố lõi phát nhạc/EQ/USB-DAC (`v1.6.2`: `T1 → T6`) đã hoàn tất:
+    - **EQ & AudioSink (`T1`, `T4`):** `EqualizerAudioSink` bảo toàn tuyệt đối định danh buffer delegate qua cả passthrough retry, EQ retry và `handleDiscontinuity()`; `EqualizerDspBank` giữ cố định slot filter (band `0 dB` = `IDENTITY`, không reset trạng thái band khác khi kéo qua `0 dB`); chuyển vào/ra bypass dùng crossfade dry↔wet ~5 ms không click kể cả gần full-scale và trở về 100% bit-exact sau ramp.
+    - **USB-C DAC & ReplayGain (`T2`, `T3`):** `UsbMixerFormatSelector` chỉ gắn `BIT_PERFECT` khi nguồn 16-bit khớp đúng sample rate + candidate PCM 16-bit, giữ float output + `HIFI_NATIVE_RATE` cho nguồn 24/32-bit; `AudioOutputInfo.isOriginalQualityBypassActive()` là nguồn chân lý duy nhất (`bypassedByOriginalQuality`) cho EQ, ReplayGain và `EqualizerScreen`, tự áp lại ReplayGain ngay khi rút/cắm DAC. (Đề xuất riêng cho tương lai: đường xuất integer PCM 24/32-bit thực sự không qua `ToInt16PcmAudioProcessor` / float mantissa 24-bit.)
+    - **Độ bền điều khiển & Service (`T5`, `T6`):** `PlaybackController` lưu 1 yêu cầu `playQueue()` mới nhất khi chưa kết nối xong `MediaController` và ưu tiên hơn session restore; `PlaybackService` tái tạo ExoPlayer bất đồng bộ qua `PlayerRecreateCoordinator` trên `MainLooper` có gộp yêu cầu và fallback về float mặc định.
+    - **Điều hướng nhanh:** chạm lại chip Browse Mode cuộn mượt về đầu trang; trên Now Playing viên thuốc thông số chỉ hiển thị, còn tên Artist & Album là 2 vùng bấm responsive mở thẳng thư viện Artist / Album.
   - Kiến trúc dùng chung chuẩn `ponytail` đã chuẩn hoá tại `docs/ARCHITECTURE.md`, `docs/WORKFLOW.md`, `docs/DECISIONS.md` và `.agents/rules/kotlin.md`.
 - Việc tiếp theo khi quay lại (ưu tiên theo thứ tự trong `docs/ROADMAP.md`):
   1. **M12 (`v1.7.x`):** Playlist nội bộ (Room DB `v5`) + đọc `.m3u/.m3u8` (`T-32`), Sleep Timer (`T-33`), Home Widget & Quick Settings Tile (`T-34`).
   2. **M13 (`v1.8.x`):** FLAC + `.cue` (`T-35`), ảnh bìa thư mục (`T-36`), Lịch sử nghe offline (`T-37`), Backup/Restore JSON (`T-38`).
-  3. **M14 (`v1.9.x` – `v2.0`):** Android Auto & emulator API 24/29/34 (`T-39`), Spike USB DAC nâng cao (`T-40`), CI & UI Test (`T-41`).
+  3. **M14 (`v1.9.x` – `v2.0`):** Android Auto & emulator API 24/29/34 (`T-39`), Spike USB DAC PCM24/32 trực tiếp (`T-40`), CI & UI Test (`T-41`).
 - APK mới nhất:
-  - Release ký riêng (đã cài lên máy thật & phát hành `Latest` trên GitHub): `dist/nichee-v1.6.1-release.apk` (`versionCode = 26`, `versionName = "1.6.1"`).
-  - Debug: `dist/nichee-v1.6.1-debug.apk`.
+  - Release ký riêng (đã cài lên máy thật & phát hành `Latest` trên GitHub): `dist/nichee-v1.6.2-release.apk` (`versionCode = 27`, `versionName = "1.6.2"`).
+  - Debug: `dist/nichee-v1.6.2-debug.apk`.
