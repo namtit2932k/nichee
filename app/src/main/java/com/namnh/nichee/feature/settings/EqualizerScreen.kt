@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.namnh.nichee.R
+import com.namnh.nichee.core.ui.LocalHapticFeedbackEnabled
 import com.namnh.nichee.core.ui.NicheePillButton
 import com.namnh.nichee.core.ui.nicheeAmbientBackdrop
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
@@ -935,6 +936,7 @@ private fun HorizontalGainSlider(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
+    val latestHapticsEnabled by rememberUpdatedState(LocalHapticFeedbackEnabled.current)
     val primary = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.outlineVariant
     val zeroTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
@@ -981,7 +983,9 @@ private fun HorizontalGainSlider(
                                 lastStep = step
                                 val now = SystemClock.uptimeMillis()
                                 if (now - lastHapticMs >= HAPTIC_MIN_INTERVAL_MS || step == 0) {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    if (latestHapticsEnabled) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    }
                                     lastHapticMs = now
                                 }
                                 latestOnValueChange(step / 10f)
@@ -994,7 +998,9 @@ private fun HorizontalGainSlider(
                         val tappedDb = EqualizerDefaults.MIN_GAIN_DB + frac * totalRange
                         val step = (tappedDb * 10f).roundToInt().coerceIn(-120, 120)
                         if (step != lastStep) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            if (latestHapticsEnabled) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
                             latestOnValueChange(step / 10f)
                         }
                     }
@@ -1067,6 +1073,7 @@ private fun VerticalBandSlider(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
+    val latestHapticsEnabled by rememberUpdatedState(LocalHapticFeedbackEnabled.current)
     val primary = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.outlineVariant
     val zeroTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
@@ -1137,7 +1144,9 @@ private fun VerticalBandSlider(
                                     lastStep = step
                                     val now = SystemClock.uptimeMillis()
                                     if (now - lastHapticMs >= HAPTIC_MIN_INTERVAL_MS || step == 0) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        if (latestHapticsEnabled) {
+                                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        }
                                         lastHapticMs = now
                                     }
                                     latestOnGainChange(step / 10f)
@@ -1150,7 +1159,9 @@ private fun VerticalBandSlider(
                             val tappedDb = EqualizerDefaults.MIN_GAIN_DB + frac * totalRange
                             val step = (tappedDb * 10f).roundToInt().coerceIn(-120, 120)
                             if (step != lastStep) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                if (latestHapticsEnabled) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                }
                                 latestOnGainChange(step / 10f)
                             }
                         }

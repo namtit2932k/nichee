@@ -115,6 +115,8 @@ fun MenuAndAudioOutputScreen(
     onToggleOnlineLyrics: (Boolean) -> Unit = {},
     onToggleNeteaseLyrics: (Boolean) -> Unit = {},
     onSelectThemeMode: (AppThemeMode) -> Unit = {},
+    onToggleGroupSubfoldersAsAlbums: (Boolean) -> Unit = {},
+    onToggleHapticFeedback: (Boolean) -> Unit = {},
     onPreviewRootFolder: (String?) -> Unit = {},
     onSaveFolderSelection: (String, Set<String>) -> Unit = { _, _ -> },
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
@@ -403,6 +405,26 @@ fun MenuAndAudioOutputScreen(
                 checked = settingsState.neteaseLyricsEnabled,
                 onCheckedChange = onToggleNeteaseLyrics,
                 enabled = settingsState.onlineLyricsEnabled,
+            )
+        }
+
+        // Section 5: Misc (Folders subfolder grouping & global haptic feedback)
+        SectionCard(title = stringResource(R.string.menu_misc_section)) {
+            SettingSwitchRow(
+                title = stringResource(R.string.menu_misc_group_albums_title),
+                subtitle = stringResource(R.string.menu_misc_group_albums_subtitle),
+                checked = settingsState.groupSubfoldersAsAlbums,
+                onCheckedChange = onToggleGroupSubfoldersAsAlbums,
+            )
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
+            SettingSwitchRow(
+                title = stringResource(R.string.menu_misc_haptic_title),
+                subtitle = stringResource(R.string.menu_misc_haptic_subtitle),
+                checked = settingsState.hapticFeedbackEnabled,
+                onCheckedChange = onToggleHapticFeedback,
             )
         }
 

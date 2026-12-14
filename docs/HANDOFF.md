@@ -1,5 +1,5 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-14, coder (hoàn thiện cập nhật thời gian liên tục theo từng giây khi kéo `WaveformSeekBar` + bỏ viền cam quanh pill thời gian, phát hành **`v1.6.6`** trên GitHub với **112/112 unit test pass**, `lintDebug` & `lintVitalRelease` sạch lỗi)
+- Cập nhật: 2026-12-14, coder (bổ sung mục **Misc** dưới cùng trong Cài đặt gồm công tắc `Group subfolders by album` cho chế độ Folders và công tắc bật/tắt toàn bộ `Haptic feedback`, phát hành **`v1.6.7`** trên GitHub với **112/112 unit test pass**, `lintDebug` & `lintVitalRelease` sạch lỗi)
 - Trạng thái hiện tại:
   - Toàn bộ `M0`–`M11`, đợt kiểm toán tối ưu 17 hạng mục (`v1.6.1`) và 6 hạng mục gia cố lõi phát nhạc/EQ/USB-DAC (`v1.6.2`: `T1 → T6`) đã hoàn tất:
     - **EQ & AudioSink (`T1`, `T4`):** `EqualizerAudioSink` bảo toàn tuyệt đối định danh buffer delegate qua cả passthrough retry, EQ retry và `handleDiscontinuity()`; `EqualizerDspBank` giữ cố định slot filter (band `0 dB` = `IDENTITY`, không reset trạng thái band khác khi kéo qua `0 dB`); chuyển vào/ra bypass dùng crossfade dry↔wet ~5 ms không click kể cả gần full-scale và trở về 100% bit-exact sau ramp.
@@ -13,5 +13,5 @@
   2. **M13 (`v1.8.x`):** FLAC + `.cue` (`T-35`), ảnh bìa thư mục (`T-36`), Lịch sử nghe offline (`T-37`), Backup/Restore JSON (`T-38`).
   3. **M14 (`v1.9.x` – `v2.0`):** Android Auto & emulator API 24/29/34 (`T-39`), Spike USB DAC PCM24/32 trực tiếp (`T-40`), CI & UI Test (`T-41`).
 - APK mới nhất:
-  - Release ký riêng (đã cài lên máy thật & phát hành `Latest` trên GitHub): `dist/nichee-v1.6.6-release.apk` (`versionCode = 31`, `versionName = "1.6.6"`).
-  - Debug: `dist/nichee-v1.6.6-debug.apk`.
+  - Release ký riêng (đã cài lên máy thật & phát hành `Latest` trên GitHub): `dist/nichee-v1.6.7-release.apk` (`versionCode = 32`, `versionName = "1.6.7"`).
+  - Debug: `dist/nichee-v1.6.7-debug.apk`.

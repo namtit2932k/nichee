@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -284,6 +286,16 @@ fun Modifier.nicheeAmbientBackdrop(glowHeightDp: Dp = 260.dp): Modifier {
             drawRect(brush = brush, size = rectSize)
         }
     }
+}
+
+/**
+ * App-wide switch exposed to custom View-based haptic callers (e.g. Equalizer slider ticks)
+ * alongside [NoOpHapticFeedback] overriding [LocalHapticFeedback].
+ */
+val LocalHapticFeedbackEnabled = compositionLocalOf { true }
+
+object NoOpHapticFeedback : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
 }
 
 /**

@@ -72,6 +72,7 @@ class LibraryRepository(
 
     val rootFolderFlow: Flow<String> = preferences.rootFolderPath
     val folderViewModesFlow: Flow<Map<String, FolderViewMode>> = preferences.folderViewModes
+    val groupSubfoldersAsAlbumsFlow: Flow<Boolean> = preferences.groupSubfoldersAsAlbums
     val excludedFoldersFlow: Flow<Set<String>> = preferences.excludedFolders
     val sortModesByScopeFlow: Flow<Map<LibrarySortScope, LibrarySortMode>> =
         preferences.sortModesByScope
@@ -167,6 +168,10 @@ class LibraryRepository(
 
     suspend fun setFolderViewMode(folderPath: String, mode: FolderViewMode) {
         preferences.setFolderViewMode(PathNormalizer.normalizeRelativePath(folderPath), mode)
+    }
+
+    suspend fun setGroupSubfoldersAsAlbums(enabled: Boolean) {
+        preferences.setGroupSubfoldersAsAlbums(enabled)
     }
 
     suspend fun setExcludedFolders(paths: Set<String>) {

@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -49,9 +51,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.DoubleTapTracker
+import com.namnh.nichee.core.ui.LocalHapticFeedbackEnabled
 import com.namnh.nichee.core.ui.MainTab
 import com.namnh.nichee.core.ui.NicheeBottomBar
 import com.namnh.nichee.core.ui.NicheeNavigationRail
+import com.namnh.nichee.core.ui.NoOpHapticFeedback
 import com.namnh.nichee.core.ui.OverlaySheetVisibility
 import com.namnh.nichee.data.lyrics.LyricsCandidate
 import com.namnh.nichee.domain.LyricsDocument
@@ -103,28 +107,40 @@ fun NicheeApp(
             ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
     }
 
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
+    val hapticFeedbackEnabled by container.libraryPreferences.hapticFeedbackEnabled
+        .collectAsStateWithLifecycle(initialValue = true)
+    val systemHaptic = LocalHapticFeedback.current
+    val effectiveHaptic = remember(hapticFeedbackEnabled, systemHaptic) {
+        if (hapticFeedbackEnabled) systemHaptic else NoOpHapticFeedback
+    }
+
+    CompositionLocalProvider(
+        LocalHapticFeedback provides effectiveHaptic,
+        LocalHapticFeedbackEnabled provides hapticFeedbackEnabled,
     ) {
-        if (!hasAudioPermission) {
-            AudioPermissionScreen(
-                onGrantClick = {
-                    val requested = buildList {
-                        add(audioPermission)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            add(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    }.toTypedArray()
-                    permissionLauncher.launch(requested)
-                },
-            )
-        } else {
-            NicheeMainContent(
-                container = container,
-                currentLanguage = currentLanguage,
-                onChangeLanguage = onChangeLanguage,
-            )
+        Surface(
+            modifier = modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            if (!hasAudioPermission) {
+                AudioPermissionScreen(
+                    onGrantClick = {
+                        val requested = buildList {
+                            add(audioPermission)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                add(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }.toTypedArray()
+                        permissionLauncher.launch(requested)
+                    },
+                )
+            } else {
+                NicheeMainContent(
+                    container = container,
+                    currentLanguage = currentLanguage,
+                    onChangeLanguage = onChangeLanguage,
+                )
+            }
         }
     }
 }
@@ -558,6 +574,8 @@ private fun MenuTabHost(
         onToggleOnlineLyrics = settingsViewModel::setOnlineLyricsEnabled,
         onToggleNeteaseLyrics = settingsViewModel::setNeteaseLyricsEnabled,
         onSelectThemeMode = settingsViewModel::setThemeMode,
+        onToggleGroupSubfoldersAsAlbums = settingsViewModel::setGroupSubfoldersAsAlbums,
+        onToggleHapticFeedback = settingsViewModel::setHapticFeedbackEnabled,
         onPreviewRootFolder = settingsViewModel::setPreviewRootFolder,
         onSaveFolderSelection = settingsViewModel::saveFolderSelection,
         currentLanguage = currentLanguage,

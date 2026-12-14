@@ -157,6 +157,11 @@
     <string name="menu_replaygain_track">Theo từng bài</string>
     <string name="menu_replaygain_album">Theo từng album</string>
     <string name="menu_replaygain_note">Tự giảm nhẹ những bài quá to để nghe đều tai hơn khi chuyển bài. Tự tạm tắt khi bật chế độ DAC rời.</string>
+    <string name="menu_misc_section">Khác</string>
+    <string name="menu_misc_group_albums_title">Gộp thư mục con theo album</string>
+    <string name="menu_misc_group_albums_subtitle">Hiển thị trực tiếp các album bên trong thư mục con ở chế độ Thư mục. Tắt để duyệt theo cây thư mục gốc.</string>
+    <string name="menu_misc_haptic_title">Phản hồi rung</string>
+    <string name="menu_misc_haptic_subtitle">Rung nhẹ khi bấm nút điều khiển, kéo thanh sóng âm hoặc chỉnh thanh gạt Equalizer.</string>
     <string name="menu_audio_output_section">Thiết bị phát &amp; Chất lượng nhạc</string>
     <string name="output_route_label">Đang phát ra</string>
     <string name="output_route_usb">DAC rời USB-C</string>

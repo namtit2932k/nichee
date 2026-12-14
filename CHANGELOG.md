@@ -1,4 +1,10 @@
 # Changelog
+## v1.6.7 (2026-12-14)
+- **Bổ sung mục `Misc` (`Khác`) ở dưới cùng trong Cài đặt:**
+  - **Gộp thư mục con theo album (`Group subfolders by album`):** bật/tắt việc gộp trực tiếp album bên trong thư mục con (chỉ áp dụng cho chế độ duyệt `Folders`, tắt để duyệt theo đúng cây thư mục gốc — thay thế gọn gàng cho tuỳ chọn trước đây trong menu 3 chấm).
+  - **Phản hồi rung (`Haptic feedback`):** công tắc bật/tắt toàn bộ phản hồi rung trên toàn ứng dụng (`LocalHapticFeedback` + `LocalHapticFeedbackEnabled`), bao gồm nút `Play` / `Shuffle` trên Browser Header, kéo thanh sóng âm `WaveformSeekBar`, nhấn giữ mục thư viện và thanh gạt `Equalizer`.
+  - **Kiểm chứng:** 112/112 unit test đạt, `lintDebug` & `lintVitalRelease` sạch lỗi, xác minh trực tiếp chuyển đổi `Group subfolders by album` (ON ↔ OFF) và giao diện mục `Misc` trên máy thật.
+
 ## v1.6.6 (2026-12-14)
 - **Hoàn thiện thanh sóng âm khi kéo tua (`WaveformSeekBar`):**
   - Sửa lỗi thời gian hiện tại bị đứng yên trong lúc kéo bằng cách truyền trực tiếp `scrubFractionState: State<Float>` vào `WaveformTimeRow` (cập nhật liên tục từng giây theo ngón tay ở 60/120fps, 0 recompose lên `Canvas`).

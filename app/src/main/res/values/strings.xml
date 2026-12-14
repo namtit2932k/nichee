@@ -157,6 +157,11 @@
     <string name="menu_replaygain_track">Per song</string>
     <string name="menu_replaygain_album">Per album</string>
     <string name="menu_replaygain_note">Gently lowers overly loud songs so volume stays comfortable between tracks. Automatically pauses when External DAC mode is on.</string>
+    <string name="menu_misc_section">Misc</string>
+    <string name="menu_misc_group_albums_title">Group subfolders by album</string>
+    <string name="menu_misc_group_albums_subtitle">Show albums directly inside subfolders in Folders mode. Turn off to browse the raw folder tree.</string>
+    <string name="menu_misc_haptic_title">Haptic feedback</string>
+    <string name="menu_misc_haptic_subtitle">Light vibration when tapping controls, scrubbing the waveform, or adjusting EQ sliders.</string>
     <string name="menu_audio_output_section">Playback device &amp; quality</string>
     <string name="output_route_label">Playing through</string>
     <string name="output_route_usb">USB-C External DAC</string>

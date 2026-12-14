@@ -73,7 +73,7 @@ class BrowserViewModel(
             val contentFlow = combine(
                 libraryRepository.libraryTracksFlow,
                 libraryRepository.rootFolderFlow,
-                libraryRepository.folderViewModesFlow,
+                libraryRepository.groupSubfoldersAsAlbumsFlow,
                 navStateFlow,
                 labelsFlow,
                 overridesFlow,
@@ -81,8 +81,7 @@ class BrowserViewModel(
                 @Suppress("UNCHECKED_CAST")
                 val tracks = values[0] as List<Track>
                 val rootFolder = values[1] as String
-                @Suppress("UNCHECKED_CAST")
-                val viewModes = values[2] as Map<String, FolderViewMode>
+                val groupSubfoldersAsAlbums = values[2] as Boolean
                 val rawNav = values[3] as BrowserNavState
                 val labels = values[4] as BrowserLocalizedLabels
                 @Suppress("UNCHECKED_CAST")
@@ -107,7 +106,7 @@ class BrowserViewModel(
                 computeContentState(
                     tracks = tracks,
                     rootFolder = rootFolder,
-                    viewModes = viewModes,
+                    groupSubfoldersAsAlbums = groupSubfoldersAsAlbums,
                     nav = nav,
                     labels = labels,
                     sortMode = effectiveSortMode,
@@ -516,7 +515,7 @@ class BrowserViewModel(
     private fun computeContentState(
         tracks: List<Track>,
         rootFolder: String,
-        viewModes: Map<String, FolderViewMode>,
+        groupSubfoldersAsAlbums: Boolean,
         nav: BrowserNavState,
         labels: BrowserLocalizedLabels,
         sortMode: LibrarySortMode,
@@ -580,10 +579,10 @@ class BrowserViewModel(
 
             is BrowserDestination.Folder -> {
                 val isRoot = destination.path.equals(rootFolder, ignoreCase = true)
-                val mode = if (isRoot) {
+                val mode = if (isRoot || !groupSubfoldersAsAlbums) {
                     FolderViewMode.FOLDER_TREE
                 } else {
-                    viewModes[destination.path] ?: FolderViewMode.GROUPED_ALBUMS
+                    FolderViewMode.GROUPED_ALBUMS
                 }
 
                 if (mode == FolderViewMode.FOLDER_TREE) {

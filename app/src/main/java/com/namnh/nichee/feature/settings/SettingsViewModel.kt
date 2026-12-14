@@ -34,6 +34,8 @@ data class SettingsUiState(
     val onlineLyricsEnabled: Boolean = true,
     val neteaseLyricsEnabled: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.ORANGE_DARK,
+    val groupSubfoldersAsAlbums: Boolean = true,
+    val hapticFeedbackEnabled: Boolean = true,
     val folderFilterNodes: List<FolderFilterNode> = emptyList(),
     val previewRootDirectTrackCount: Int = 0,
     val excludedFolders: Set<String> = emptySet(),
@@ -74,18 +76,30 @@ class SettingsViewModel(
                 libraryRepository.excludedFoldersFlow,
             ) { treePair, excluded -> Triple(treePair.first, treePair.second, excluded) }
 
+            val miscPrefsFlow = combine(
+                libraryPreferences.groupSubfoldersAsAlbums,
+                libraryPreferences.hapticFeedbackEnabled,
+            ) { groupAlbums, haptics -> groupAlbums to haptics }
+
             val uiPrefsFlow = combine(
                 libraryPreferences.onlineLyricsEnabled,
                 libraryPreferences.neteaseLyricsEnabled,
                 libraryPreferences.themeMode,
                 libraryPreferences.bluetoothAutoResumeEnabled,
                 folderFilterFlow,
-            ) { online, netease, theme, btAutoResume, folderFilter ->
+                miscPrefsFlow,
+            ) { values ->
+                @Suppress("UNCHECKED_CAST")
+                val folderFilter = values[4] as Triple<List<FolderFilterNode>, Int, Set<String>>
+                @Suppress("UNCHECKED_CAST")
+                val misc = values[5] as Pair<Boolean, Boolean>
                 UiPrefsBundle(
-                    onlineLyrics = online,
-                    neteaseLyrics = netease,
-                    themeMode = theme,
-                    bluetoothAutoResume = btAutoResume,
+                    onlineLyrics = values[0] as Boolean,
+                    neteaseLyrics = values[1] as Boolean,
+                    themeMode = values[2] as AppThemeMode,
+                    bluetoothAutoResume = values[3] as Boolean,
+                    groupSubfoldersAsAlbums = misc.first,
+                    hapticFeedbackEnabled = misc.second,
                     folderNodes = folderFilter.first,
                     previewRootDirectTrackCount = folderFilter.second,
                     excludedFolders = folderFilter.third,
@@ -117,6 +131,8 @@ class SettingsViewModel(
                     onlineLyricsEnabled = uiPrefs.onlineLyrics,
                     neteaseLyricsEnabled = uiPrefs.neteaseLyrics,
                     themeMode = uiPrefs.themeMode,
+                    groupSubfoldersAsAlbums = uiPrefs.groupSubfoldersAsAlbums,
+                    hapticFeedbackEnabled = uiPrefs.hapticFeedbackEnabled,
                     folderFilterNodes = uiPrefs.folderNodes,
                     previewRootDirectTrackCount = uiPrefs.previewRootDirectTrackCount,
                     excludedFolders = uiPrefs.excludedFolders,
@@ -159,6 +175,14 @@ class SettingsViewModel(
 
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch { libraryPreferences.setThemeMode(mode) }
+    }
+
+    fun setGroupSubfoldersAsAlbums(enabled: Boolean) {
+        viewModelScope.launch { libraryRepository.setGroupSubfoldersAsAlbums(enabled) }
+    }
+
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        viewModelScope.launch { libraryPreferences.setHapticFeedbackEnabled(enabled) }
     }
 
     fun toggleFolderIncluded(folderPath: String) {
@@ -205,6 +229,8 @@ class SettingsViewModel(
         val neteaseLyrics: Boolean,
         val themeMode: AppThemeMode,
         val bluetoothAutoResume: Boolean,
+        val groupSubfoldersAsAlbums: Boolean,
+        val hapticFeedbackEnabled: Boolean,
         val folderNodes: List<FolderFilterNode>,
         val previewRootDirectTrackCount: Int,
         val excludedFolders: Set<String>,

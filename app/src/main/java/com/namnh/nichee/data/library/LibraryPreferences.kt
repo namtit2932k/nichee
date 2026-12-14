@@ -101,6 +101,14 @@ class LibraryPreferences(
         AppThemeMode.entries.firstOrNull { it.name == stored } ?: AppThemeMode.ORANGE_DARK
     }.distinctUntilChanged()
 
+    val groupSubfoldersAsAlbums: Flow<Boolean> = dataStore.data
+        .map { it[KEY_GROUP_SUBFOLDERS_AS_ALBUMS] ?: true }
+        .distinctUntilChanged()
+
+    val hapticFeedbackEnabled: Flow<Boolean> = dataStore.data
+        .map { it[KEY_HAPTIC_FEEDBACK] ?: true }
+        .distinctUntilChanged()
+
     val sortModesByScope: Flow<Map<LibrarySortScope, LibrarySortMode>> = dataStore.data.map { prefs ->
         val entries = prefs[KEY_SORT_MODES_BY_BROWSE].orEmpty()
         buildMap {
@@ -218,6 +226,14 @@ class LibraryPreferences(
 
     suspend fun setThemeMode(mode: AppThemeMode) {
         dataStore.edit { it[KEY_THEME_MODE] = mode.name }
+    }
+
+    suspend fun setGroupSubfoldersAsAlbums(enabled: Boolean) {
+        dataStore.edit { it[KEY_GROUP_SUBFOLDERS_AS_ALBUMS] = enabled }
+    }
+
+    suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_HAPTIC_FEEDBACK] = enabled }
     }
 
     suspend fun setSortMode(scope: LibrarySortScope, sortMode: LibrarySortMode) {
@@ -418,5 +434,7 @@ class LibraryPreferences(
         private val KEY_MS_VERSION = stringPreferencesKey("mediastore_version")
         private val KEY_MS_GENERATION = longPreferencesKey("mediastore_generation")
         private val KEY_METADATA_SCHEMA_VERSION = intPreferencesKey("metadata_schema_version")
+        private val KEY_GROUP_SUBFOLDERS_AS_ALBUMS = booleanPreferencesKey("group_subfolders_as_albums")
+        private val KEY_HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback_enabled")
     }
 }
