@@ -1,4 +1,17 @@
 # Changelog
+## v1.6.5 (2026-12-14)
+- **Tinh gọn Browser Header, tách riêng Sort trong Album & nâng cấp tương tác:**
+  - Bỏ nút menu 3 chấm (`⋮`), bỏ `Rescan library` và bỏ nút kính lúp tìm kiếm trên `BrowserHeader`, thay bằng nhãn chữ hướng sắp xếp nhỏ gọn không khung (`Default`, `Name ↓`, `Year ↑`, `Duration ↓`, `Tracks ↓`...) ngay cạnh `Select` để bấm mở bộ chọn Sort nhanh hơn.
+  - Tách riêng phạm vi lưu kiểu sắp xếp cho chi tiết Album (`LibrarySortScope.ALBUM_DETAIL`) độc lập hoàn toàn với chế độ duyệt `Albums` (và các chế độ khác), giúp mở album từ danh sách hoặc từ Now Playing không còn bị dính kiểu sort của danh sách Album.
+  - Làm mượt chuyển đổi chiều cao header & ảnh bìa nền khi chuyển giữa các chip Browse Mode đang ở đầu trang và đang cuộn sâu (trượt êm 300 ms thay vì nháy mất banner).
+  - Tăng độ rõ nét phản hồi bấm cho các nút tròn (`Play`, `Shuffle` trên Browser Header) với hiệu ứng nhún lò xo, lóe sáng và rung nhẹ xúc giác.
+- **Tối giản mục `Music library` trong Cài đặt & thêm nút `Save` xác nhận:**
+  - Bỏ chữ `Music folders` lặp ở hàng ngoài (hiển thị trực tiếp `Music · 2 hidden · 3531 tracks`) và bỏ dòng phụ `Music folder` thừa trong bảng chọn thư mục.
+  - Đổi nút `Done` thành **`Save`**: mọi thay đổi chọn thư mục gốc / ẩn thư mục con chỉ được lưu khi bấm `Save`, đóng bảng sẽ huỷ nháp an toàn.
+- **Hiệu ứng tập trung & mốc thời gian nổi bật khi kéo thanh sóng âm (`Now Playing`):**
+  - Khi kéo tua trên `ScrollingWaveformSeekBar`, bìa đĩa, thông tin bài hát và hàng nút phát tự dịu nhẹ để tập trung vào sóng âm đang mở rộng sáng hơn cùng kim giữa nổi bật, kèm 2 mốc thời gian hiện tại / tổng thời lượng phóng lớn sắc nét dạng số thẳng hàng (`tnum`).
+- **Kiểm chứng:** 112/112 unit test đạt (thêm `LibrarySortScopeTest`), `lintDebug` & `lintVitalRelease` sạch lỗi, đã cài và kiểm tra trực tiếp từng hạng mục kèm ảnh chụp màn hình trên máy thật.
+
 ## v1.6.4 (2026-12-14)
 - **Chuẩn hoá cử chỉ bấm nhanh 2 lần (Double-Tap) cho Thư viện (`DoubleTapTracker` dùng chung):**
   - **Chip Browse Mode đang chọn:** chỉ cuộn mượt danh sách lên đầu trang kèm mở rộng header khi **bấm nhanh 2 lần** (`<= 350 ms`), bấm 1 lần sẽ giữ nguyên vị trí tránh cuộn nhầm.

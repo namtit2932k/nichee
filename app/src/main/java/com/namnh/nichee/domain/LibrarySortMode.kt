@@ -14,6 +14,32 @@ enum class LibrarySortMode {
     TRACK_COUNT_DESC,
 }
 
+/**
+ * Independent sort persistence buckets so sorting a browse list (e.g. Albums by year)
+ * never overrides track ordering inside an opened album detail screen.
+ */
+enum class LibrarySortScope {
+    FOLDERS,
+    ALL_TRACKS,
+    ALBUMS,
+    ARTISTS,
+    GENRES,
+    YEARS,
+    ALBUM_DETAIL,
+    ;
+
+    companion object {
+        fun fromBrowseMode(mode: LibraryBrowseMode): LibrarySortScope = when (mode) {
+            LibraryBrowseMode.FOLDERS -> FOLDERS
+            LibraryBrowseMode.ALL_TRACKS -> ALL_TRACKS
+            LibraryBrowseMode.ALBUMS -> ALBUMS
+            LibraryBrowseMode.ARTISTS -> ARTISTS
+            LibraryBrowseMode.GENRES -> GENRES
+            LibraryBrowseMode.YEARS -> YEARS
+        }
+    }
+}
+
 object LibrarySorter {
 
     fun sortFolders(folders: List<FolderNode>, mode: LibrarySortMode): List<FolderNode> = when (mode) {

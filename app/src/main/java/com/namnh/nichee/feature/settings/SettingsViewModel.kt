@@ -7,6 +7,7 @@ import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.library.ReplayGainMode
+import com.namnh.nichee.data.scanner.PathNormalizer
 import com.namnh.nichee.domain.FolderExclusionHelper
 import com.namnh.nichee.domain.FolderFilterNode
 import kotlinx.coroutines.CoroutineDispatcher
@@ -34,6 +35,7 @@ data class SettingsUiState(
     val neteaseLyricsEnabled: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.ORANGE_DARK,
     val folderFilterNodes: List<FolderFilterNode> = emptyList(),
+    val previewRootDirectTrackCount: Int = 0,
     val excludedFolders: Set<String> = emptySet(),
 )
 
@@ -45,14 +47,32 @@ class SettingsViewModel(
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+    private val previewRootFolderFlow = MutableStateFlow<String?>(null)
     private val folderToggleMutex = Mutex()
 
     init {
         viewModelScope.launch {
+            val folderTreeFlow = combine(
+                libraryRepository.allTracksFlow,
+                libraryRepository.rootFolderFlow,
+                previewRootFolderFlow,
+            ) { allTracks, persistedRoot, previewRoot ->
+                val effectiveRoot = previewRoot ?: persistedRoot
+                val normRoot = PathNormalizer.normalizeRelativePath(effectiveRoot)
+                val nodes = FolderExclusionHelper.buildFolderTreeNodes(
+                    tracksInRoot = allTracks,
+                    rootFolder = effectiveRoot,
+                )
+                val directInRoot = allTracks.count {
+                    PathNormalizer.normalizeRelativePath(it.relativeFolderPath) == normRoot
+                }
+                nodes to directInRoot
+            }
+
             val folderFilterFlow = combine(
-                libraryRepository.folderFilterTreeFlow,
+                folderTreeFlow,
                 libraryRepository.excludedFoldersFlow,
-            ) { nodes, excluded -> nodes to excluded }
+            ) { treePair, excluded -> Triple(treePair.first, treePair.second, excluded) }
 
             val uiPrefsFlow = combine(
                 libraryPreferences.onlineLyricsEnabled,
@@ -61,7 +81,15 @@ class SettingsViewModel(
                 libraryPreferences.bluetoothAutoResumeEnabled,
                 folderFilterFlow,
             ) { online, netease, theme, btAutoResume, folderFilter ->
-                UiPrefsBundle(online, netease, theme, btAutoResume, folderFilter.first, folderFilter.second)
+                UiPrefsBundle(
+                    onlineLyrics = online,
+                    neteaseLyrics = netease,
+                    themeMode = theme,
+                    bluetoothAutoResume = btAutoResume,
+                    folderNodes = folderFilter.first,
+                    previewRootDirectTrackCount = folderFilter.second,
+                    excludedFolders = folderFilter.third,
+                )
             }
 
             combine(
@@ -90,6 +118,7 @@ class SettingsViewModel(
                     neteaseLyricsEnabled = uiPrefs.neteaseLyrics,
                     themeMode = uiPrefs.themeMode,
                     folderFilterNodes = uiPrefs.folderNodes,
+                    previewRootDirectTrackCount = uiPrefs.previewRootDirectTrackCount,
                     excludedFolders = uiPrefs.excludedFolders,
                 )
             }
@@ -157,12 +186,27 @@ class SettingsViewModel(
         }
     }
 
+    fun setPreviewRootFolder(folder: String?) {
+        previewRootFolderFlow.value = folder
+    }
+
+    fun saveFolderSelection(rootFolder: String, excludedFolders: Set<String>) {
+        previewRootFolderFlow.value = null
+        viewModelScope.launch {
+            folderToggleMutex.withLock {
+                libraryRepository.setRootFolder(rootFolder)
+                libraryRepository.setExcludedFolders(excludedFolders)
+            }
+        }
+    }
+
     private data class UiPrefsBundle(
         val onlineLyrics: Boolean,
         val neteaseLyrics: Boolean,
         val themeMode: AppThemeMode,
         val bluetoothAutoResume: Boolean,
         val folderNodes: List<FolderFilterNode>,
+        val previewRootDirectTrackCount: Int,
         val excludedFolders: Set<String>,
     )
 }

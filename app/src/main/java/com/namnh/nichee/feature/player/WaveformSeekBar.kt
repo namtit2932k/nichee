@@ -3,6 +3,8 @@ package com.namnh.nichee.feature.player
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -30,15 +32,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -220,6 +230,7 @@ fun ScrollingWaveformSeekBar(
     isPlaying: Boolean,
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onScrubbingChanged: (Boolean) -> Unit = {},
     barHeight: Dp = 74.dp,
     upcomingColor: Color = MaterialTheme.colorScheme.primary,
     playedColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -231,6 +242,20 @@ fun ScrollingWaveformSeekBar(
 
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
+    val scrubFocusState = animateFloatAsState(
+        targetValue = if (isScrubbing) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (isScrubbing) 170 else 240,
+            easing = FastOutSlowInEasing,
+        ),
+        label = "waveform_scrub_focus",
+    )
+    val haptic = LocalHapticFeedback.current
+    val latestOnScrubbingChanged by rememberUpdatedState(onScrubbingChanged)
+
+    LaunchedEffect(isScrubbing) {
+        latestOnScrubbingChanged(isScrubbing)
+    }
 
     // Atomic rendered state: Canvas ALWAYS reads renderedBars/renderedDuration so Frame 0 on a
     // track change NEVER flashes NEW -> OLD -> NEW before LaunchedEffect snaps barMorph to 0f.
@@ -333,6 +358,7 @@ fun ScrollingWaveformSeekBar(
                     detectHorizontalDragGestures(
                         onDragStart = {
                             isScrubbing = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             scrubFraction = (smoothPosState.doubleValue / latestDuration.toDouble())
                                 .toFloat()
                                 .coerceIn(0f, 1f)
@@ -346,6 +372,7 @@ fun ScrollingWaveformSeekBar(
                             val targetMs = (scrubFraction * latestDuration).toLong().coerceIn(0L, latestDuration)
                             clock.commitSeek(targetMs)
                             latestOnSeekTo(targetMs)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             isScrubbing = false
                         },
                         onDragCancel = {
@@ -374,10 +401,13 @@ fun ScrollingWaveformSeekBar(
                 val width = size.width
                 val height = size.height
                 // Lock playhead split to an exact physical pixel boundary so left/right clipped fills meet with 0px seam
+                val focus = scrubFocusState.value
                 val centerX = (width / 2f).roundToInt().toFloat()
                 val centerY = height / 2f
-                val maxBarHeight = height * 0.88f
-                val minBarHeight = barWidthPx * 1.15f
+                val maxBarHeight = height * (0.82f + focus * 0.14f)
+                val minBarHeight = barWidthPx * (1.15f + focus * 0.25f)
+                val playedAlphaBase = 0.36f + focus * 0.16f
+                val upcomingAlphaBase = 0.90f + focus * 0.10f
                 val corner = CornerRadius(barWidthPx / 2f, barWidthPx / 2f)
 
                 // Read smoothPosState & barMorph ONLY in the draw phase -> zero per-frame recomposition
@@ -451,8 +481,8 @@ fun ScrollingWaveformSeekBar(
                             barHeight = barH,
                             corner = corner,
                             centerX = centerX,
-                            playedPaint = playedColor.copy(alpha = 0.36f * edgeAlpha),
-                            upcomingPaint = upcomingColor.copy(alpha = 0.94f * edgeAlpha),
+                            playedPaint = playedColor.copy(alpha = playedAlphaBase * edgeAlpha),
+                            upcomingPaint = upcomingColor.copy(alpha = upcomingAlphaBase * edgeAlpha),
                         )
                     }
                 } else {
@@ -479,24 +509,26 @@ fun ScrollingWaveformSeekBar(
                             barHeight = barH,
                             corner = corner,
                             centerX = centerX,
-                            playedPaint = playedColor.copy(alpha = 0.36f * edgeAlpha),
-                            upcomingPaint = upcomingColor.copy(alpha = 0.94f * edgeAlpha),
+                            playedPaint = playedColor.copy(alpha = playedAlphaBase * edgeAlpha),
+                            upcomingPaint = upcomingColor.copy(alpha = upcomingAlphaBase * edgeAlpha),
                         )
                     }
                 }
 
-                // Crisp slim center playhead hairline so progressive bar fill stays razor-clear
+                // Crisp slim center playhead hairline that intensifies smoothly during active scrubbing
+                val activePlayheadGlow = lerp(playheadGlow, upcomingColor.copy(alpha = 0.46f), focus)
+                val activePlayheadCore = lerp(playheadColor, upcomingColor, focus * 0.85f)
                 drawLine(
-                    color = playheadGlow,
+                    color = activePlayheadGlow,
                     start = Offset(centerX, 2f),
                     end = Offset(centerX, height - 2f),
-                    strokeWidth = 2.2f,
+                    strokeWidth = 2.2f + focus * 2.6f,
                 )
                 drawLine(
-                    color = playheadColor,
+                    color = activePlayheadCore,
                     start = Offset(centerX, 2f),
                     end = Offset(centerX, height - 2f),
-                    strokeWidth = 1.2f,
+                    strokeWidth = 1.2f + focus * 1.1f,
                 )
             }
         }
@@ -506,6 +538,7 @@ fun ScrollingWaveformSeekBar(
             smoothPosState = smoothPosState,
             isScrubbing = isScrubbing,
             scrubFraction = scrubFraction,
+            scrubFocusState = scrubFocusState,
             renderedDurationMs = renderedDuration,
             totalDurationMs = fallbackDurationMs.takeIf { it > 0L } ?: renderedDuration,
             timeColor = timeColor,
@@ -519,6 +552,7 @@ private fun WaveformTimeRow(
     smoothPosState: State<Double>,
     isScrubbing: Boolean,
     scrubFraction: Float,
+    scrubFocusState: State<Float>,
     renderedDurationMs: Long,
     totalDurationMs: Long,
     timeColor: Color,
@@ -535,22 +569,80 @@ private fun WaveformTimeRow(
             ms / 1_000L
         }
     }
+    val pillSurface = MaterialTheme.colorScheme.surfaceVariant
+    val pillBorder = MaterialTheme.colorScheme.primary
+    val activeTextColor = MaterialTheme.colorScheme.onBackground
+    val timeStyle = MaterialTheme.typography.labelMedium.copy(
+        fontWeight = if (isScrubbing) FontWeight.Bold else FontWeight.SemiBold,
+        fontFeatureSettings = "tnum",
+    )
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPadding, vertical = 2.dp),
+            .padding(horizontal = horizontalPadding, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = AudioTextFormatter.formatDuration(displaySecond * 1_000L),
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = timeColor,
-        )
-        Text(
-            text = AudioTextFormatter.formatDuration(totalDurationMs),
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = timeColor,
-        )
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    val f = scrubFocusState.value
+                    val s = 1f + f * 0.24f
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                }
+                .drawBehind {
+                    val f = scrubFocusState.value
+                    if (f > 0.01f) {
+                        val r = size.height / 2f
+                        drawRoundRect(
+                            color = pillSurface.copy(alpha = f * 0.94f),
+                            cornerRadius = CornerRadius(r, r),
+                        )
+                        drawRoundRect(
+                            color = pillBorder.copy(alpha = f * 0.42f),
+                            cornerRadius = CornerRadius(r, r),
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
+                    }
+                }
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        ) {
+            Text(
+                text = AudioTextFormatter.formatDuration(displaySecond * 1_000L),
+                style = timeStyle,
+                color = if (isScrubbing) activeTextColor else timeColor,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    val f = scrubFocusState.value
+                    val s = 1f + f * 0.10f
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = TransformOrigin(1f, 0.5f)
+                }
+                .drawBehind {
+                    val f = scrubFocusState.value
+                    if (f > 0.01f) {
+                        val r = size.height / 2f
+                        drawRoundRect(
+                            color = pillSurface.copy(alpha = f * 0.72f),
+                            cornerRadius = CornerRadius(r, r),
+                        )
+                    }
+                }
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        ) {
+            Text(
+                text = AudioTextFormatter.formatDuration(totalDurationMs),
+                style = timeStyle,
+                color = timeColor,
+            )
+        }
     }
 }
 

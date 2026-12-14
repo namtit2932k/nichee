@@ -14,6 +14,7 @@ import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryBuilder
 import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.LibrarySortMode
+import com.namnh.nichee.domain.LibrarySortScope
 import com.namnh.nichee.domain.LibrarySorter
 import com.namnh.nichee.domain.MetadataOverrideApplier
 import com.namnh.nichee.domain.ScrollAnchor
@@ -56,14 +57,14 @@ class BrowserViewModel(
     private var cachedTracks: List<Track> = emptyList()
 
     @Volatile
-    private var latestPersistedSortModes: Map<LibraryBrowseMode, LibrarySortMode> = emptyMap()
+    private var latestPersistedSortModes: Map<LibrarySortScope, LibrarySortMode> = emptyMap()
 
     init {
         viewModelScope.launch {
             val overridesFlow = combine(
                 libraryRepository.folderAliasesFlow,
                 libraryRepository.overriddenTrackIdsFlow,
-                libraryRepository.sortModesByBrowseModeFlow,
+                libraryRepository.sortModesByScopeFlow,
             ) { aliases, overriddenIds, sortModes ->
                 Triple(aliases, overriddenIds, sortModes)
             }
@@ -85,7 +86,7 @@ class BrowserViewModel(
                 val rawNav = values[3] as BrowserNavState
                 val labels = values[4] as BrowserLocalizedLabels
                 @Suppress("UNCHECKED_CAST")
-                val overrides = values[5] as Triple<Map<String, String>, Set<Long>, Map<LibraryBrowseMode, LibrarySortMode>>
+                val overrides = values[5] as Triple<Map<String, String>, Set<Long>, Map<LibrarySortScope, LibrarySortMode>>
 
                 cachedTracks = tracks
                 latestPersistedSortModes = overrides.third
@@ -98,8 +99,9 @@ class BrowserViewModel(
                     rawNav
                 }
 
-                val effectiveSortMode = nav.optimisticSortModes[nav.browseMode]
-                    ?: overrides.third[nav.browseMode]
+                val sortScope = nav.activeSortScope()
+                val effectiveSortMode = nav.optimisticSortModes[sortScope]
+                    ?: overrides.third[sortScope]
                     ?: LibrarySortMode.DEFAULT
 
                 computeContentState(
@@ -138,19 +140,19 @@ class BrowserViewModel(
 
     fun selectSortMode(mode: LibrarySortMode) {
         val nav = navStateFlow.value
-        val currentBrowseMode = nav.browseMode
-        val currentEffective = nav.optimisticSortModes[currentBrowseMode]
-            ?: latestPersistedSortModes[currentBrowseMode]
+        val activeScope = nav.activeSortScope()
+        val currentEffective = nav.optimisticSortModes[activeScope]
+            ?: latestPersistedSortModes[activeScope]
             ?: LibrarySortMode.DEFAULT
         if (currentEffective == mode) return
         navStateFlow.update { current ->
             current.copy(
                 sortGeneration = current.sortGeneration + 1,
-                optimisticSortModes = current.optimisticSortModes + (currentBrowseMode to mode),
+                optimisticSortModes = current.optimisticSortModes + (activeScope to mode),
             )
         }
         viewModelScope.launch {
-            libraryRepository.setBrowseSortMode(currentBrowseMode, mode)
+            libraryRepository.setSortMode(activeScope, mode)
         }
     }
 
@@ -893,7 +895,7 @@ class BrowserViewModel(
         val activeCategoryAlbumId: String? = null,
         val categoryScrollAnchors: Map<String, ScrollAnchor> = emptyMap(),
         val sortGeneration: Int = 0,
-        val optimisticSortModes: Map<LibraryBrowseMode, LibrarySortMode> = emptyMap(),
+        val optimisticSortModes: Map<LibrarySortScope, LibrarySortMode> = emptyMap(),
     ) {
         val currentDestination: BrowserDestination
             get() = backStack.last()
@@ -903,6 +905,16 @@ class BrowserViewModel(
 
         val canNavigateUp: Boolean
             get() = backStack.size > 1
+
+        fun activeSortScope(): LibrarySortScope {
+            val isAlbumDetail = (browseMode == LibraryBrowseMode.FOLDERS && currentDestination is BrowserDestination.AlbumDetail) ||
+                (browseMode != LibraryBrowseMode.FOLDERS && activeCategoryAlbumId != null)
+            return if (isAlbumDetail) {
+                LibrarySortScope.ALBUM_DETAIL
+            } else {
+                LibrarySortScope.fromBrowseMode(browseMode)
+            }
+        }
 
         fun scrollAnchorFor(key: String): ScrollAnchor = scrollAnchors[key] ?: ScrollAnchor()
 

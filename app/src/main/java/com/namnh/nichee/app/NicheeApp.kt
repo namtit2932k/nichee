@@ -303,7 +303,6 @@ private fun NicheeMainContent(
                             val tracks = browserViewModel.resolveTracksForCurrentScope()
                             container.playbackController.playQueue(tracks, startIndex = 0, shuffle = false)
                         },
-                        onOpenSearch = { selectedTab = MainTab.SEARCH },
                         onPlaySelected = {
                             val selected = browserViewModel.resolveSelectedTracks()
                             if (selected.isNotEmpty()) {
@@ -458,7 +457,6 @@ private fun LibraryTabHost(
     onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
     onShuffleAll: () -> Unit,
     onPlayAll: () -> Unit,
-    onOpenSearch: () -> Unit,
     onPlaySelected: () -> Unit,
 ) {
     val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
@@ -473,14 +471,11 @@ private fun LibraryTabHost(
         onPlayTracks = onPlayTracks,
         onShuffleAll = onShuffleAll,
         onPlayAll = onPlayAll,
-        onOpenSearch = onOpenSearch,
         onToggleSelectMode = browserViewModel::toggleSelectionMode,
         onToggleSelectKey = browserViewModel::toggleSelectItem,
         onPlaySelected = onPlaySelected,
         onClearSelection = browserViewModel::clearSelection,
-        onToggleViewMode = browserViewModel::toggleFolderViewMode,
         onSelectSortMode = browserViewModel::selectSortMode,
-        onRescan = browserViewModel::rescanLibrary,
         onSelectBrowseMode = browserViewModel::selectBrowseMode,
         onOpenCategoryGroup = browserViewModel::openCategoryGroup,
         onExcludeFolder = browserViewModel::excludeFolder,
@@ -563,8 +558,8 @@ private fun MenuTabHost(
         onToggleOnlineLyrics = settingsViewModel::setOnlineLyricsEnabled,
         onToggleNeteaseLyrics = settingsViewModel::setNeteaseLyricsEnabled,
         onSelectThemeMode = settingsViewModel::setThemeMode,
-        onToggleFolderIncluded = settingsViewModel::toggleFolderIncluded,
-        onClearExcludedFolders = settingsViewModel::clearExcludedFolders,
+        onPreviewRootFolder = settingsViewModel::setPreviewRootFolder,
+        onSaveFolderSelection = settingsViewModel::saveFolderSelection,
         currentLanguage = currentLanguage,
         onSelectLanguage = onSelectLanguage,
     )

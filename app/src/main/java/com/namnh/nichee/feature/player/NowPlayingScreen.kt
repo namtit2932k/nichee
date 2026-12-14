@@ -182,6 +182,15 @@ fun NowPlayingScreen(
     val track = playbackState.currentTrack ?: return
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
+    var isScrubbingWaveform by remember { mutableStateOf(false) }
+    val scrubDimState = animateFloatAsState(
+        targetValue = if (isScrubbingWaveform) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (isScrubbingWaveform) 180 else 250,
+            easing = FastOutSlowInEasing,
+        ),
+        label = "now_playing_scrub_dim",
+    )
     var lyricsDoc by remember(track.id) { mutableStateOf<LyricsDocument?>(null) }
     var lyricsLoading by remember(track.id) { mutableStateOf(false) }
     var lyricsReloadNonce by remember(track.id) { mutableIntStateOf(0) }
@@ -365,14 +374,24 @@ fun NowPlayingScreen(
                                         fallbackTrack = track,
                                         onSelectIndex = onSelectQueueIndex,
                                         contentHorizontalPadding = if (isCompactHeight) 6.dp else 12.dp,
-                                        modifier = Modifier.size(metrics.artworkSizeDp.dp),
+                                        modifier = Modifier
+                                            .size(metrics.artworkSizeDp.dp)
+                                            .graphicsLayer {
+                                                val d = scrubDimState.value
+                                                alpha = 1f - d * 0.34f
+                                                val s = 1f - d * 0.025f
+                                                scaleX = s
+                                                scaleY = s
+                                            },
                                     )
                                     if (isCompactHeight) {
                                         LyricsBounceHint(
                                             onClick = { showLyrics = true },
                                             animate = !showLyrics,
                                             compact = true,
-                                            modifier = Modifier.padding(top = 2.dp),
+                                            modifier = Modifier
+                                                .padding(top = 2.dp)
+                                                .graphicsLayer { alpha = 1f - scrubDimState.value * 0.65f },
                                         )
                                     }
                                 }
@@ -382,6 +401,8 @@ fun NowPlayingScreen(
                                     positionStateFlow = positionStateFlow,
                                     waveformActive = !showLyrics,
                                     compact = metrics.compactControls,
+                                    scrubDimState = scrubDimState,
+                                    onScrubbingChanged = { isScrubbingWaveform = it },
                                     onTogglePlayPause = onTogglePlayPause,
                                     onSkipNext = onSkipNext,
                                     onSkipPrevious = onSkipPrevious,
@@ -418,7 +439,14 @@ fun NowPlayingScreen(
                                     contentHorizontalPadding = horizontalInset,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(coverSquare),
+                                        .height(coverSquare)
+                                        .graphicsLayer {
+                                            val d = scrubDimState.value
+                                            alpha = 1f - d * 0.34f
+                                            val s = 1f - d * 0.025f
+                                            scaleX = s
+                                            scaleY = s
+                                        },
                                 )
                                 PlayerControlsColumn(
                                     track = track,
@@ -426,6 +454,8 @@ fun NowPlayingScreen(
                                     positionStateFlow = positionStateFlow,
                                     waveformActive = !showLyrics,
                                     compact = metrics.compactControls,
+                                    scrubDimState = scrubDimState,
+                                    onScrubbingChanged = { isScrubbingWaveform = it },
                                     onTogglePlayPause = onTogglePlayPause,
                                     onSkipNext = onSkipNext,
                                     onSkipPrevious = onSkipPrevious,
@@ -450,7 +480,8 @@ fun NowPlayingScreen(
                             compact = false,
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
-                                .padding(top = 2.dp, bottom = 6.dp),
+                                .padding(top = 2.dp, bottom = 6.dp)
+                                .graphicsLayer { alpha = 1f - scrubDimState.value * 0.65f },
                         )
                     }
                 }
@@ -645,6 +676,8 @@ private fun PlayerControlsColumn(
     positionStateFlow: StateFlow<PlaybackPositionState>,
     waveformActive: Boolean,
     compact: Boolean,
+    scrubDimState: State<Float>,
+    onScrubbingChanged: (Boolean) -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -671,7 +704,8 @@ private fun PlayerControlsColumn(
             label = "now_playing_metadata",
             modifier = Modifier
                 .fillMaxWidth()
-                .height(metadataBlockHeight),
+                .height(metadataBlockHeight)
+                .graphicsLayer { alpha = 1f - scrubDimState.value * 0.45f },
         ) { displayedTrack ->
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -741,6 +775,7 @@ private fun PlayerControlsColumn(
             isPlaying = playbackState.isPlaying && waveformActive,
             positionStateFlow = positionStateFlow,
             onSeekTo = onSeekTo,
+            onScrubbingChanged = onScrubbingChanged,
             compact = compact,
         )
 
@@ -755,7 +790,14 @@ private fun PlayerControlsColumn(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = if (compact) 4.dp else 12.dp),
+                .padding(horizontal = if (compact) 4.dp else 12.dp)
+                .graphicsLayer {
+                    val d = scrubDimState.value
+                    alpha = 1f - d * 0.62f
+                    val s = 1f - d * 0.04f
+                    scaleX = s
+                    scaleY = s
+                },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
@@ -1077,6 +1119,7 @@ private fun LiveWaveformHost(
     isPlaying: Boolean,
     positionStateFlow: StateFlow<PlaybackPositionState>,
     onSeekTo: (Long) -> Unit,
+    onScrubbingChanged: (Boolean) -> Unit,
     compact: Boolean,
 ) {
     ScrollingWaveformSeekBar(
@@ -1085,6 +1128,7 @@ private fun LiveWaveformHost(
         fallbackDurationMs = fallbackDurationMs,
         isPlaying = isPlaying,
         onSeekTo = onSeekTo,
+        onScrubbingChanged = onScrubbingChanged,
         barHeight = if (compact) 48.dp else 72.dp,
         horizontalTimePadding = if (compact) 12.dp else 20.dp,
         modifier = Modifier.fillMaxWidth(),

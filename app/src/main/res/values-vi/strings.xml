@@ -37,6 +37,13 @@
     <string name="sort_year_asc">Năm (Cũ nhất)</string>
     <string name="sort_duration_desc">Thời lượng (Dài nhất)</string>
     <string name="sort_track_count_desc">Nhiều bài nhất</string>
+    <string name="sort_short_default">Mặc định</string>
+    <string name="sort_short_name_asc">Tên ↓</string>
+    <string name="sort_short_name_desc">Tên ↑</string>
+    <string name="sort_short_year_desc">Năm ↓</string>
+    <string name="sort_short_year_asc">Năm ↑</string>
+    <string name="sort_short_duration_desc">Thời lượng ↓</string>
+    <string name="sort_short_track_count_desc">Số bài ↓</string>
     <string name="action_cancel">Huỷ</string>
     <string name="action_done">Xong</string>
     <string name="action_save">Lưu</string>

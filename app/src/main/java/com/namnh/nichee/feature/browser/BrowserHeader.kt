@@ -1,6 +1,7 @@
 package com.namnh.nichee.feature.browser
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,44 +16,36 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.NicheeCircleIconButton
 import com.namnh.nichee.core.ui.NicheePillButton
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
-import com.namnh.nichee.data.library.FolderViewMode
 import com.namnh.nichee.domain.AudioTextFormatter
+import com.namnh.nichee.domain.LibrarySortMode
+import kotlin.math.roundToInt
 
 object BrowserHeaderMetrics {
     val ExpandedContentHeight = 216.dp
@@ -71,18 +64,13 @@ fun BrowserHeader(
     onNavigateUp: () -> Unit,
     onShuffleAll: () -> Unit,
     onPlayAll: () -> Unit,
-    onOpenSearch: () -> Unit,
     onToggleSelect: () -> Unit,
     onPlaySelected: () -> Unit = {},
     onClearSelection: () -> Unit = onToggleSelect,
-    onToggleViewMode: () -> Unit,
     onOpenSort: () -> Unit = {},
-    onRescan: () -> Unit,
     modifier: Modifier = Modifier,
     compactLandscape: Boolean = false,
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-
     if (compactLandscape) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
@@ -94,7 +82,7 @@ fun BrowserHeader(
                     .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (state.isSelectionMode) {
                     SelectionHeaderRowContent(
@@ -158,33 +146,11 @@ fun BrowserHeader(
                         contentDescription = stringResource(R.string.action_shuffle),
                         onClick = onShuffleAll,
                     )
-                    NicheeCircleIconButton(
-                        icon = Icons.Rounded.Search,
-                        contentDescription = stringResource(R.string.action_search),
-                        onClick = onOpenSearch,
-                    )
                     SelectEnterChip(onClick = onToggleSelect)
-
-                    Box {
-                        IconButton(
-                            onClick = { menuExpanded = true },
-                            modifier = Modifier.size(36.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = stringResource(R.string.action_more),
-                                tint = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                        BrowserOverflowMenu(
-                            expanded = menuExpanded,
-                            state = state,
-                            onDismiss = { menuExpanded = false },
-                            onOpenSort = onOpenSort,
-                            onToggleViewMode = onToggleViewMode,
-                            onRescan = onRescan,
-                        )
-                    }
+                    SortModeTextButton(
+                        sortMode = state.sortMode,
+                        onClick = onOpenSort,
+                    )
                 }
             }
         }
@@ -341,13 +307,13 @@ fun BrowserHeader(
                 }
             }
 
-            // 3. Bottom Action row (transforms cleanly in-place into Selection controls — zero duplicate Cancel or extra bar!)
+            // 3. Bottom Action row (transforms cleanly in-place into Selection controls)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomStart),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (state.isSelectionMode) {
                     SelectionHeaderRowContent(
@@ -367,35 +333,55 @@ fun BrowserHeader(
                         contentDescription = stringResource(R.string.action_shuffle),
                         onClick = onShuffleAll,
                     )
-                    NicheeCircleIconButton(
-                        icon = Icons.Rounded.Search,
-                        contentDescription = stringResource(R.string.action_search),
-                        onClick = onOpenSearch,
-                    )
                     Spacer(modifier = Modifier.weight(1f))
                     SelectEnterChip(onClick = onToggleSelect)
-
-                    Box {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = stringResource(R.string.action_more),
-                                tint = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                        BrowserOverflowMenu(
-                            expanded = menuExpanded,
-                            state = state,
-                            onDismiss = { menuExpanded = false },
-                            onOpenSort = onOpenSort,
-                            onToggleViewMode = onToggleViewMode,
-                            onRescan = onRescan,
-                        )
-                    }
+                    SortModeTextButton(
+                        sortMode = state.sortMode,
+                        onClick = onOpenSort,
+                    )
                 }
             }
         }
     }
+}
+
+/**
+ * Compact, pill-free inline sort direction label (e.g. "Default", "Name ↓", "Year ↑", "Duration ↓")
+ * that opens the sort picker dialog on tap.
+ */
+@Composable
+private fun SortModeTextButton(
+    sortMode: LibrarySortMode,
+    onClick: () -> Unit,
+) {
+    val labelRes = when (sortMode) {
+        LibrarySortMode.DEFAULT -> R.string.sort_short_default
+        LibrarySortMode.NAME_ASC -> R.string.sort_short_name_asc
+        LibrarySortMode.NAME_DESC -> R.string.sort_short_name_desc
+        LibrarySortMode.YEAR_DESC -> R.string.sort_short_year_desc
+        LibrarySortMode.YEAR_ASC -> R.string.sort_short_year_asc
+        LibrarySortMode.DURATION_DESC -> R.string.sort_short_duration_desc
+        LibrarySortMode.TRACK_COUNT_DESC -> R.string.sort_short_track_count_desc
+    }
+    val isCustom = sortMode != LibrarySortMode.DEFAULT
+    val tokens = LocalNicheeThemeTokens.current
+    val textColor = if (isCustom) {
+        tokens.sectionTitleColor ?: MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Text(
+        text = stringResource(labelRes),
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontWeight = if (isCustom) FontWeight.SemiBold else FontWeight.Medium,
+        ),
+        color = textColor,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 7.dp),
+    )
 }
 
 @Composable
@@ -468,57 +454,6 @@ private fun RowScope.SelectionHeaderRowContent(
             text = stringResource(R.string.action_play),
             style = MaterialTheme.typography.labelLarge,
             color = playContent,
-        )
-    }
-}
-
-@Composable
-private fun BrowserOverflowMenu(
-    expanded: Boolean,
-    state: BrowserUiState,
-    onDismiss: () -> Unit,
-    onOpenSort: () -> Unit,
-    onToggleViewMode: () -> Unit,
-    onRescan: () -> Unit,
-) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-    ) {
-        DropdownMenuItem(
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Sort,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
-            text = { Text(text = stringResource(R.string.action_sort)) },
-            onClick = {
-                onDismiss()
-                onOpenSort()
-            },
-        )
-        if (state.canToggleViewMode) {
-            val targetLabel = if (state.currentFolderViewMode == FolderViewMode.GROUPED_ALBUMS) {
-                stringResource(R.string.view_mode_tree)
-            } else {
-                stringResource(R.string.view_mode_grouped)
-            }
-            DropdownMenuItem(
-                text = { Text(text = targetLabel) },
-                onClick = {
-                    onDismiss()
-                    onToggleViewMode()
-                },
-            )
-        }
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.scan_library)) },
-            onClick = {
-                onDismiss()
-                onRescan()
-            },
         )
     }
 }

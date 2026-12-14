@@ -10,8 +10,8 @@ import com.namnh.nichee.data.scanner.MediaStoreScanner
 import com.namnh.nichee.data.scanner.PathNormalizer
 import com.namnh.nichee.domain.FolderExclusionHelper
 import com.namnh.nichee.domain.FolderFilterNode
-import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibrarySortMode
+import com.namnh.nichee.domain.LibrarySortScope
 import com.namnh.nichee.domain.MetadataOverrideApplier
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -73,8 +73,8 @@ class LibraryRepository(
     val rootFolderFlow: Flow<String> = preferences.rootFolderPath
     val folderViewModesFlow: Flow<Map<String, FolderViewMode>> = preferences.folderViewModes
     val excludedFoldersFlow: Flow<Set<String>> = preferences.excludedFolders
-    val sortModesByBrowseModeFlow: Flow<Map<LibraryBrowseMode, LibrarySortMode>> =
-        preferences.sortModesByBrowseMode
+    val sortModesByScopeFlow: Flow<Map<LibrarySortScope, LibrarySortMode>> =
+        preferences.sortModesByScope
 
     /**
      * Tracks filtered by the user's selected root folder (default "Music") minus any excluded subfolders.
@@ -289,7 +289,7 @@ class LibraryRepository(
         }
     }
 
-    suspend fun setBrowseSortMode(browseMode: LibraryBrowseMode, sortMode: LibrarySortMode) {
-        preferences.setBrowseSortMode(browseMode, sortMode)
+    suspend fun setSortMode(scope: LibrarySortScope, sortMode: LibrarySortMode) {
+        preferences.setSortMode(scope, sortMode)
     }
 }

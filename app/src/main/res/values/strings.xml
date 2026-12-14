@@ -37,6 +37,13 @@
     <string name="sort_year_asc">Year (Oldest first)</string>
     <string name="sort_duration_desc">Duration (Longest first)</string>
     <string name="sort_track_count_desc">Most tracks</string>
+    <string name="sort_short_default">Default</string>
+    <string name="sort_short_name_asc">Name ↓</string>
+    <string name="sort_short_name_desc">Name ↑</string>
+    <string name="sort_short_year_desc">Year ↓</string>
+    <string name="sort_short_year_asc">Year ↑</string>
+    <string name="sort_short_duration_desc">Duration ↓</string>
+    <string name="sort_short_track_count_desc">Tracks ↓</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_done">Done</string>
     <string name="action_save">Save</string>

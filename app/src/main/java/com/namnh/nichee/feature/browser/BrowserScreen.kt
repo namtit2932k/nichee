@@ -90,14 +90,11 @@ fun BrowserScreen(
     onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
     onShuffleAll: () -> Unit,
     onPlayAll: () -> Unit,
-    onOpenSearch: () -> Unit,
     onToggleSelectMode: () -> Unit,
     onToggleSelectKey: (String) -> Unit,
     onPlaySelected: () -> Unit,
     onClearSelection: () -> Unit,
-    onToggleViewMode: () -> Unit,
     onSelectSortMode: (LibrarySortMode) -> Unit = {},
-    onRescan: () -> Unit,
     onSelectBrowseMode: (LibraryBrowseMode) -> Unit = {},
     onOpenCategoryGroup: (LibraryCategoryGroup, ScrollAnchor) -> Unit = { _, _ -> },
     onExcludeFolder: (String) -> Unit = {},
@@ -120,6 +117,8 @@ fun BrowserScreen(
     // Shared horizontal strip state keeps Browse Mode Strip scroll position when tapping Genres / Years.
     val browseModeStripState = remember { LazyListState() }
     var lastDestinationKey by remember { mutableStateOf(state.destinationKey) }
+    var lastShowBrowseModeBar by remember { mutableStateOf(state.showBrowseModeBar) }
+    var pendingHeaderGlide by remember { mutableStateOf<HeaderHeightGlide?>(null) }
     val latestDestinationKey by rememberUpdatedState(state.destinationKey)
     var folderMenuTarget by remember { mutableStateOf<FolderNode?>(null) }
     var folderRenameTarget by remember { mutableStateOf<FolderNode?>(null) }
@@ -140,17 +139,36 @@ fun BrowserScreen(
         }
     }
 
-    // Freshly opening an album starts cleanly at top with expanded header,
-    // while every other destination keeps its exact independent LazyListState & header offset.
+    // Freshly opening an album starts cleanly at top with expanded header;
+    // switching between Browse Mode roots glides header height seamlessly from outgoing -> target height.
     if (lastDestinationKey != state.destinationKey) {
+        val outgoingOffset = headerOffsetCache[lastDestinationKey]?.floatValue ?: 0f
         val isFreshAlbum = state.screenMode == BrowserScreenMode.ALBUM_DETAIL &&
             state.pendingScrollAnchor.firstVisibleItemIndex == 0 &&
             state.pendingScrollAnchor.firstVisibleItemScrollOffset == 0
         if (isFreshAlbum) {
             listStateCache.remove(state.destinationKey)
             headerOffsetCache.remove(state.destinationKey)
+            pendingHeaderGlide = null
+        } else if (lastShowBrowseModeBar && state.showBrowseModeBar && collapsibleRangePx > 0f) {
+            val targetState = headerOffsetCache[state.destinationKey]
+            val targetOffset = targetState?.floatValue ?: 0f
+            if (kotlin.math.abs(outgoingOffset - targetOffset) > 1f) {
+                // Start the entering page at the outgoing header height (0px flash), then glide smoothly.
+                targetState?.floatValue = outgoingOffset
+                pendingHeaderGlide = HeaderHeightGlide(
+                    destinationKey = state.destinationKey,
+                    fromOffset = outgoingOffset,
+                    toOffset = targetOffset,
+                )
+            } else {
+                pendingHeaderGlide = null
+            }
+        } else {
+            pendingHeaderGlide = null
         }
         lastDestinationKey = state.destinationKey
+        lastShowBrowseModeBar = state.showBrowseModeBar
     }
 
     val currentScrollAnchor: () -> ScrollAnchor = remember(listStateCache) {
@@ -194,10 +212,33 @@ fun BrowserScreen(
             mutableStateOf(pageListState)
         }
         val pageHeaderOffsetState = remember(pageState.destinationKey) {
-            headerOffsetCache.getOrPut(pageState.destinationKey) { mutableFloatStateOf(0f) }
+            val startOffset = pendingHeaderGlide
+                ?.takeIf { it.destinationKey == pageState.destinationKey }
+                ?.fromOffset
+                ?: 0f
+            headerOffsetCache.getOrPut(pageState.destinationKey) { mutableFloatStateOf(startOffset) }
         }
+        val userScrolledHeaderRef = remember(pageState.destinationKey) { mutableStateOf(false) }
         val initialSortGeneration = remember(pageState.destinationKey) { pageState.sortGeneration }
         val currentSortGeneration = pageState.sortGeneration
+
+        // Smoothly glide header height when switching between expanded and collapsed Browse Mode roots.
+        LaunchedEffect(pageState.destinationKey) {
+            val glide = pendingHeaderGlide
+            if (glide != null && glide.destinationKey == pageState.destinationKey) {
+                pendingHeaderGlide = null
+                userScrolledHeaderRef.value = false
+                androidx.compose.animation.core.animate(
+                    initialValue = glide.fromOffset,
+                    targetValue = glide.toOffset,
+                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                ) { value, _ ->
+                    if (!userScrolledHeaderRef.value) {
+                        pageHeaderOffsetState.floatValue = value
+                    }
+                }
+            }
+        }
 
         // Evict transient album-detail caches once their exit animation finishes.
         DisposableEffect(pageState.destinationKey) {
@@ -260,6 +301,7 @@ fun BrowserScreen(
                         current > -collapsibleRangePx &&
                         (currentList.canScrollForward || currentList.canScrollBackward)
                     ) {
+                        userScrolledHeaderRef.value = true
                         val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
                         pageHeaderOffsetState.floatValue = next
                         return Offset(0f, next - current)
@@ -269,6 +311,7 @@ fun BrowserScreen(
                         currentList.firstVisibleItemIndex == 0 &&
                         currentList.firstVisibleItemScrollOffset == 0
                     ) {
+                        userScrolledHeaderRef.value = true
                         val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
                         pageHeaderOffsetState.floatValue = next
                         return Offset(0f, next - current)
@@ -284,6 +327,7 @@ fun BrowserScreen(
                     val dy = available.y
                     val current = pageHeaderOffsetState.floatValue
                     if (dy > 0f && current < 0f) {
+                        userScrolledHeaderRef.value = true
                         val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
                         pageHeaderOffsetState.floatValue = next
                         return Offset(0f, next - current)
@@ -313,13 +357,10 @@ fun BrowserScreen(
                 onNavigateUp = { onNavigateUp(currentScrollAnchor()) },
                 onShuffleAll = onShuffleAll,
                 onPlayAll = onPlayAll,
-                onOpenSearch = onOpenSearch,
                 onToggleSelect = onToggleSelectMode,
                 onPlaySelected = onPlaySelected,
                 onClearSelection = onClearSelection,
-                onToggleViewMode = onToggleViewMode,
                 onOpenSort = { showSortDialog = true },
-                onRescan = onRescan,
             )
 
             if (pageState.showBrowseModeBar) {
@@ -800,6 +841,12 @@ private fun LibraryBrowseModeStrip(
     }
 }
 
+private data class HeaderHeightGlide(
+    val destinationKey: String,
+    val fromOffset: Float,
+    val toOffset: Float,
+)
+
 private const val SCROLL_TO_TOP_PREJUMP_INDEX = 18
 
 private val BROWSE_MODE_STRIP_ITEMS = listOf(
@@ -848,13 +895,10 @@ private fun BrowserScreenGroupedPreview() {
             onPlayTracks = { _, _, _ -> },
             onShuffleAll = {},
             onPlayAll = {},
-            onOpenSearch = {},
             onToggleSelectMode = {},
             onToggleSelectKey = {},
             onPlaySelected = {},
             onClearSelection = {},
-            onToggleViewMode = {},
-            onRescan = {},
         )
     }
 }

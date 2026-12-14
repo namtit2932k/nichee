@@ -115,8 +115,8 @@ fun MenuAndAudioOutputScreen(
     onToggleOnlineLyrics: (Boolean) -> Unit = {},
     onToggleNeteaseLyrics: (Boolean) -> Unit = {},
     onSelectThemeMode: (AppThemeMode) -> Unit = {},
-    onToggleFolderIncluded: (String) -> Unit = {},
-    onClearExcludedFolders: () -> Unit = {},
+    onPreviewRootFolder: (String?) -> Unit = {},
+    onSaveFolderSelection: (String, Set<String>) -> Unit = { _, _ -> },
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
     onSelectLanguage: (AppLanguage) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -224,8 +224,8 @@ fun MenuAndAudioOutputScreen(
             }
             SettingsPickerRow(
                 icon = Icons.Rounded.Folder,
-                title = stringResource(R.string.menu_music_folders_title),
-                summary = summaryText,
+                title = summaryText,
+                summary = null,
                 onClick = { showFolderPicker = true },
             )
             if (settingsState.scanProgress.isScanning) {
@@ -415,12 +415,17 @@ fun MenuAndAudioOutputScreen(
             rootFolder = settingsState.rootFolder,
             availableRootFolders = settingsState.availableRootFolders,
             nodes = settingsState.folderFilterNodes,
+            rootDirectTrackCount = settingsState.previewRootDirectTrackCount,
             excludedFolders = settingsState.excludedFolders,
-            totalIncludedTracks = settingsState.totalTrackCount,
-            onSelectRootFolder = onSelectRootFolder,
-            onToggleFolderIncluded = onToggleFolderIncluded,
-            onResetAll = onClearExcludedFolders,
-            onDismiss = { showFolderPicker = false },
+            onPreviewRootFolder = onPreviewRootFolder,
+            onSave = { nextRoot, nextExcluded ->
+                onSaveFolderSelection(nextRoot, nextExcluded)
+                showFolderPicker = false
+            },
+            onDismiss = {
+                onPreviewRootFolder(null)
+                showFolderPicker = false
+            },
         )
     }
 
@@ -451,7 +456,7 @@ fun MenuAndAudioOutputScreen(
 private fun SettingsPickerRow(
     icon: ImageVector,
     title: String,
-    summary: String,
+    summary: String? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -476,14 +481,18 @@ private fun SettingsPickerRow(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (summary != null) {
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
@@ -674,20 +683,30 @@ private fun MusicFoldersPickerSheet(
     rootFolder: String,
     availableRootFolders: List<String>,
     nodes: List<FolderFilterNode>,
+    rootDirectTrackCount: Int,
     excludedFolders: Set<String>,
-    totalIncludedTracks: Int,
-    onSelectRootFolder: (String) -> Unit,
-    onToggleFolderIncluded: (String) -> Unit,
-    onResetAll: () -> Unit,
+    onPreviewRootFolder: (String) -> Unit,
+    onSave: (String, Set<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var expandedPaths by remember(rootFolder) { mutableStateOf(emptySet<String>()) }
+    var draftRootFolder by remember { mutableStateOf(rootFolder) }
+    var draftExcludedFolders by remember { mutableStateOf(excludedFolders) }
+    var expandedPaths by remember(draftRootFolder) { mutableStateOf(emptySet<String>()) }
 
-    // Precompute O(1) parent lookup + O(M + E) selection states once per tree/exclusion update
+    // Precompute O(1) parent lookup + O(M + E) selection states & live draft track count
     val nodeByPath = remember(nodes) { nodes.associateBy { it.path } }
-    val selectionStates = remember(nodes, excludedFolders) {
-        FolderExclusionHelper.computeSelectionStates(nodes, excludedFolders)
+    val selectionStates = remember(nodes, draftExcludedFolders) {
+        FolderExclusionHelper.computeSelectionStates(nodes, draftExcludedFolders)
+    }
+    val previewIncludedTracks = remember(nodes, rootDirectTrackCount, draftExcludedFolders) {
+        rootDirectTrackCount + nodes.sumOf { node ->
+            if (!FolderExclusionHelper.isPathExcluded(node.path, draftExcludedFolders)) {
+                node.directTrackCount
+            } else {
+                0
+            }
+        }
     }
 
     // Only display root-level children + descendants whose ancestors are all expanded (O(M * D))
@@ -736,38 +755,37 @@ private fun MusicFoldersPickerSheet(
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = stringResource(R.string.library_track_count, totalIncludedTracks),
+                        text = stringResource(R.string.library_track_count, previewIncludedTracks),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (excludedFolders.isNotEmpty()) {
-                    TextButton(onClick = onResetAll) {
+                if (draftExcludedFolders.isNotEmpty()) {
+                    TextButton(onClick = { draftExcludedFolders = emptySet() }) {
                         Text(text = stringResource(R.string.folder_picker_select_all))
                     }
                 }
-                TextButton(onClick = onDismiss) {
-                    Text(text = stringResource(R.string.action_done))
+                TextButton(onClick = { onSave(draftRootFolder, draftExcludedFolders) }) {
+                    Text(text = stringResource(R.string.action_save))
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.menu_root_folder),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
+                modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
             ) {
                 availableRootFolders.forEach { folder ->
                     val label = folder.ifBlank { stringResource(R.string.root_folder_all) }
-                    val isSelected = folder.equals(rootFolder, ignoreCase = true)
+                    val isSelected = folder.equals(draftRootFolder, ignoreCase = true)
                     FilterChip(
                         selected = isSelected,
-                        onClick = { onSelectRootFolder(folder) },
+                        onClick = {
+                            if (!isSelected) {
+                                draftRootFolder = folder
+                                onPreviewRootFolder(folder)
+                            }
+                        },
                         label = { Text(text = label) },
                         colors = nicheeFilterChipColors(),
                         border = nicheeFilterChipBorder(selected = isSelected),
@@ -797,6 +815,13 @@ private fun MusicFoldersPickerSheet(
                             FolderSelectionState.EXCLUDED -> ToggleableState.Off
                         }
                         val isExpanded = node.path in expandedPaths
+                        val toggleDraftFolder = {
+                            draftExcludedFolders = FolderExclusionHelper.toggleFolder(
+                                targetPath = node.path,
+                                allNodes = nodes,
+                                currentExcluded = draftExcludedFolders,
+                            )
+                        }
 
                         Row(
                             modifier = Modifier
@@ -809,7 +834,7 @@ private fun MusicFoldersPickerSheet(
                                             expandedPaths + node.path
                                         }
                                     } else {
-                                        onToggleFolderIncluded(node.path)
+                                        toggleDraftFolder()
                                     }
                                 }
                                 .padding(
@@ -867,7 +892,7 @@ private fun MusicFoldersPickerSheet(
 
                             TriStateCheckbox(
                                 state = toggleState,
-                                onClick = { onToggleFolderIncluded(node.path) },
+                                onClick = toggleDraftFolder,
                             )
                         }
                     }

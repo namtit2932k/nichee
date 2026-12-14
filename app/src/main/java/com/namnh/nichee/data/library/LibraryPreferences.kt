@@ -18,8 +18,8 @@ import com.namnh.nichee.domain.EqualizerDefaults
 import com.namnh.nichee.domain.EqualizerMode
 import com.namnh.nichee.domain.EqualizerPreset
 import com.namnh.nichee.domain.EqualizerPresets
-import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibrarySortMode
+import com.namnh.nichee.domain.LibrarySortScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -101,16 +101,16 @@ class LibraryPreferences(
         AppThemeMode.entries.firstOrNull { it.name == stored } ?: AppThemeMode.ORANGE_DARK
     }.distinctUntilChanged()
 
-    val sortModesByBrowseMode: Flow<Map<LibraryBrowseMode, LibrarySortMode>> = dataStore.data.map { prefs ->
+    val sortModesByScope: Flow<Map<LibrarySortScope, LibrarySortMode>> = dataStore.data.map { prefs ->
         val entries = prefs[KEY_SORT_MODES_BY_BROWSE].orEmpty()
         buildMap {
             entries.forEach { raw ->
                 val idx = raw.indexOf('=')
                 if (idx > 0 && idx < raw.lastIndex) {
-                    val browse = LibraryBrowseMode.entries.firstOrNull { it.name == raw.substring(0, idx) }
+                    val scope = LibrarySortScope.entries.firstOrNull { it.name == raw.substring(0, idx) }
                     val sort = LibrarySortMode.entries.firstOrNull { it.name == raw.substring(idx + 1) }
-                    if (browse != null && sort != null) {
-                        put(browse, sort)
+                    if (scope != null && sort != null) {
+                        put(scope, sort)
                     }
                 }
             }
@@ -220,9 +220,9 @@ class LibraryPreferences(
         dataStore.edit { it[KEY_THEME_MODE] = mode.name }
     }
 
-    suspend fun setBrowseSortMode(browseMode: LibraryBrowseMode, sortMode: LibrarySortMode) {
+    suspend fun setSortMode(scope: LibrarySortScope, sortMode: LibrarySortMode) {
         dataStore.edit { prefs ->
-            val prefix = "${browseMode.name}="
+            val prefix = "${scope.name}="
             val updated = prefs[KEY_SORT_MODES_BY_BROWSE].orEmpty()
                 .filterNot { it.startsWith(prefix) }
                 .toMutableSet()
