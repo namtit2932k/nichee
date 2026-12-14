@@ -180,6 +180,30 @@ class BrowserViewModel(
         }
     }
 
+    /**
+     * Returns directly to the root Folders browse mode, clearing any nested folder/album stack or selection.
+     */
+    fun resetToFoldersRoot() {
+        clearSelection()
+        navStateFlow.update { state ->
+            val rootStack = listOf(BrowserDestination.Folder(state.rootFolder))
+            if (state.browseMode == LibraryBrowseMode.FOLDERS &&
+                state.activeCategoryGroupId == null &&
+                state.activeCategoryAlbumId == null &&
+                state.backStack == rootStack
+            ) {
+                return@update state
+            }
+            state.copy(
+                browseMode = LibraryBrowseMode.FOLDERS,
+                activeCategoryGroupId = null,
+                activeCategoryAlbumId = null,
+                backStack = rootStack,
+                scrollAnchors = emptyMap(),
+            )
+        }
+    }
+
     fun openCategoryGroup(group: LibraryCategoryGroup, currentScroll: ScrollAnchor) {
         clearSelection()
         navStateFlow.update { state ->

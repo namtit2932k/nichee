@@ -65,6 +65,7 @@ import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.AlbumRow
+import com.namnh.nichee.core.ui.DoubleTapTracker
 import com.namnh.nichee.core.ui.EmptyStateMessage
 import com.namnh.nichee.core.ui.NicheeMotion
 import com.namnh.nichee.core.ui.TrackRow
@@ -106,6 +107,7 @@ fun BrowserScreen(
     onResetAlbumMetadata: (List<Long>) -> Unit = {},
     onSaveTrackMetadata: (Long, String, String, String, Int, String, Int) -> Unit = { _, _, _, _, _, _, _ -> },
     onResetTrackMetadata: (Long) -> Unit = {},
+    libraryResetNonce: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val collapsibleRangePx = if (isCompactHeight) {
@@ -125,7 +127,18 @@ fun BrowserScreen(
     var editAlbumTarget by remember { mutableStateOf<Album?>(null) }
     var editTrackTarget by remember { mutableStateOf<Track?>(null) }
     var showSortDialog by remember { mutableStateOf(false) }
-    var scrollToTopNonce by remember { mutableIntStateOf(0) }
+    var chipScrollToTopNonce by remember { mutableIntStateOf(0) }
+    val effectiveScrollToTopNonce = chipScrollToTopNonce + libraryResetNonce
+    var lastHandledScrollNonce by remember { mutableIntStateOf(effectiveScrollToTopNonce) }
+    var lastHandledLibraryResetNonce by remember { mutableIntStateOf(libraryResetNonce) }
+
+    LaunchedEffect(libraryResetNonce) {
+        if (libraryResetNonce == lastHandledLibraryResetNonce) return@LaunchedEffect
+        lastHandledLibraryResetNonce = libraryResetNonce
+        if (browseModeStripState.firstVisibleItemIndex > 0 || browseModeStripState.firstVisibleItemScrollOffset > 0) {
+            browseModeStripState.animateScrollToItem(0)
+        }
+    }
 
     // Freshly opening an album starts cleanly at top with expanded header,
     // while every other destination keeps its exact independent LazyListState & header offset.
@@ -210,12 +223,11 @@ fun BrowserScreen(
             }
         }
 
-        // Smooth scroll-to-top + header expand when user re-taps / double-taps the active browse mode chip.
-        var handledScrollToTopNonce by remember(pageState.destinationKey) { mutableIntStateOf(scrollToTopNonce) }
-        LaunchedEffect(pageState.destinationKey, scrollToTopNonce) {
-            if (scrollToTopNonce == handledScrollToTopNonce) return@LaunchedEffect
-            handledScrollToTopNonce = scrollToTopNonce
+        // Smooth scroll-to-top + header expand on rapid double-tap of active browse mode chip or Library tab.
+        LaunchedEffect(pageState.destinationKey, effectiveScrollToTopNonce) {
+            if (effectiveScrollToTopNonce == lastHandledScrollNonce) return@LaunchedEffect
             if (pageState.destinationKey != latestDestinationKey) return@LaunchedEffect
+            lastHandledScrollNonce = effectiveScrollToTopNonce
             val list = activeListStateHolder.value
             val needsListScroll = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0
             val needsHeaderExpand = pageHeaderOffsetState.floatValue != 0f
@@ -315,7 +327,7 @@ fun BrowserScreen(
                     selectedMode = pageState.browseMode,
                     listState = browseModeStripState,
                     onSelectMode = onSelectBrowseMode,
-                    onRetapSelectedMode = { scrollToTopNonce++ },
+                    onDoubleTapSelectedMode = { chipScrollToTopNonce++ },
                     compact = isCompactHeight,
                 )
             }
@@ -748,10 +760,11 @@ private fun LibraryBrowseModeStrip(
     selectedMode: LibraryBrowseMode,
     listState: LazyListState,
     onSelectMode: (LibraryBrowseMode) -> Unit,
-    onRetapSelectedMode: () -> Unit = {},
+    onDoubleTapSelectedMode: () -> Unit = {},
     compact: Boolean = false,
 ) {
     val items = BROWSE_MODE_STRIP_ITEMS
+    val doubleTapTracker = remember { DoubleTapTracker<LibraryBrowseMode>() }
     LazyRow(
         state = listState,
         modifier = Modifier
@@ -766,8 +779,11 @@ private fun LibraryBrowseModeStrip(
                 selected = isSelected,
                 onClick = {
                     if (isSelected) {
-                        onRetapSelectedMode()
+                        if (doubleTapTracker.registerTap(mode)) {
+                            onDoubleTapSelectedMode()
+                        }
                     } else {
+                        doubleTapTracker.reset()
                         onSelectMode(mode)
                     }
                 },

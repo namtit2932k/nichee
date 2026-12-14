@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.core.ui.DoubleTapTracker
 import com.namnh.nichee.core.ui.MainTab
 import com.namnh.nichee.core.ui.NicheeBottomBar
 import com.namnh.nichee.core.ui.NicheeNavigationRail
@@ -202,6 +204,17 @@ private fun NicheeMainContent(
 
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.LIBRARY) }
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+    var libraryResetNonce by remember { mutableIntStateOf(0) }
+    val tabDoubleTapTracker = remember { DoubleTapTracker<MainTab>() }
+    val handleSelectTab: (MainTab) -> Unit = { tab ->
+        if (tab != selectedTab) {
+            tabDoubleTapTracker.reset()
+            selectedTab = tab
+        } else if (tab == MainTab.LIBRARY && tabDoubleTapTracker.registerTap(MainTab.LIBRARY)) {
+            browserViewModel.resetToFoldersRoot()
+            libraryResetNonce++
+        }
+    }
 
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -280,6 +293,7 @@ private fun NicheeMainContent(
                         activeTrackId = playbackState.currentTrack?.id,
                         isPlaying = foregroundListPlaying,
                         isCompactLandscape = isCompactLandscape,
+                        libraryResetNonce = libraryResetNonce,
                         onPlayTracks = handleTrackTap,
                         onShuffleAll = {
                             val tracks = browserViewModel.resolveTracksForCurrentScope()
@@ -336,7 +350,7 @@ private fun NicheeMainContent(
             Row(modifier = Modifier.fillMaxSize()) {
                 NicheeNavigationRail(
                     selectedTab = selectedTab,
-                    onSelectTab = { selectedTab = it },
+                    onSelectTab = handleSelectTab,
                     compactHeight = isCompactHeight,
                 )
                 Column(
@@ -384,7 +398,7 @@ private fun NicheeMainContent(
                         }
                         NicheeBottomBar(
                             selectedTab = selectedTab,
-                            onSelectTab = { selectedTab = it },
+                            onSelectTab = handleSelectTab,
                         )
                     }
                 },
@@ -440,6 +454,7 @@ private fun LibraryTabHost(
     activeTrackId: Long?,
     isPlaying: Boolean,
     isCompactLandscape: Boolean,
+    libraryResetNonce: Int,
     onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
     onShuffleAll: () -> Unit,
     onPlayAll: () -> Unit,
@@ -475,6 +490,7 @@ private fun LibraryTabHost(
         onResetAlbumMetadata = browserViewModel::resetAlbumMetadata,
         onSaveTrackMetadata = browserViewModel::saveTrackMetadata,
         onResetTrackMetadata = browserViewModel::resetTrackMetadata,
+        libraryResetNonce = libraryResetNonce,
     )
 }
 

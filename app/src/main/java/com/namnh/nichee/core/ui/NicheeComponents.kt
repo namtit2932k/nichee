@@ -246,6 +246,41 @@ fun Modifier.nicheeAmbientBackdrop(glowHeightDp: Dp = 260.dp): Modifier {
 }
 
 /**
+ * Tracks consecutive taps on the same target key and fires only when two taps occur within [windowMs].
+ * Resets after firing so triple-taps do not accidentally fire twice.
+ */
+internal class DoubleTapTracker<K>(
+    private val windowMs: Long = DEFAULT_DOUBLE_TAP_WINDOW_MS,
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+) {
+    private var lastKey: K? = null
+    private var lastTapMs: Long = Long.MIN_VALUE
+
+    fun registerTap(key: K): Boolean {
+        val now = nowMs()
+        val isDoubleTap = lastKey == key &&
+            lastTapMs != Long.MIN_VALUE &&
+            (now - lastTapMs) in 0L..windowMs
+        if (isDoubleTap) {
+            reset()
+            return true
+        }
+        lastKey = key
+        lastTapMs = now
+        return false
+    }
+
+    fun reset() {
+        lastKey = null
+        lastTapMs = Long.MIN_VALUE
+    }
+
+    companion object {
+        const val DEFAULT_DOUBLE_TAP_WINDOW_MS: Long = 350L
+    }
+}
+
+/**
  * Shared top drag handle pill for full-screen dismissible sheets (Now Playing & Lyrics).
  */
 @Composable

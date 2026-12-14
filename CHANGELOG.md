@@ -1,4 +1,10 @@
 # Changelog
+## v1.6.4 (2026-12-14)
+- **Chuẩn hoá cử chỉ bấm nhanh 2 lần (Double-Tap) cho Thư viện (`DoubleTapTracker` dùng chung):**
+  - **Chip Browse Mode đang chọn:** chỉ cuộn mượt danh sách lên đầu trang kèm mở rộng header khi **bấm nhanh 2 lần** (`<= 350 ms`), bấm 1 lần sẽ giữ nguyên vị trí tránh cuộn nhầm.
+  - **Nút `Library` (Bottom Bar & NavigationRail):** khi đang ở tab `Library`, bấm nhanh 2 lần sẽ quay thẳng về chế độ duyệt **`Folders`** gốc, kéo dải chip về `Folders` và cuộn mượt lên trên cùng (bấm 1 lần không làm thay đổi màn hình hiện tại).
+  - **Kiểm chứng:** 110/110 unit test đạt (thêm `DoubleTapTrackerTest`), `lintDebug` & `lintVitalRelease` sạch lỗi, xác minh trực tiếp bấm 1 lần vs bấm nhanh 2 lần trên máy thật.
+
 ## v1.6.3 (2026-12-14)
 - **Sửa 2 lỗi thực tế phát hiện khi kiểm thử trực tiếp với USB-C DAC:**
   - **Giữ nguyên khoá chất lượng gốc USB-C DAC sau khi tắt/bật lại công tắc:** gán tham chiếu `player` mới trước khi nạp lại hàng đợi và truyền trực tiếp `mediaItem` khi chuyển bài trong `PlaybackService`, ngăn callback đồng bộ đọc `sampleRate = 0` và vô tình xoá `setPreferredMixerAttributes` ngay sau khi tái tạo `ExoPlayer`.
