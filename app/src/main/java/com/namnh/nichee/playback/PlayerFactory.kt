@@ -2,6 +2,7 @@ package com.namnh.nichee.playback
 
 import android.content.Context
 import android.media.AudioFormat
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -63,9 +64,15 @@ object PlayerFactory {
                         ) {
                             val encoding = audioTrackConfig.encoding
                             val channels = Integer.bitCount(audioTrackConfig.channelConfig)
+                            val encodingLabel = AudioOutputInspector.formatEncodingLabel(encoding)
+                            Log.i(
+                                TAG,
+                                "AudioTrackConfig initialized: encoding=$encodingLabel(#$encoding) " +
+                                    "rate=${audioTrackConfig.sampleRate}Hz ch=$channels floatEnabled=$enableFloatOutput",
+                            )
                             onAudioTrackInitialized(
                                 ActualOutputFormat(
-                                    encodingLabel = AudioOutputInspector.formatEncodingLabel(encoding),
+                                    encodingLabel = encodingLabel,
                                     sampleRateHz = audioTrackConfig.sampleRate,
                                     channelCount = channels,
                                     isFloatPcm = encoding == AudioFormat.ENCODING_PCM_FLOAT,
@@ -76,4 +83,6 @@ object PlayerFactory {
                 )
             }
     }
+
+    private const val TAG = "PlayerFactory"
 }

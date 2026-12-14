@@ -10,7 +10,9 @@ import org.junit.Test
 class UsbMixerFormatSelectorTest {
 
     @Test
-    fun selectsExactBitPerfect24Bit96kHzAndRequiresIntegerPcm() {
+    fun doesNotSelectBitPerfectOrDisableFloatFor24Bit96kHzSource() {
+        // Media3 DefaultAudioSink routes 24/32-bit integer PCM through ToInt16PcmAudioProcessor when
+        // enableFloatOutput=false, so 24-bit sources must NEVER disable float output or claim BIT_PERFECT.
         val candidates = listOf(
             UsbMixerCandidate(0, UsbMixerFormatSelector.ENC_PCM_16BIT, "PCM 16-bit", 44_100, true, false),
             UsbMixerCandidate(1, UsbMixerFormatSelector.ENC_PCM_24BIT_PACKED, "PCM 24-bit", 44_100, true, false),
@@ -19,12 +21,67 @@ class UsbMixerFormatSelectorTest {
         )
 
         val picked = UsbMixerFormatSelector.selectBest(candidates, targetSampleRateHz = 96_000, targetBitDepth = 24)
+        assertNull(picked)
+    }
+
+    @Test
+    fun selectsHifiNativeRateFor24BitWhenBitPerfectAndDefaultBothExist() {
+        val candidates = listOf(
+            UsbMixerCandidate(0, UsbMixerFormatSelector.ENC_PCM_24BIT_PACKED, "PCM 24-bit", 96_000, true, false),
+            UsbMixerCandidate(1, UsbMixerFormatSelector.ENC_PCM_24BIT_PACKED, "PCM 24-bit", 96_000, false, false),
+        )
+
+        val picked = UsbMixerFormatSelector.selectBest(candidates, targetSampleRateHz = 96_000, targetBitDepth = 24)
         assertNotNull(picked)
         picked!!
-        assertEquals(UsbMixerMode.BIT_PERFECT, picked.mode)
-        assertEquals(2, picked.candidate.index)
-        assertEquals(96_000, picked.candidate.sampleRateHz)
-        assertTrue(picked.requiresIntegerPcm)
+        assertEquals(UsbMixerMode.HIFI_NATIVE_RATE, picked.mode)
+        assertEquals(1, picked.candidate.index)
+        assertFalse(picked.requiresIntegerPcm)
+    }
+
+    @Test
+    fun rejectsBitPerfectWhenSampleRateDoesNotMatchAndFallsBackToExactRateHifiMixer() {
+        val bpOnlyWrongRate = listOf(
+            UsbMixerCandidate(0, UsbMixerFormatSelector.ENC_PCM_16BIT, "PCM 16-bit", 48_000, true, false),
+            UsbMixerCandidate(1, UsbMixerFormatSelector.ENC_PCM_16BIT, "PCM 16-bit", 96_000, true, false),
+        )
+        assertNull(
+            UsbMixerFormatSelector.selectBest(bpOnlyWrongRate, targetSampleRateHz = 44_100, targetBitDepth = 16),
+        )
+
+        val bpWrongRatePlusDefaultExact = listOf(
+            UsbMixerCandidate(0, UsbMixerFormatSelector.ENC_PCM_16BIT, "PCM 16-bit", 48_000, true, false),
+            UsbMixerCandidate(1, UsbMixerFormatSelector.ENC_PCM_16BIT, "PCM 16-bit", 44_100, false, false),
+        )
+        val picked = UsbMixerFormatSelector.selectBest(
+            bpWrongRatePlusDefaultExact,
+            targetSampleRateHz = 44_100,
+            targetBitDepth = 16,
+        )
+        assertNotNull(picked)
+        picked!!
+        assertEquals(UsbMixerMode.HIFI_NATIVE_RATE, picked.mode)
+        assertEquals(1, picked.candidate.index)
+        assertFalse(picked.requiresIntegerPcm)
+    }
+
+    @Test
+    fun rejectsBitPerfectWhenSampleRateOrBitDepthIsUnknown() {
+        val candidates = listOf(
+            UsbMixerCandidate(0, UsbMixerFormatSelector.ENC_PCM_16BIT, "PCM 16-bit", 44_100, true, false),
+            UsbMixerCandidate(1, UsbMixerFormatSelector.ENC_PCM_16BIT, "PCM 16-bit", 48_000, true, false),
+        )
+        assertNull(UsbMixerFormatSelector.selectBest(candidates, targetSampleRateHz = 0, targetBitDepth = 16))
+        assertNull(UsbMixerFormatSelector.selectBest(candidates, targetSampleRateHz = 44_100, targetBitDepth = 0))
+        assertNull(UsbMixerFormatSelector.selectBest(candidates, targetSampleRateHz = 0, targetBitDepth = 0))
+    }
+
+    @Test
+    fun rejectsBitPerfectWhen16BitSourceOnlyHas24BitBitPerfectCandidate() {
+        val candidates = listOf(
+            UsbMixerCandidate(0, UsbMixerFormatSelector.ENC_PCM_24BIT_PACKED, "PCM 24-bit", 44_100, true, false),
+        )
+        assertNull(UsbMixerFormatSelector.selectBest(candidates, targetSampleRateHz = 44_100, targetBitDepth = 16))
     }
 
     @Test
