@@ -4,11 +4,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.library.LastPlaybackSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +30,73 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * Minimal transport abstraction over Media3 [MediaController] so queue/connection logic
+ * can be unit-tested on the JVM without Android IPC.
+ */
+internal interface PlaybackTransport {
+    val mediaItemCount: Int
+    val currentMediaItem: MediaItem?
+    val currentMediaItemIndex: Int
+    val currentPosition: Long
+    val duration: Long
+    val isPlaying: Boolean
+    val playWhenReady: Boolean
+    val playbackState: Int
+    var shuffleModeEnabled: Boolean
+    var repeatMode: Int
+
+    fun addListener(listener: Player.Listener)
+    fun getMediaItemAt(index: Int): MediaItem
+    fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long)
+    fun prepare()
+    fun play()
+    fun pause()
+    fun seekTo(positionMs: Long)
+    fun hasNextMediaItem(): Boolean
+    fun seekToNextMediaItem()
+    fun hasPreviousMediaItem(): Boolean
+    fun seekToPreviousMediaItem()
+    fun seekToDefaultPosition(mediaItemIndex: Int)
+    fun removeMediaItem(index: Int)
+    fun moveMediaItem(currentIndex: Int, newIndex: Int)
+}
+
+private class MediaControllerTransport(
+    private val delegate: MediaController,
+) : PlaybackTransport {
+    override val mediaItemCount: Int get() = delegate.mediaItemCount
+    override val currentMediaItem: MediaItem? get() = delegate.currentMediaItem
+    override val currentMediaItemIndex: Int get() = delegate.currentMediaItemIndex
+    override val currentPosition: Long get() = delegate.currentPosition
+    override val duration: Long get() = delegate.duration
+    override val isPlaying: Boolean get() = delegate.isPlaying
+    override val playWhenReady: Boolean get() = delegate.playWhenReady
+    override val playbackState: Int get() = delegate.playbackState
+    override var shuffleModeEnabled: Boolean
+        get() = delegate.shuffleModeEnabled
+        set(value) { delegate.shuffleModeEnabled = value }
+    override var repeatMode: Int
+        get() = delegate.repeatMode
+        set(value) { delegate.repeatMode = value }
+
+    override fun addListener(listener: Player.Listener) = delegate.addListener(listener)
+    override fun getMediaItemAt(index: Int): MediaItem = delegate.getMediaItemAt(index)
+    override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) =
+        delegate.setMediaItems(mediaItems, startIndex, startPositionMs)
+    override fun prepare() = delegate.prepare()
+    override fun play() = delegate.play()
+    override fun pause() = delegate.pause()
+    override fun seekTo(positionMs: Long) = delegate.seekTo(positionMs)
+    override fun hasNextMediaItem(): Boolean = delegate.hasNextMediaItem()
+    override fun seekToNextMediaItem() = delegate.seekToNextMediaItem()
+    override fun hasPreviousMediaItem(): Boolean = delegate.hasPreviousMediaItem()
+    override fun seekToPreviousMediaItem() = delegate.seekToPreviousMediaItem()
+    override fun seekToDefaultPosition(mediaItemIndex: Int) = delegate.seekToDefaultPosition(mediaItemIndex)
+    override fun removeMediaItem(index: Int) = delegate.removeMediaItem(index)
+    override fun moveMediaItem(currentIndex: Int, newIndex: Int) = delegate.moveMediaItem(currentIndex, newIndex)
+}
 
 data class PlaybackPositionState(
     val positionMs: Long = 0L,
@@ -61,14 +130,30 @@ data class PlaybackUiState(
  * and stops the 250ms ticker completely whenever paused or backgrounded with no UI subscribers.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class PlaybackController(
-    private val context: Context,
+class PlaybackController internal constructor(
+    private val transportConnector: suspend () -> PlaybackTransport,
+    mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() },
+    private val mediaItemMapper: (Track) -> MediaItem = PlaybackMediaItemMapper::toMediaItem,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var controller: MediaController? = null
+    constructor(
+        context: Context,
+        defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ) : this(
+        transportConnector = {
+            val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+            MediaControllerTransport(MediaController.Builder(context, token).buildAsync().await())
+        },
+        defaultDispatcher = defaultDispatcher,
+    )
+
+    private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
+    private var controller: PlaybackTransport? = null
     private var connectJob: Job? = null
     private var queueBuildJob: Job? = null
+    private var restoreJob: Job? = null
+    private var pendingPlayRequest: PendingPlayRequest? = null
     @Volatile
     private var tracksById: Map<Long, Track> = emptyMap()
     private var cachedQueueIds: List<Long> = emptyList()
@@ -99,13 +184,28 @@ class PlaybackController(
         if (controller != null || connectJob?.isActive == true) return
         connectJob = scope.launch {
             try {
-                val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-                val mediaController = MediaController.Builder(context, token).buildAsync().await()
-                controller = mediaController
-                mediaController.addListener(controllerListener)
+                val transport = transportConnector()
+                controller = transport
+                transport.addListener(controllerListener)
+                val pending = pendingPlayRequest
+                pendingPlayRequest = null
+                if (pending != null) {
+                    playQueue(pending.tracks, pending.startIndex, pending.shuffle)
+                }
                 syncFromController(checkQueueItems = true)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to connect MediaController", e)
+                val hadPending = pendingPlayRequest != null
+                pendingPlayRequest = null
+                logError(
+                    if (hadPending) {
+                        "Failed to connect MediaController; dropped pending playQueue request"
+                    } else {
+                        "Failed to connect MediaController"
+                    },
+                    e,
+                )
             }
         }
     }
@@ -136,7 +236,7 @@ class PlaybackController(
                     while (isActive) {
                         val c = controller
                         if (c != null && c.isPlaying) {
-                            val now = SystemClock.elapsedRealtime()
+                            val now = elapsedRealtimeMs()
                             val trackDuration = _state.value.currentTrack?.durationMs?.takeIf { d -> d > 0L }
                                 ?: c.duration.takeIf { d -> d > 0L }
                                 ?: 0L
@@ -162,7 +262,11 @@ class PlaybackController(
     }
 
     fun restoreLastSessionIfEmpty(snapshot: LastPlaybackSnapshot, tracks: List<Track>) {
-        if (hasRestoredSession || tracks.isEmpty() || snapshot.queueTrackIds.isEmpty()) return
+        if (hasRestoredSession || pendingPlayRequest != null || queueBuildJob?.isActive == true ||
+            tracks.isEmpty() || snapshot.queueTrackIds.isEmpty()
+        ) {
+            return
+        }
         val c = controller ?: run {
             ensureConnected()
             return
@@ -172,7 +276,8 @@ class PlaybackController(
             return
         }
         hasRestoredSession = true
-        scope.launch {
+        restoreJob?.cancel()
+        restoreJob = scope.launch {
             val prepared = withContext(defaultDispatcher) {
                 val map = tracksById.ifEmpty { tracks.associateBy { it.id } }
                 val resolvedQueue = snapshot.queueTrackIds.mapNotNull { map[it] }
@@ -182,13 +287,13 @@ class PlaybackController(
                     Triple(
                         map,
                         resolvedQueue,
-                        resolvedQueue.map(PlaybackMediaItemMapper::toMediaItem),
+                        resolvedQueue.map(mediaItemMapper),
                     )
                 }
             } ?: return@launch
 
             val activeController = controller ?: return@launch
-            if (activeController.mediaItemCount > 0) return@launch
+            if (pendingPlayRequest != null || activeController.mediaItemCount > 0) return@launch
             val (map, resolvedQueue, mediaItems) = prepared
             if (tracksById.isEmpty()) {
                 tracksById = map
@@ -210,17 +315,21 @@ class PlaybackController(
         shuffle: Boolean = false,
     ) {
         if (tracks.isEmpty()) return
+        restoreJob?.cancel()
         if (controller == null) {
+            pendingPlayRequest = PendingPlayRequest(tracks = tracks, startIndex = startIndex, shuffle = shuffle)
             ensureConnected()
             return
         }
+        pendingPlayRequest = null
+        hasRestoredSession = true
         queueBuildJob?.cancel()
         queueBuildJob = scope.launch {
             val prepared = withContext(defaultDispatcher) {
                 val mergedMap = LinkedHashMap<Long, Track>(tracksById.size + tracks.size)
                 mergedMap.putAll(tracksById)
                 tracks.forEach { mergedMap[it.id] = it }
-                val items = tracks.map(PlaybackMediaItemMapper::toMediaItem)
+                val items = tracks.map(mediaItemMapper)
                 mergedMap to items
             }
             val activeController = controller ?: return@launch
@@ -231,7 +340,6 @@ class PlaybackController(
             activeController.setMediaItems(prepared.second, safeIndex, 0L)
             activeController.prepare()
             activeController.play()
-            hasRestoredSession = true
         }
     }
 
@@ -254,7 +362,7 @@ class PlaybackController(
         val c = controller ?: return
         val clamped = positionMs.coerceAtLeast(0L)
         c.seekTo(clamped)
-        val now = SystemClock.elapsedRealtime()
+        val now = elapsedRealtimeMs()
         val duration = _state.value.durationMs.takeIf { it > 0L } ?: _positionState.value.durationMs
         _positionState.value = PlaybackPositionState(
             positionMs = clamped,
@@ -378,7 +486,7 @@ class PlaybackController(
         // Keep Play/Pause state steady across transient STATE_BUFFERING frames during Next/Prev
         val effectivelyPlaying = c.isPlaying ||
             (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)
-        val now = SystemClock.elapsedRealtime()
+        val now = elapsedRealtimeMs()
         val prevState = _state.value
         val trackChanged = currentTrack?.id != prevState.currentTrack?.id
         val rawPos = c.currentPosition.coerceAtLeast(0L)
@@ -410,6 +518,20 @@ class PlaybackController(
             )
         }
     }
+
+    private fun logError(message: String, error: Throwable) {
+        try {
+            Log.e(TAG, message, error)
+        } catch (_: RuntimeException) {
+            // Pure-JVM unit tests without Android Log stub
+        }
+    }
+
+    private data class PendingPlayRequest(
+        val tracks: List<Track>,
+        val startIndex: Int,
+        val shuffle: Boolean,
+    )
 
     companion object {
         private const val TAG = "PlaybackController"

@@ -1,0 +1,198 @@
+package com.namnh.nichee.playback
+
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.data.library.LastPlaybackSnapshot
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlaybackControllerTest {
+
+    @Test
+    fun `playQueue called before controller connects runs automatically once connected`() {
+        val gate = CompletableDeferred<PlaybackTransport>()
+        val fake = FakePlaybackTransport()
+        val controller = newController { gate.await() }
+
+        val tracks = listOf(fakeTrack(10L), fakeTrack(20L))
+        controller.playQueue(tracks, startIndex = 1, shuffle = false)
+
+        // Controller connects after user tapped play
+        gate.complete(fake)
+
+        assertEquals(listOf("10", "20"), fake.items.map { it.mediaId })
+        assertEquals(1, fake.currentMediaItemIndex)
+        assertTrue(fake.isPlaying)
+        assertTrue(fake.playCalledCount >= 1)
+    }
+
+    @Test
+    fun `two consecutive playQueue calls before connect keep only the latest request`() {
+        val gate = CompletableDeferred<PlaybackTransport>()
+        val fake = FakePlaybackTransport()
+        val controller = newController { gate.await() }
+
+        controller.playQueue(listOf(fakeTrack(1L), fakeTrack(2L)), startIndex = 0, shuffle = false)
+        controller.playQueue(listOf(fakeTrack(30L), fakeTrack(40L), fakeTrack(50L)), startIndex = 2, shuffle = false)
+
+        gate.complete(fake)
+
+        assertEquals(1, fake.setMediaItemsCallCount)
+        assertEquals(listOf("30", "40", "50"), fake.items.map { it.mediaId })
+        assertEquals(2, fake.currentMediaItemIndex)
+        assertTrue(fake.isPlaying)
+    }
+
+    @Test
+    fun `pending playQueue takes priority over restoreLastSessionIfEmpty`() {
+        val gate = CompletableDeferred<PlaybackTransport>()
+        val fake = FakePlaybackTransport()
+        val controller = newController { gate.await() }
+
+        val restoredCatalog = listOf(fakeTrack(1L), fakeTrack(2L), fakeTrack(99L))
+        val snapshot = LastPlaybackSnapshot(
+            queueTrackIds = listOf(1L, 2L),
+            currentIndex = 0,
+            positionMs = 45_000L,
+            shuffleEnabled = false,
+            repeatMode = Player.REPEAT_MODE_OFF,
+        )
+
+        // Both restore and user tap occur before connection completes
+        controller.restoreLastSessionIfEmpty(snapshot, restoredCatalog)
+        controller.playQueue(listOf(fakeTrack(99L)), startIndex = 0, shuffle = false)
+
+        gate.complete(fake)
+
+        // Even if UI calls restoreLastSessionIfEmpty again right after connect, user's playQueue must win
+        controller.restoreLastSessionIfEmpty(snapshot, restoredCatalog)
+
+        assertEquals(listOf("99"), fake.items.map { it.mediaId })
+        assertTrue(fake.isPlaying)
+        assertEquals(0L, fake.currentPosition)
+    }
+
+    @Test
+    fun `failed connection drops pending playQueue and allows later reconnect cleanly`() {
+        val firstGate = CompletableDeferred<PlaybackTransport>()
+        val secondFake = FakePlaybackTransport()
+        var attempts = 0
+        val controller = newController {
+            attempts++
+            if (attempts == 1) firstGate.await() else secondFake
+        }
+
+        controller.playQueue(listOf(fakeTrack(7L)), startIndex = 0, shuffle = false)
+        firstGate.completeExceptionally(IllegalStateException("Bind failed"))
+
+        // Trigger a subsequent reconnect without calling playQueue again: old dropped request must NOT replay!
+        controller.togglePlayPause()
+
+        assertTrue(secondFake.items.isEmpty())
+        assertFalse(secondFake.isPlaying)
+    }
+
+    private fun newController(connector: suspend () -> PlaybackTransport): PlaybackController =
+        PlaybackController(
+            transportConnector = connector,
+            mainDispatcher = Dispatchers.Unconfined,
+            defaultDispatcher = Dispatchers.Unconfined,
+            elapsedRealtimeMs = { 1_000L },
+            mediaItemMapper = { track -> MediaItem.Builder().setMediaId(track.id.toString()).build() },
+        )
+
+    private fun fakeTrack(id: Long): Track = Track(
+        id = id,
+        contentUri = "content://media/$id",
+        title = "Track $id",
+        artist = "Artist",
+        album = "Album",
+        albumArtist = "Artist",
+        trackNumber = id.toInt(),
+        discNumber = 1,
+        year = 2024,
+        durationMs = 180_000L,
+        sizeBytes = 10_000_000L,
+        dateModifiedSec = 0L,
+        relativeFolderPath = "Music/Test",
+        fileName = "$id.flac",
+        mimeType = "audio/flac",
+        formatLabel = "FLAC",
+        sampleRateHz = 44_100,
+        bitDepth = 16,
+        bitrateKbps = 900,
+        channels = 2,
+        replayGainTrackDb = null,
+        replayGainAlbumDb = null,
+        replayGainTrackPeak = null,
+        replayGainAlbumPeak = null,
+    )
+
+    private class FakePlaybackTransport : PlaybackTransport {
+        val items = ArrayList<MediaItem>()
+        var setMediaItemsCallCount = 0
+        var playCalledCount = 0
+        var pauseCalledCount = 0
+
+        override val mediaItemCount: Int get() = items.size
+        override val currentMediaItem: MediaItem? get() = items.getOrNull(currentMediaItemIndex)
+        override var currentMediaItemIndex: Int = 0
+        override var currentPosition: Long = 0L
+        override var duration: Long = 180_000L
+        override var isPlaying: Boolean = false
+        override var playWhenReady: Boolean = false
+        override var playbackState: Int = Player.STATE_IDLE
+        override var shuffleModeEnabled: Boolean = false
+        override var repeatMode: Int = Player.REPEAT_MODE_OFF
+
+        override fun addListener(listener: Player.Listener) {}
+        override fun getMediaItemAt(index: Int): MediaItem = items[index]
+
+        override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {
+            setMediaItemsCallCount++
+            items.clear()
+            items.addAll(mediaItems)
+            currentMediaItemIndex = startIndex
+            currentPosition = startPositionMs
+        }
+
+        override fun prepare() {
+            playbackState = Player.STATE_READY
+        }
+
+        override fun play() {
+            playCalledCount++
+            playWhenReady = true
+            isPlaying = true
+        }
+
+        override fun pause() {
+            pauseCalledCount++
+            playWhenReady = false
+            isPlaying = false
+        }
+
+        override fun seekTo(positionMs: Long) {
+            currentPosition = positionMs
+        }
+
+        override fun hasNextMediaItem(): Boolean = currentMediaItemIndex < items.lastIndex
+        override fun seekToNextMediaItem() { if (hasNextMediaItem()) currentMediaItemIndex++ }
+        override fun hasPreviousMediaItem(): Boolean = currentMediaItemIndex > 0
+        override fun seekToPreviousMediaItem() { if (hasPreviousMediaItem()) currentMediaItemIndex-- }
+        override fun seekToDefaultPosition(mediaItemIndex: Int) {
+            currentMediaItemIndex = mediaItemIndex
+            currentPosition = 0L
+        }
+        override fun removeMediaItem(index: Int) { items.removeAt(index) }
+        override fun moveMediaItem(currentIndex: Int, newIndex: Int) {
+            val item = items.removeAt(currentIndex)
+            items.add(newIndex, item)
+        }
+    }
+}
