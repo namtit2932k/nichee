@@ -120,7 +120,7 @@ fun shouldUseDarkTheme(themeMode: AppThemeMode): Boolean = when (themeMode) {
 
 @Composable
 fun NicheeTheme(
-    themeMode: AppThemeMode = AppThemeMode.DARK,
+    themeMode: AppThemeMode = AppThemeMode.ORANGE_DARK,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when (themeMode) {

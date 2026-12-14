@@ -20,6 +20,7 @@ import com.namnh.nichee.app.MainActivity
 import com.namnh.nichee.app.NicheeApplication
 import com.namnh.nichee.data.library.LastPlaybackSnapshot
 import com.namnh.nichee.data.library.ReplayGainMode
+import com.namnh.nichee.domain.EqualizerConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,6 +56,9 @@ class PlaybackService : MediaSessionService() {
     private var currentReplayGainMode = ReplayGainMode.OFF
     private var currentBitPerfect = false
     private var currentBluetoothAutoResume = false
+    private var currentEqualizerConfig = EqualizerConfig()
+    private val equalizerSinkController: EqualizerSinkController
+        get() = (application as NicheeApplication).container.equalizerSinkController
     private var lastAppliedUsbMixerKey = ""
     private var lastActiveRouteType: AudioRouteType? = null
 
@@ -111,14 +115,21 @@ class PlaybackService : MediaSessionService() {
                 prefs.bitPerfectEnabled,
                 prefs.bluetoothAutoResumeEnabled,
             ) { rgMode, bitPerfect, btAutoResume ->
-                Triple(rgMode, bitPerfect, btAutoResume)
+                ServiceAudioPrefs(rgMode, bitPerfect, btAutoResume)
             }.collect { (rgMode, bitPerfect, btAutoResume) ->
                 val bitPerfectChanged = currentBitPerfect != bitPerfect
                 currentReplayGainMode = rgMode
                 currentBitPerfect = bitPerfect
                 currentBluetoothAutoResume = btAutoResume
                 applyCurrentTrackReplayGain()
-                refreshAudioOutputAndAlignSink(recreateOnMixerChange = bitPerfectChanged)
+                val info = refreshAudioOutputAndAlignSink(recreateOnMixerChange = bitPerfectChanged)
+                syncEqualizerSinkState(info)
+            }
+        }
+        serviceScope.launch {
+            prefs.equalizerConfig.collect { eqConfig ->
+                currentEqualizerConfig = eqConfig
+                equalizerSinkController.updateConfig(eqConfig)
             }
         }
 
@@ -155,6 +166,7 @@ class PlaybackService : MediaSessionService() {
         return PlayerFactory.create(
             context = this,
             enableFloatOutput = enableFloatOutput,
+            equalizerController = equalizerSinkController,
         ) { actualFormat ->
             currentActualOutput = actualFormat
             val info = audioOutputInspector.inspect(
@@ -410,8 +422,22 @@ class PlaybackService : MediaSessionService() {
                 forceRecreate = needReopenForMixer,
             )
         }
+        syncEqualizerSinkState(info)
         return info
     }
+
+    private fun syncEqualizerSinkState(info: AudioOutputInfo) {
+        val bypassedByBitPerfect = currentBitPerfect &&
+            info.routeType == AudioRouteType.USB_DAC &&
+            info.usbMixerMode != UsbMixerMode.SYSTEM_DEFAULT
+        equalizerSinkController.updateBitPerfectBypass(bypassedByBitPerfect)
+    }
+
+    private data class ServiceAudioPrefs(
+        val replayGainMode: ReplayGainMode,
+        val bitPerfect: Boolean,
+        val bluetoothAutoResume: Boolean,
+    )
 
     private fun currentTrackSampleRate(): Int =
         player?.currentMediaItem?.mediaMetadata?.extras?.getInt(EXTRA_SAMPLE_RATE, 0) ?: 0

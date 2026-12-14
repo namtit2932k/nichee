@@ -25,7 +25,7 @@ data class SettingsUiState(
     val bluetoothAutoResumeEnabled: Boolean = false,
     val onlineLyricsEnabled: Boolean = true,
     val neteaseLyricsEnabled: Boolean = true,
-    val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val themeMode: AppThemeMode = AppThemeMode.ORANGE_DARK,
     val folderFilterNodes: List<FolderFilterNode> = emptyList(),
     val excludedFolders: Set<String> = emptySet(),
 )

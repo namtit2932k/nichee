@@ -1,0 +1,370 @@
+package com.namnh.nichee.playback
+
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.AuxEffectInfo
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioCapabilities
+import androidx.media3.exoplayer.audio.AudioSink
+import com.namnh.nichee.domain.AutoEqParser
+import com.namnh.nichee.domain.EqualizerConfig
+import com.namnh.nichee.domain.EqualizerDefaults
+import com.namnh.nichee.domain.EqualizerMode
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.log10
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * End-to-end PCM verification of [EqualizerAudioSink]:
+ * feeds real stereo sine waves in 16-bit, 24-bit packed, 32-bit int, and 32-bit float PCM
+ * through the actual ForwardingAudioSink and measures exact RMS gain in dB + bit-exact bypass.
+ */
+@OptIn(UnstableApi::class)
+class EqualizerAudioSinkTest {
+
+    @Test
+    fun `disabled EQ and USB bit-perfect bypass are 100 percent bit-exact`() {
+        val fakeSink = RecordingAudioSink()
+        val controller = EqualizerSinkController()
+        val eqSink = EqualizerAudioSink(fakeSink, controller)
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = 96_000)
+
+        val input = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 96_000, frames = 2048, amplitude = 0.25)
+        val expectedBytes = input.toByteArrayCopy()
+
+        // Case 1: EQ disabled
+        controller.update(
+            config = EqualizerConfig(enabled = false, preampDb = 6f, bandGainsDb = List(10) { 8f }),
+            bypassedByBitPerfect = false,
+        )
+        assertTrue(eqSink.handleBuffer(input.duplicate(), 0L, 1))
+        assertArrayEquals(expectedBytes, fakeSink.lastWrittenBytes)
+
+        // Case 2: EQ enabled with extreme boost, but USB DAC bit-perfect bypass is active
+        controller.update(
+            config = EqualizerConfig(enabled = true, preampDb = 6f, bandGainsDb = List(10) { 10f }),
+            bypassedByBitPerfect = true,
+        )
+        assertTrue(eqSink.handleBuffer(input.duplicate(), 0L, 1))
+        assertArrayEquals(expectedBytes, fakeSink.lastWrittenBytes)
+    }
+
+    @Test
+    fun `preamp and band boosts measure exact dB across 16-bit, 24-bit, 32-bit, and float PCM`() {
+        val encodings = listOf(
+            C.ENCODING_PCM_16BIT,
+            C.ENCODING_PCM_24BIT,
+            C.ENCODING_PCM_32BIT,
+            C.ENCODING_PCM_FLOAT,
+        )
+        val sampleRate = 48_000
+        val frames = 12_000 // 250ms so 62 Hz steady-state settles cleanly
+
+        for (encoding in encodings) {
+            val fakeSink = RecordingAudioSink()
+            val controller = EqualizerSinkController()
+            val eqSink = EqualizerAudioSink(fakeSink, controller)
+            configureSink(eqSink, encoding, sampleRate)
+
+            // 1. Test +9 dB boost at 62 Hz (band index 1) on a 62 Hz sine wave
+            val boostBands = EqualizerDefaults.FLAT_BANDS.toMutableList().apply { this[1] = 9.0f }
+            controller.update(
+                config = EqualizerConfig(enabled = true, preampDb = 0f, bandGainsDb = boostBands),
+                bypassedByBitPerfect = false,
+            )
+            val src62 = encodeStereoSine(encoding, freqHz = 62.0, sampleRate = sampleRate, frames = frames, amplitude = 0.15)
+            val inRms = measureStereoRms(src62.duplicate(), encoding, skipFrames = 4000)
+            assertTrue(eqSink.handleBuffer(src62, 0L, 1))
+            val outRms = measureStereoRms(
+                ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+                encoding,
+                skipFrames = 4000,
+            )
+            val measuredDb = 20.0 * log10(outRms / inRms)
+            assertEquals("Encoding=$encoding 62Hz +9dB boost mismatch", 9.0, measuredDb, 0.45)
+
+            // 2. Test -8 dB cut at 4 kHz (band index 7) on a 4 kHz sine wave
+            eqSink.flush()
+            val cutBands = EqualizerDefaults.FLAT_BANDS.toMutableList().apply { this[7] = -8.0f }
+            controller.update(
+                config = EqualizerConfig(enabled = true, preampDb = 0f, bandGainsDb = cutBands),
+                bypassedByBitPerfect = false,
+            )
+            val src4k = encodeStereoSine(encoding, freqHz = 4_000.0, sampleRate = sampleRate, frames = frames, amplitude = 0.30)
+            val inRms4k = measureStereoRms(src4k.duplicate(), encoding, skipFrames = 4000)
+            assertTrue(eqSink.handleBuffer(src4k, 0L, 1))
+            val outRms4k = measureStereoRms(
+                ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+                encoding,
+                skipFrames = 4000,
+            )
+            val measuredCutDb = 20.0 * log10(outRms4k / inRms4k)
+            assertEquals("Encoding=$encoding 4kHz -8dB cut mismatch", -8.0, measuredCutDb, 0.45)
+
+            // 3. Test -6 dB Preamp with flat bands
+            eqSink.flush()
+            controller.update(
+                config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
+                bypassedByBitPerfect = false,
+            )
+            val src1k = encodeStereoSine(encoding, freqHz = 1_000.0, sampleRate = sampleRate, frames = frames, amplitude = 0.30)
+            val inRms1k = measureStereoRms(src1k.duplicate(), encoding, skipFrames = 1000)
+            assertTrue(eqSink.handleBuffer(src1k, 0L, 1))
+            val outRms1k = measureStereoRms(
+                ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+                encoding,
+                skipFrames = 1000,
+            )
+            val measuredPreampDb = 20.0 * log10(outRms1k / inRms1k)
+            assertEquals("Encoding=$encoding -6dB preamp mismatch", -6.0, measuredPreampDb, 0.15)
+        }
+    }
+
+    @Test
+    fun `downstream backpressure retry never double-filters the same audio buffer`() {
+        val fakeSink = RecordingAudioSink()
+        val controller = EqualizerSinkController()
+        val eqSink = EqualizerAudioSink(fakeSink, controller)
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = 48_000)
+
+        controller.update(
+            config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
+            bypassedByBitPerfect = false,
+        )
+        val src = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 4096, amplitude = 0.4)
+        val inRms = measureStereoRms(src.duplicate(), C.ENCODING_PCM_FLOAT, skipFrames = 500)
+
+        // Simulate AudioTrack full on first call, then ready on second call with exact same buffer
+        fakeSink.rejectNextWrite = true
+        assertFalse(eqSink.handleBuffer(src, 0L, 1))
+        fakeSink.rejectNextWrite = false
+        assertTrue(eqSink.handleBuffer(src, 0L, 1))
+
+        val outRms = measureStereoRms(
+            ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+            C.ENCODING_PCM_FLOAT,
+            skipFrames = 500,
+        )
+        // Must be -6 dB (NOT -12 dB from double filtering!)
+        assertEquals(-6.0, 20.0 * log10(outRms / inRms), 0.15)
+    }
+
+    @Test
+    fun `imported AutoEQ parametric profile produces exact expected gain on 96 kHz Hi-Res float audio`() {
+        val autoEqText = """
+            Preamp: -4.0 dB
+            Filter 1: ON PK Fc 1000 Hz Gain +7.0 dB Q 1.41
+        """.trimIndent()
+        val parsed = AutoEqParser.parse(autoEqText, "Studio Test.txt")!!
+
+        val fakeSink = RecordingAudioSink()
+        val controller = EqualizerSinkController()
+        val eqSink = EqualizerAudioSink(fakeSink, controller)
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = 96_000)
+
+        controller.update(
+            config = EqualizerConfig(
+                enabled = true,
+                mode = EqualizerMode.PARAMETRIC,
+                parametricProfileName = parsed.name,
+                parametricPreampDb = parsed.preampDb,
+                parametricBands = parsed.bands,
+            ),
+            bypassedByBitPerfect = false,
+        )
+
+        val src = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 96_000, frames = 16_000, amplitude = 0.2)
+        val inRms = measureStereoRms(src.duplicate(), C.ENCODING_PCM_FLOAT, skipFrames = 4000)
+        assertTrue(eqSink.handleBuffer(src, 0L, 1))
+        val outRms = measureStereoRms(
+            ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+            C.ENCODING_PCM_FLOAT,
+            skipFrames = 4000,
+        )
+        // Net gain at 1 kHz = -4.0 dB preamp + 7.0 dB peaking = +3.0 dB
+        assertEquals(3.0, 20.0 * log10(outRms / inRms), 0.25)
+    }
+
+    @Test
+    fun `live toggle ON to OFF to ON switches cleanly to bit-exact original PCM and back`() {
+        val fakeSink = RecordingAudioSink()
+        val controller = EqualizerSinkController()
+        val eqSink = EqualizerAudioSink(fakeSink, controller)
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = 48_000)
+
+        val src = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 4096, amplitude = 0.35)
+        val originalBytes = src.toByteArrayCopy()
+        val inRms = measureStereoRms(src.duplicate(), C.ENCODING_PCM_FLOAT, skipFrames = 500)
+
+        // 1. Toggle ON (-12 dB preamp) -> output is genuinely attenuated by -12 dB
+        val heavyConfig = EqualizerConfig(
+            enabled = true,
+            preampDb = -12.0f,
+            bandGainsDb = EqualizerDefaults.FLAT_BANDS,
+        )
+        controller.updateConfig(heavyConfig)
+        assertTrue(eqSink.handleBuffer(src.duplicate(), 0L, 1))
+        val onRms = measureStereoRms(
+            ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+            C.ENCODING_PCM_FLOAT,
+            skipFrames = 500,
+        )
+        assertEquals(-12.0, 20.0 * log10(onRms / inRms), 0.15)
+
+        // 2. Toggle OFF mid-stream -> output is IMMEDIATELY 100% bit-exact untouched original PCM
+        controller.updateConfig(heavyConfig.copy(enabled = false))
+        assertTrue(eqSink.handleBuffer(src.duplicate(), 100_000L, 1))
+        assertArrayEquals(originalBytes, fakeSink.lastWrittenBytes)
+
+        // 3. Toggle back ON mid-stream -> cleanly resumes -12 dB attenuation with reset filter state
+        controller.updateConfig(heavyConfig.copy(enabled = true))
+        assertTrue(eqSink.handleBuffer(src.duplicate(), 200_000L, 1))
+        val onAgainRms = measureStereoRms(
+            ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+            C.ENCODING_PCM_FLOAT,
+            skipFrames = 500,
+        )
+        assertEquals(-12.0, 20.0 * log10(onAgainRms / inRms), 0.15)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun configureSink(sink: EqualizerAudioSink, pcmEncoding: Int, sampleRate: Int) {
+        val format = Format.Builder()
+            .setPcmEncoding(pcmEncoding)
+            .setSampleRate(sampleRate)
+            .setChannelCount(2)
+            .build()
+        sink.configure(format, 0, null)
+    }
+
+    private fun buildStereoSineFloat(freqHz: Double, sampleRate: Int, frames: Int, amplitude: Double): ByteBuffer =
+        encodeStereoSine(C.ENCODING_PCM_FLOAT, freqHz, sampleRate, frames, amplitude)
+
+    private fun encodeStereoSine(
+        encoding: Int,
+        freqHz: Double,
+        sampleRate: Int,
+        frames: Int,
+        amplitude: Double,
+    ): ByteBuffer {
+        val bytesPerSample = when (encoding) {
+            C.ENCODING_PCM_16BIT -> 2
+            C.ENCODING_PCM_24BIT -> 3
+            C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 4
+            else -> error("Unsupported")
+        }
+        val buf = ByteBuffer.allocateDirect(frames * 2 * bytesPerSample).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until frames) {
+            val s = amplitude * sin(2.0 * PI * freqHz * i / sampleRate.toDouble())
+            repeat(2) {
+                when (encoding) {
+                    C.ENCODING_PCM_FLOAT -> buf.putFloat(s.toFloat())
+                    C.ENCODING_PCM_16BIT -> buf.putShort((s * 32_767.0).roundToInt().toShort())
+                    C.ENCODING_PCM_24BIT -> {
+                        val v = (s * 8_388_607.0).roundToInt()
+                        buf.put((v and 0xFF).toByte())
+                        buf.put(((v ushr 8) and 0xFF).toByte())
+                        buf.put(((v ushr 16) and 0xFF).toByte())
+                    }
+
+                    C.ENCODING_PCM_32BIT -> buf.putInt((s * 2_147_483_647.0).toLong().toInt())
+                }
+            }
+        }
+        buf.flip()
+        return buf
+    }
+
+    private fun measureStereoRms(buf: ByteBuffer, encoding: Int, skipFrames: Int): Double {
+        val le = buf.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+        val bytesPerSample = when (encoding) {
+            C.ENCODING_PCM_16BIT -> 2
+            C.ENCODING_PCM_24BIT -> 3
+            C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 4
+            else -> error("Unsupported")
+        }
+        val startOffset = skipFrames * 2 * bytesPerSample
+        var pos = startOffset
+        var sumSq = 0.0
+        var count = 0
+        while (pos + bytesPerSample <= le.limit()) {
+            val sample = when (encoding) {
+                C.ENCODING_PCM_FLOAT -> le.getFloat(pos).toDouble()
+                C.ENCODING_PCM_16BIT -> le.getShort(pos).toDouble() / 32_768.0
+                C.ENCODING_PCM_24BIT -> {
+                    val b0 = le.get(pos).toInt() and 0xFF
+                    val b1 = le.get(pos + 1).toInt() and 0xFF
+                    val b2 = le.get(pos + 2).toInt()
+                    ((b2 shl 16) or (b1 shl 8) or b0).toDouble() / 8_388_608.0
+                }
+
+                C.ENCODING_PCM_32BIT -> le.getInt(pos).toDouble() / 2_147_483_648.0
+                else -> 0.0
+            }
+            sumSq += sample * sample
+            count++
+            pos += bytesPerSample
+        }
+        return sqrt(sumSq / count.coerceAtLeast(1))
+    }
+
+    private fun ByteBuffer.toByteArrayCopy(): ByteArray {
+        val dup = duplicate()
+        val arr = ByteArray(dup.remaining())
+        dup.get(arr)
+        return arr
+    }
+
+    private class RecordingAudioSink : AudioSink {
+        var rejectNextWrite = false
+        var lastWrittenBytes: ByteArray = ByteArray(0)
+
+        override fun setListener(listener: AudioSink.Listener) {}
+        override fun supportsFormat(format: Format): Boolean = true
+        override fun getFormatSupport(format: Format): Int = AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
+        override fun getCurrentPositionUs(sourceEnded: Boolean): Long = 0L
+        @Suppress("OVERRIDE_DEPRECATION")
+        override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {}
+        override fun play() {}
+        override fun handleDiscontinuity() {}
+        override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+            if (rejectNextWrite) return false
+            val arr = ByteArray(buffer.remaining())
+            buffer.get(arr)
+            lastWrittenBytes = arr
+            return true
+        }
+
+        override fun playToEndOfStream() {}
+        override fun isEnded(): Boolean = false
+        override fun hasPendingData(): Boolean = false
+        override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {}
+        override fun getPlaybackParameters(): PlaybackParameters = PlaybackParameters.DEFAULT
+        override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) {}
+        override fun getSkipSilenceEnabled(): Boolean = false
+        override fun setAudioAttributes(audioAttributes: AudioAttributes) {}
+        override fun getAudioAttributes(): AudioAttributes? = null
+        override fun setAudioSessionId(audioSessionId: Int) {}
+        override fun setAuxEffectInfo(auxEffectInfo: AuxEffectInfo) {}
+        override fun enableTunnelingV21() {}
+        override fun disableTunneling() {}
+        override fun setVolume(volume: Float) {}
+        override fun pause() {}
+        override fun flush() {}
+        override fun reset() {}
+        override fun getAudioCapabilities(): AudioCapabilities? = null
+        override fun getAudioTrackBufferSizeUs(): Long = 0L
+    }
+}

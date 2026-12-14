@@ -2,6 +2,13 @@ package com.namnh.nichee.feature.browser
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +110,9 @@ fun BrowserScreen(
     }
     val listStateCache = remember { HashMap<String, LazyListState>() }
     val headerOffsetCache = remember { HashMap<String, MutableFloatState>() }
+    val sortModeCache = remember { HashMap<String, LibrarySortMode>() }
+    // Shared horizontal strip state keeps Browse Mode Strip scroll position when tapping Genres / Years.
+    val browseModeStripState = remember { LazyListState() }
     var lastDestinationKey by remember { mutableStateOf(state.destinationKey) }
     var folderMenuTarget by remember { mutableStateOf<FolderNode?>(null) }
     var folderRenameTarget by remember { mutableStateOf<FolderNode?>(null) }
@@ -168,6 +178,20 @@ fun BrowserScreen(
         }
         val pageHeaderOffsetState = remember(pageState.destinationKey) {
             headerOffsetCache.getOrPut(pageState.destinationKey) { mutableFloatStateOf(0f) }
+        }
+        // Smoothly expand header when Sort by changes on this page (AnimatedContent below starts
+        // the newly sorted LazyColumn natively at index 0 with a smooth glide-in and zero snap).
+        androidx.compose.runtime.LaunchedEffect(pageState.destinationKey, pageState.sortMode) {
+            val prevSort = sortModeCache.put(pageState.destinationKey, pageState.sortMode)
+            if (prevSort != null && prevSort != pageState.sortMode && pageHeaderOffsetState.floatValue != 0f) {
+                androidx.compose.animation.core.animate(
+                    initialValue = pageHeaderOffsetState.floatValue,
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                ) { value, _ ->
+                    pageHeaderOffsetState.floatValue = value
+                }
+            }
         }
         val pageNestedScroll = remember(pageListState, pageHeaderOffsetState, collapsibleRangePx) {
             object : NestedScrollConnection {
@@ -243,6 +267,7 @@ fun BrowserScreen(
             if (pageState.showBrowseModeBar) {
                 LibraryBrowseModeStrip(
                     selectedMode = pageState.browseMode,
+                    listState = browseModeStripState,
                     onSelectMode = onSelectBrowseMode,
                     compact = isCompactHeight,
                 )
@@ -268,13 +293,38 @@ fun BrowserScreen(
             if (pageState.trackCount == 0 && !pageState.scanProgress.isScanning) {
                 EmptyStateMessage(text = stringResource(R.string.library_empty, pageState.title))
             } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val gridColumns = if (maxWidth >= 680.dp) 2 else 1
-                    LazyColumn(
-                        state = pageListState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
-                    ) {
+                val initialSortForDest = remember(pageState.destinationKey) { pageState.sortMode }
+                AnimatedContent(
+                    targetState = pageState.sortMode,
+                    transitionSpec = {
+                        (fadeIn(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)) +
+                            slideInVertically(
+                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                                initialOffsetY = { (it / 22).coerceAtMost(48) },
+                            )) togetherWith
+                            (fadeOut(animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)) +
+                                slideOutVertically(
+                                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                                    targetOffsetY = { -(it / 28).coerceAtMost(32) },
+                                ))
+                    },
+                    label = "library_sort_transition",
+                    modifier = Modifier.fillMaxSize(),
+                ) { animatedSortMode ->
+                    val activeListState = remember(pageState.destinationKey, animatedSortMode) {
+                        if (animatedSortMode == initialSortForDest) {
+                            pageListState
+                        } else {
+                            LazyListState(0, 0).also { listStateCache[pageState.destinationKey] = it }
+                        }
+                    }
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val gridColumns = if (maxWidth >= 680.dp) 2 else 1
+                        LazyColumn(
+                            state = activeListState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
+                        ) {
                         when (pageState.screenMode) {
                             BrowserScreenMode.TREE -> {
                                 val tree = pageState.treeContent
@@ -393,6 +443,7 @@ fun BrowserScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -633,6 +684,7 @@ private fun SortModeDialog(
 @Composable
 private fun LibraryBrowseModeStrip(
     selectedMode: LibraryBrowseMode,
+    listState: LazyListState,
     onSelectMode: (LibraryBrowseMode) -> Unit,
     compact: Boolean = false,
 ) {
@@ -645,6 +697,7 @@ private fun LibraryBrowseModeStrip(
         LibraryBrowseMode.YEARS to R.string.browse_mode_years,
     )
     LazyRow(
+        state = listState,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = if (compact) 2.dp else 6.dp),

@@ -58,7 +58,8 @@ import com.namnh.nichee.feature.player.MiniPlayerBar
 import com.namnh.nichee.feature.player.NowPlayingScreen
 import com.namnh.nichee.feature.search.SearchScreen
 import com.namnh.nichee.feature.search.SearchViewModel
-import com.namnh.nichee.feature.settings.EqualizerPlaceholderScreen
+import com.namnh.nichee.feature.settings.EqualizerScreen
+import com.namnh.nichee.feature.settings.EqualizerViewModel
 import com.namnh.nichee.feature.settings.MenuAndAudioOutputScreen
 import com.namnh.nichee.feature.settings.SettingsViewModel
 import kotlinx.coroutines.flow.first
@@ -169,12 +170,23 @@ private fun NicheeMainContent(
             }
         },
     )
+    val equalizerViewModel: EqualizerViewModel = viewModel(
+        factory = remember(container) {
+            singleViewModelFactory {
+                EqualizerViewModel(
+                    libraryPreferences = container.libraryPreferences,
+                    sinkController = container.equalizerSinkController,
+                )
+            }
+        },
+    )
 
     val allTracks by container.libraryRepository.allTracksFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
     val searchQuery by searchViewModel.query.collectAsStateWithLifecycle()
     val searchResult by searchViewModel.uiState.collectAsStateWithLifecycle()
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val equalizerState by equalizerViewModel.uiState.collectAsStateWithLifecycle()
     val playbackState by container.playbackController.state.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.LIBRARY) }
@@ -271,8 +283,20 @@ private fun NicheeMainContent(
                         onResetTrackMetadata = browserViewModel::resetTrackMetadata,
                     )
 
-                    MainTab.EQUALIZER -> EqualizerPlaceholderScreen(
+                    MainTab.EQUALIZER -> EqualizerScreen(
+                        uiState = equalizerState,
+                        audioOutputInfo = playbackState.audioOutputInfo,
+                        bitPerfectSettingEnabled = settingsState.bitPerfectEnabled,
                         isCompactHeight = isCompactHeight,
+                        onToggleEnabled = equalizerViewModel::setEnabled,
+                        onSelectMode = equalizerViewModel::setMode,
+                        onChangePreamp = equalizerViewModel::setPreampDb,
+                        onChangeBandGain = equalizerViewModel::setBandGain,
+                        onSelectPreset = equalizerViewModel::applyPreset,
+                        onResetFlat = equalizerViewModel::resetFlat,
+                        onSaveCustomPreset = equalizerViewModel::saveCustomPreset,
+                        onDeleteCustomPreset = equalizerViewModel::deleteCustomPreset,
+                        onImportAutoEq = equalizerViewModel::importAutoEqText,
                     )
 
                     MainTab.SEARCH -> SearchScreen(

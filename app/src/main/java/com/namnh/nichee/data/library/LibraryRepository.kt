@@ -10,6 +10,8 @@ import com.namnh.nichee.data.scanner.MediaStoreScanner
 import com.namnh.nichee.data.scanner.PathNormalizer
 import com.namnh.nichee.domain.FolderExclusionHelper
 import com.namnh.nichee.domain.FolderFilterNode
+import com.namnh.nichee.domain.LibraryBrowseMode
+import com.namnh.nichee.domain.LibrarySortMode
 import com.namnh.nichee.domain.MetadataOverrideApplier
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +56,8 @@ class LibraryRepository(
     val rootFolderFlow: Flow<String> = preferences.rootFolderPath
     val folderViewModesFlow: Flow<Map<String, FolderViewMode>> = preferences.folderViewModes
     val excludedFoldersFlow: Flow<Set<String>> = preferences.excludedFolders
+    val sortModesByBrowseModeFlow: Flow<Map<LibraryBrowseMode, LibrarySortMode>> =
+        preferences.sortModesByBrowseMode
 
     /**
      * Tracks filtered by the user's selected root folder (default "Music") minus any excluded subfolders.
@@ -252,5 +256,9 @@ class LibraryRepository(
     suspend fun resetAlbumMetadata(trackIds: List<Long>) {
         if (trackIds.isEmpty()) return
         metadataOverrideDao.deleteTrackOverrides(trackIds)
+    }
+
+    suspend fun setBrowseSortMode(browseMode: LibraryBrowseMode, sortMode: LibrarySortMode) {
+        preferences.setBrowseSortMode(browseMode, sortMode)
     }
 }

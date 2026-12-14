@@ -1,4 +1,16 @@
 # Changelog
+## v1.6.0 (2026-12-14)
+- **Equalizer chuẩn Hi-Res 64-bit (M11: T-29, T-30, T-31):**
+  - Triển khai bộ xử lý DSP biquad 64-bit thuần Kotlin bọc `ForwardingAudioSink` (`EqualizerAudioSink`), hoạt động đầy đủ trên cả `16-bit`, `24-bit`, `32-bit` và `32-bit float PCM` từ `44.1 kHz` tới `192 kHz` (không bị Media3 bỏ qua trên luồng Hi-Res float) với giới hạn mềm chống méo tiếng và **100% pass-through nguyên bản từng bit (bit-exact)** khi tắt công tắc EQ, để phẳng `0 dB`, hoặc bật chế độ chất lượng gốc cho USB-C DAC.
+  - Thiết kế lại hoàn chỉnh màn hình **Equalizer** đồng bộ hệ thống thẻ bo `20dp` thẳng hàng với Settings: thanh chuyển chế độ `10-band | AutoEQ`, đồ thị đáp ứng tần số trực tiếp theo thời gian thực, 10 thanh kéo có khấc `0.1 dB` kéo tương đối mượt 120fps kèm rung phản hồi + chạm trực tiếp vào số dB để gõ tay (tự giữ lại số cũ nếu nhập sai), thẻ **Preamp** có giải thích dễ hiểu, 8 preset có sẵn + khu vực **Saved presets** riêng biệt lưu nguyên tử không nháy, và khoá mờ đồng bộ toàn bộ khi tắt công tắc EQ.
+  - Bổ sung tab **AutoEQ** (`AutoEqParser`) cho phép nhập tệp `ParametricEQ .txt` từ `autoeq.app` (hỗ trợ `Preamp`, `PK`, `LSC/LS`, `HSC/HS`).
+  - Hoàn thiện bộ kiểm chứng DSP đầy đủ (82/82 unit test pass, đo chính xác biên độ dB trên cả 4 định dạng PCM, bit-exact bypass, chuyển bật/tắt giữa luồng và xác minh thực tế trên điện thoại với 0 underruns).
+- **Hoàn thiện trải nghiệm duyệt thư viện, chuyển bài và Cài đặt:**
+  - Lưu riêng kiểu sắp xếp (`Sort by`) cho từng chế độ duyệt (`Folders`, `All tracks`, `Albums`, `Artists`, `Genres`, `Years`) bền vững qua lần tắt/mở app, kèm hiệu ứng chuyển danh sách mượt về đầu trang không còn giật nhảy vị trí.
+  - Giữ nguyên vị trí cuộn của thanh chọn chế độ duyệt (`Browse Mode Strip`) khi chạm `Years` / `Genres`.
+  - Tải trước lời bài hát thông minh sau `700 ms` để kéo Lyrics lên có sẵn ngay mà không gây khựng khi vuốt bìa hoặc bấm Next/Prev chuyển bài.
+  - Rút gọn tiêu đề màn hình Cài đặt thành **Settings** (*Cài đặt*), chuyển **Volume leveling** xuống dưới **Playback device & quality**, và đặt mặc định khi cài mới là chủ đề **`nichee (Orange)`** cùng ngôn ngữ **English**.
+
 ## v1.5.6 (2026-12-13)
 - **Giao diện signature Cam / Đen (`nichee Orange`) & bộ chọn Chủ đề / Ngôn ngữ gọn gàng:**
   - Bổ sung chủ đề signature **`nichee (Orange)` / `nichee (Cam)`** phối nền than obsidian ấm + gradient ánh sáng trầm có chiều sâu trên Đang phát, Header, MiniPlayer, Cài đặt, Tìm kiếm và Lời bài hát cùng điểm nhấn cam cháy đúng trọng tâm 85/12/3 (chế độ **Tối / Dark** vẫn giữ đen tuyệt đối).

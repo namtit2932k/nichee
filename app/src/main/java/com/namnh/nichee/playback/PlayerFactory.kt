@@ -23,6 +23,7 @@ object PlayerFactory {
     fun create(
         context: Context,
         enableFloatOutput: Boolean = true,
+        equalizerController: EqualizerSinkController? = null,
         onAudioTrackInitialized: (ActualOutputFormat) -> Unit,
     ): ExoPlayer {
         val renderersFactory = object : DefaultRenderersFactory(context) {
@@ -30,10 +31,17 @@ object PlayerFactory {
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioOutputPlaybackParams: Boolean,
-            ): AudioSink = DefaultAudioSink.Builder(context)
-                .setEnableFloatOutput(enableFloatOutput)
-                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                .build()
+            ): AudioSink {
+                val baseSink = DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                    .build()
+                return if (equalizerController != null) {
+                    EqualizerAudioSink(delegate = baseSink, controller = equalizerController)
+                } else {
+                    baseSink
+                }
+            }
         }.setEnableAudioFloatOutput(enableFloatOutput)
 
         val audioAttributes = AudioAttributes.Builder()

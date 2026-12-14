@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as NicheeApplication).container
         setContent {
             val themeMode by container.libraryPreferences.themeMode
-                .collectAsStateWithLifecycle(initialValue = AppThemeMode.DARK)
+                .collectAsStateWithLifecycle(initialValue = AppThemeMode.ORANGE_DARK)
             val useDarkTheme = shouldUseDarkTheme(themeMode)
 
             DisposableEffect(useDarkTheme) {

@@ -44,7 +44,7 @@ Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trê
 ### 🗂️ Duyệt thư mục gọn gàng
 - Giữ nguyên cách bạn sắp xếp thư mục và tự gom album sạch đẹp bên trong từng thư mục.
 - Tự gộp các album nhiều đĩa (`CD1/CD2`, `Part 1/2`, `Side A/B`) thành một album duy nhất.
-- Duyệt theo **Thư mục**, **Tất cả bài hát**, **Album**, **Nghệ sĩ**, **Thể loại** hoặc **Năm**, kèm tìm kiếm nhanh và nhiều kiểu sắp xếp.
+- Duyệt theo **Thư mục**, **Tất cả bài hát**, **Album**, **Nghệ sĩ**, **Thể loại** hoặc **Năm**, kèm tìm kiếm nhanh và nhớ riêng kiểu sắp xếp cho từng chế độ xem.
 - Chọn ẩn hoặc hiện từng thư mục con ngay trong **Cài đặt > Chọn thư mục nhạc**.
 
 ### ✏️ Sửa tên hiển thị mà không động tới file gốc
@@ -62,6 +62,11 @@ Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trê
 - Ưu tiên đọc sẵn tệp `.lrc` cạnh bài hát và lời nhúng trong file nhạc.
 - Tuỳ chọn tự tìm lời trên mạng rồi lưu sẵn vào máy để lần sau nghe không cần Internet.
 - Có thể tắt hoàn toàn tìm lời online trong Cài đặt nếu muốn dùng offline 100%.
+
+### 🎛️ Equalizer chuẩn Hi-Res & AutoEQ
+- Tuỳ chỉnh chất âm với **Equalizer 10 dải tần**, **Preamp**, đồ thị đáp ứng trực tiếp, thanh kéo khấc `0.1 dB`, chạm trực tiếp vào số để nhập tay và lưu sẵn các cấu hình cá nhân.
+- Tuỳ chọn nhập tệp **AutoEQ `.txt`** theo đúng mẫu tai nghe của bạn trong tab **AutoEQ** riêng biệt.
+- Gạt tắt Equalizer (hoặc bật chế độ chất lượng gốc cho DAC USB-C) để bỏ qua toàn bộ xử lý, giữ nguyên 100% âm thanh gốc.
 
 ### 🎧 Tối ưu cho Bluetooth, tai nghe dây và DAC rời USB-C
 - Phát FLAC chất lượng cao tới 24-bit / 192 kHz, chuyển bài liền mạch không ngắt quãng và tuỳ chọn cân bằng âm lượng giữa các bài.

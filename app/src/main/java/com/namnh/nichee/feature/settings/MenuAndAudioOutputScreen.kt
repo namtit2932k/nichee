@@ -246,35 +246,7 @@ fun MenuAndAudioOutputScreen(
             }
         }
 
-        // Section 2: ReplayGain
-        SectionCard(title = stringResource(R.string.menu_replaygain_section)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val options = listOf(
-                    ReplayGainMode.OFF to R.string.menu_replaygain_off,
-                    ReplayGainMode.TRACK to R.string.menu_replaygain_track,
-                    ReplayGainMode.ALBUM to R.string.menu_replaygain_album,
-                )
-                options.forEach { (mode, labelRes) ->
-                    val isSelected = settingsState.replayGainMode == mode
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onSelectReplayGain(mode) },
-                        enabled = !settingsState.bitPerfectEnabled,
-                        label = { Text(text = stringResource(labelRes)) },
-                        colors = nicheeFilterChipColors(),
-                        border = nicheeFilterChipBorder(selected = isSelected),
-                    )
-                }
-            }
-            Text(
-                text = stringResource(R.string.menu_replaygain_note),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
-
-        // Section 3: Audio Output Path, Bluetooth & Bit-perfect USB DAC (Android 14+)
+        // Section 2: Audio Output Path, Bluetooth & Bit-perfect USB DAC (Android 14+)
         SectionCard(title = stringResource(R.string.menu_audio_output_section)) {
             val routeLabel = when (outputInfo.routeType) {
                 AudioRouteType.USB_DAC -> stringResource(R.string.output_route_usb)
@@ -384,6 +356,34 @@ fun MenuAndAudioOutputScreen(
                     }
                 }
             }
+        }
+
+        // Section 3: ReplayGain (Volume leveling)
+        SectionCard(title = stringResource(R.string.menu_replaygain_section)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val options = listOf(
+                    ReplayGainMode.OFF to R.string.menu_replaygain_off,
+                    ReplayGainMode.TRACK to R.string.menu_replaygain_track,
+                    ReplayGainMode.ALBUM to R.string.menu_replaygain_album,
+                )
+                options.forEach { (mode, labelRes) ->
+                    val isSelected = settingsState.replayGainMode == mode
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectReplayGain(mode) },
+                        enabled = !settingsState.bitPerfectEnabled,
+                        label = { Text(text = stringResource(labelRes)) },
+                        colors = nicheeFilterChipColors(),
+                        border = nicheeFilterChipBorder(selected = isSelected),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.menu_replaygain_note),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
 
         // Section 4: Lyrics sources & offline mode control

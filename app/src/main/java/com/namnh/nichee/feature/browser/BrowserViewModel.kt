@@ -51,7 +51,9 @@ class BrowserViewModel(
     private var lastKnownRoot = LibraryPreferences.DEFAULT_ROOT_FOLDER
 
     private var browseMode: LibraryBrowseMode = LibraryBrowseMode.FOLDERS
-    private var sortMode: LibrarySortMode = LibrarySortMode.DEFAULT
+    private var sortModesByBrowseMode: Map<LibraryBrowseMode, LibrarySortMode> = emptyMap()
+    private val sortMode: LibrarySortMode
+        get() = sortModesByBrowseMode[browseMode] ?: LibrarySortMode.DEFAULT
     private var activeCategoryGroupId: String? = null
     private var activeCategoryAlbumId: String? = null
     private val categoryScrollAnchors = HashMap<String, ScrollAnchor>()
@@ -69,7 +71,10 @@ class BrowserViewModel(
             val overridesFlow = combine(
                 libraryRepository.folderAliasesFlow,
                 libraryRepository.overriddenTrackIdsFlow,
-            ) { aliases, overriddenIds -> aliases to overriddenIds }
+                libraryRepository.sortModesByBrowseModeFlow,
+            ) { aliases, overriddenIds, sortModes ->
+                Triple(aliases, overriddenIds, sortModes)
+            }
 
             combine(
                 libraryRepository.libraryTracksFlow,
@@ -88,9 +93,10 @@ class BrowserViewModel(
                 val scanProgress = values[3] as com.namnh.nichee.core.model.ScanProgress
                 val selection = values[5] as SelectionState
                 @Suppress("UNCHECKED_CAST")
-                val overrides = values[6] as Pair<Map<String, String>, Set<Long>>
+                val overrides = values[6] as Triple<Map<String, String>, Set<Long>, Map<LibraryBrowseMode, LibrarySortMode>>
 
                 cachedTracks = tracks
+                sortModesByBrowseMode = overrides.third
                 if (rootFolder != lastKnownRoot) {
                     lastKnownRoot = rootFolder
                     history.resetToRoot(rootFolder)
@@ -114,9 +120,13 @@ class BrowserViewModel(
     }
 
     fun selectSortMode(mode: LibrarySortMode) {
-        if (sortMode == mode) return
-        sortMode = mode
+        val currentBrowseMode = browseMode
+        if ((sortModesByBrowseMode[currentBrowseMode] ?: LibrarySortMode.DEFAULT) == mode) return
+        sortModesByBrowseMode = sortModesByBrowseMode + (currentBrowseMode to mode)
         navTrigger.value++
+        viewModelScope.launch {
+            libraryRepository.setBrowseSortMode(currentBrowseMode, mode)
+        }
     }
 
     fun selectBrowseMode(mode: LibraryBrowseMode) {

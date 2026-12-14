@@ -84,12 +84,38 @@
     <string name="search_empty_prompt">Type to search your music library instantly</string>
     <string name="search_no_results">No results for "%1$s"</string>
 
-    <!-- Equalizer Placeholder -->
-    <string name="eq_coming_soon_title">Equalizer</string>
-    <string name="eq_coming_soon_body">Custom bass and treble tuning is coming in a future update. Right now nichee keeps your sound completely pure and untouched.</string>
+    <!-- Equalizer -->
+    <string name="eq_title">Equalizer</string>
+    <string name="eq_mode_graphic">10-band</string>
+    <string name="eq_mode_parametric">AutoEQ</string>
+    <string name="eq_preamp_label">Preamp</string>
+    <string name="eq_preamp_hint">Lowers base volume slightly to prevent clipping when boosting.</string>
+    <string name="eq_zone_bass">Bass (lows)</string>
+    <string name="eq_zone_mid">Vocals (mids)</string>
+    <string name="eq_zone_treble">Treble (highs)</string>
+    <string name="eq_presets_title">Presets</string>
+    <string name="eq_saved_presets_label">Saved presets</string>
+    <string name="eq_builtin_presets_label">Built-in</string>
+    <string name="eq_bands_title">10-band equalizer</string>
+    <string name="eq_tap_value_hint">Tap dB to type</string>
+    <string name="eq_edit_gain_hint">Enter a value from -12.0 to +12.0 dB</string>
+    <string name="eq_invalid_gain_toast">Invalid value (-12.0 to +12.0 dB). Kept previous value.</string>
+    <string name="eq_save_preset">Save preset</string>
+    <string name="eq_save_preset_hint">Saved presets appear inside the Presets section above so you can switch or remove them anytime.</string>
+    <string name="eq_preset_saved_toast">Saved "%1$s" to Presets</string>
+    <string name="eq_preset_name_hint">Preset name…</string>
+    <string name="eq_delete_preset_confirm">Delete preset "%1$s"?</string>
+    <string name="eq_delete_preset_action">Delete</string>
+    <string name="eq_import_autoeq">Import .txt</string>
+    <string name="eq_import_success">AutoEQ profile imported</string>
+    <string name="eq_import_failed">Could not read AutoEQ filters from this file</string>
+    <string name="eq_autoeq_empty_title">AutoEQ for your headphones</string>
+    <string name="eq_autoeq_empty_body">Optional for enthusiasts: import a ParametricEQ .txt profile from autoeq.app made for your exact headphone model to balance its sound automatically.</string>
+    <string name="eq_autoeq_filter_summary">%1$d filters · Preamp %2$s</string>
+    <string name="eq_bit_perfect_bypass_note">Paused automatically while Original quality for USB-C DAC is active so your DAC receives untouched audio.</string>
 
     <!-- Menu, Settings & Audio Output (Plain non-tech English) -->
-    <string name="menu_title">Settings &amp; Sound</string>
+    <string name="menu_title">Settings</string>
     <string name="menu_display_language_section">Display</string>
     <string name="menu_theme_section">Theme</string>
     <string name="theme_orange_dark">nichee (Orange)</string>

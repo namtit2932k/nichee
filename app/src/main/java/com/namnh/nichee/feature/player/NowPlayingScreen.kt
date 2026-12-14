@@ -200,10 +200,18 @@ fun NowPlayingScreen(
     val scope = rememberCoroutineScope()
     val sheetState = rememberDismissibleOverlaySheetState(onDismiss = onDismiss)
 
+    // Delayed background prefetch: waits 700ms until the 580ms cover slide & waveform morph finish
+    // so track switches stay 100% 120fps silky smooth; if user opens Lyrics earlier, loads immediately.
     LaunchedEffect(track.id, showLyrics, lyricsReloadNonce) {
-        if (showLyrics && (lyricsDoc == null || lyricsReloadNonce > 0)) {
-            lyricsLoading = true
-            lyricsDoc = onLoadLyrics(track, lyricsReloadNonce > 0)
+        val force = lyricsReloadNonce > 0
+        if (lyricsDoc == null || force) {
+            if (!showLyrics && !force) {
+                delay(700L)
+            }
+            if (showLyrics || force) {
+                lyricsLoading = true
+            }
+            lyricsDoc = onLoadLyrics(track, force)
             lyricsLoading = false
         }
     }
@@ -493,23 +501,35 @@ private fun CoverArtCarousel(
         pageCount = { pages.size },
     )
     var userInitiatedSwipe by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
 
     // Track real finger drag gestures so programmatic Next/Prev animations NEVER echo back onSelectIndex.
-    // Also clears flag cleanly if a drag is cancelled or settles back on the same page.
     LaunchedEffect(pagerState.interactionSource) {
         pagerState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
-                is DragInteraction.Start -> userInitiatedSwipe = true
-                is DragInteraction.Cancel -> userInitiatedSwipe = false
+                is DragInteraction.Start -> {
+                    isDragging = true
+                    userInitiatedSwipe = true
+                }
+
+                is DragInteraction.Stop -> {
+                    isDragging = false
+                }
+
+                is DragInteraction.Cancel -> {
+                    isDragging = false
+                    userInitiatedSwipe = false
+                }
             }
         }
     }
 
     // Sync external track changes (Next/Prev buttons or auto-advance) with a calm decelerating glide.
-    // Always clears userInitiatedSwipe so a prior micro-touch can never bounce the track back.
+    // Skip interrupting an in-progress user swipe that is already gliding smoothly to safeIndex.
     LaunchedEffect(safeIndex, pages.size) {
         userInitiatedSwipe = false
-        if (pagerState.currentPage != safeIndex) {
+        val alreadyGlidingToTarget = pagerState.isScrollInProgress && pagerState.targetPage == safeIndex
+        if (!alreadyGlidingToTarget && pagerState.currentPage != safeIndex) {
             pagerState.animateScrollToPage(
                 page = safeIndex,
                 animationSpec = NicheeMotion.CoverGlideSpec,
@@ -517,16 +537,20 @@ private fun CoverArtCarousel(
         }
     }
 
-    // Only trigger track switch when the user actually swiped the cover carousel to a new page,
-    // and always clear userInitiatedSwipe once any scroll settles.
+    // Switch tracks quickly once a user swipe commits past the halfway mark (after finger lift)
+    // and settles past the peak fling frames so both cover glide and waveform morph stay silky 120fps.
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.isScrollInProgress to pagerState.settledPage }
+        snapshotFlow {
+            Triple(isDragging, pagerState.currentPage, pagerState.isScrollInProgress)
+        }
             .distinctUntilChanged()
-            .collect { (scrolling, settled) ->
-                if (!scrolling && userInitiatedSwipe) {
-                    userInitiatedSwipe = false
-                    if (settled != latestSafeIndex && settled in pages.indices) {
-                        latestOnSelectIndex(settled)
+            .collect { (dragging, page, scrolling) ->
+                if (!dragging && userInitiatedSwipe) {
+                    if (page != latestSafeIndex && page in pages.indices) {
+                        userInitiatedSwipe = false
+                        latestOnSelectIndex(page)
+                    } else if (!scrolling) {
+                        userInitiatedSwipe = false
                     }
                 }
             }

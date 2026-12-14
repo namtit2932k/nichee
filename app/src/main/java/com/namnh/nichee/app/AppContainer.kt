@@ -7,6 +7,7 @@ import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.lyrics.LyricsRepository
 import com.namnh.nichee.data.scanner.AudioMetadataReader
 import com.namnh.nichee.data.scanner.MediaStoreScanner
+import com.namnh.nichee.playback.EqualizerSinkController
 import com.namnh.nichee.playback.PlaybackController
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,8 @@ class AppContainer(
 ) {
     private val context: Context
         get() = checkNotNull(appContext) { "AppContainer requires an Application Context." }
+
+    val equalizerSinkController: EqualizerSinkController = EqualizerSinkController()
 
     val database: NicheeDatabase by lazy { NicheeDatabase.create(context) }
 

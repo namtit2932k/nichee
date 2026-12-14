@@ -10,6 +10,15 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.namnh.nichee.domain.BiquadFilterType
+import com.namnh.nichee.domain.EqualizerBand
+import com.namnh.nichee.domain.EqualizerConfig
+import com.namnh.nichee.domain.EqualizerDefaults
+import com.namnh.nichee.domain.EqualizerMode
+import com.namnh.nichee.domain.EqualizerPreset
+import com.namnh.nichee.domain.EqualizerPresets
+import com.namnh.nichee.domain.LibraryBrowseMode
+import com.namnh.nichee.domain.LibrarySortMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -83,7 +92,61 @@ class LibraryPreferences(
 
     val themeMode: Flow<AppThemeMode> = dataStore.data.map { prefs ->
         val stored = prefs[KEY_THEME_MODE]
-        AppThemeMode.entries.firstOrNull { it.name == stored } ?: AppThemeMode.DARK
+        AppThemeMode.entries.firstOrNull { it.name == stored } ?: AppThemeMode.ORANGE_DARK
+    }
+
+    val sortModesByBrowseMode: Flow<Map<LibraryBrowseMode, LibrarySortMode>> = dataStore.data.map { prefs ->
+        val entries = prefs[KEY_SORT_MODES_BY_BROWSE].orEmpty()
+        buildMap {
+            entries.forEach { raw ->
+                val idx = raw.indexOf('=')
+                if (idx > 0 && idx < raw.lastIndex) {
+                    val browse = LibraryBrowseMode.entries.firstOrNull { it.name == raw.substring(0, idx) }
+                    val sort = LibrarySortMode.entries.firstOrNull { it.name == raw.substring(idx + 1) }
+                    if (browse != null && sort != null) {
+                        put(browse, sort)
+                    }
+                }
+            }
+        }
+    }
+
+    val equalizerConfig: Flow<EqualizerConfig> = dataStore.data.map { prefs ->
+        val enabled = prefs[KEY_EQ_ENABLED] ?: false
+        val mode = EqualizerMode.entries.firstOrNull { it.name == prefs[KEY_EQ_MODE] }
+            ?: EqualizerMode.GRAPHIC_10_BAND
+        val preampDb = (prefs[KEY_EQ_PREAMP_X10] ?: 0) / 10f
+        val rawBands = prefs[KEY_EQ_BANDS].orEmpty()
+        val parsedBands = if (rawBands.isBlank()) {
+            EqualizerDefaults.FLAT_BANDS
+        } else {
+            val parts = rawBands.split(',').mapNotNull { it.toFloatOrNull() }
+            if (parts.size == EqualizerDefaults.GRAPHIC_FREQUENCIES_HZ.size) {
+                parts
+            } else {
+                EqualizerDefaults.FLAT_BANDS
+            }
+        }
+        val activePresetId = prefs[KEY_EQ_PRESET_ID] ?: EqualizerPresets.FLAT_ID
+        val parametricName = prefs[KEY_EQ_PARAMETRIC_NAME].orEmpty()
+        val parametricPreamp = (prefs[KEY_EQ_PARAMETRIC_PREAMP_X10] ?: 0) / 10f
+        val parametricBands = decodeParametricBands(prefs[KEY_EQ_PARAMETRIC_BANDS].orEmpty())
+        EqualizerConfig(
+            enabled = enabled,
+            mode = mode,
+            preampDb = preampDb,
+            bandGainsDb = parsedBands,
+            activePresetId = activePresetId,
+            parametricProfileName = parametricName,
+            parametricPreampDb = parametricPreamp,
+            parametricBands = parametricBands,
+        )
+    }
+
+    val customEqualizerPresets: Flow<List<EqualizerPreset>> = dataStore.data.map { prefs ->
+        prefs[KEY_EQ_CUSTOM_PRESETS].orEmpty()
+            .mapNotNull(::decodeCustomPreset)
+            .sortedBy { it.name.lowercase() }
     }
 
     val excludedFolders: Flow<Set<String>> = dataStore.data.map { prefs ->
@@ -155,6 +218,73 @@ class LibraryPreferences(
         dataStore.edit { it[KEY_THEME_MODE] = mode.name }
     }
 
+    suspend fun setBrowseSortMode(browseMode: LibraryBrowseMode, sortMode: LibrarySortMode) {
+        dataStore.edit { prefs ->
+            val prefix = "${browseMode.name}="
+            val updated = prefs[KEY_SORT_MODES_BY_BROWSE].orEmpty()
+                .filterNot { it.startsWith(prefix) }
+                .toMutableSet()
+            if (sortMode != LibrarySortMode.DEFAULT) {
+                updated.add("$prefix${sortMode.name}")
+            }
+            prefs[KEY_SORT_MODES_BY_BROWSE] = updated
+        }
+    }
+
+    suspend fun setEqualizerConfig(config: EqualizerConfig) {
+        dataStore.edit { prefs ->
+            prefs[KEY_EQ_ENABLED] = config.enabled
+            prefs[KEY_EQ_MODE] = config.mode.name
+            prefs[KEY_EQ_PREAMP_X10] = (config.preampDb * 10f).toInt()
+            prefs[KEY_EQ_BANDS] = config.bandGainsDb.joinToString(",") { String.format(java.util.Locale.US, "%.1f", it) }
+            prefs[KEY_EQ_PRESET_ID] = config.activePresetId
+            prefs[KEY_EQ_PARAMETRIC_NAME] = config.parametricProfileName
+            prefs[KEY_EQ_PARAMETRIC_PREAMP_X10] = (config.parametricPreampDb * 10f).toInt()
+            prefs[KEY_EQ_PARAMETRIC_BANDS] = encodeParametricBands(config.parametricBands)
+        }
+    }
+
+    suspend fun saveCustomEqualizerPreset(preset: EqualizerPreset, activateConfig: EqualizerConfig? = null) {
+        dataStore.edit { prefs ->
+            val encoded = encodeCustomPreset(preset)
+            val prefix = "${preset.id}|"
+            val updated = prefs[KEY_EQ_CUSTOM_PRESETS].orEmpty()
+                .filterNot { it.startsWith(prefix) }
+                .toMutableSet()
+            updated.add(encoded)
+            prefs[KEY_EQ_CUSTOM_PRESETS] = updated
+            if (activateConfig != null) {
+                writeEqualizerConfig(prefs, activateConfig)
+            }
+        }
+    }
+
+    suspend fun deleteCustomEqualizerPreset(presetId: String, updatedConfig: EqualizerConfig? = null) {
+        dataStore.edit { prefs ->
+            val prefix = "$presetId|"
+            prefs[KEY_EQ_CUSTOM_PRESETS] = prefs[KEY_EQ_CUSTOM_PRESETS].orEmpty()
+                .filterNot { it.startsWith(prefix) }
+                .toSet()
+            if (updatedConfig != null) {
+                writeEqualizerConfig(prefs, updatedConfig)
+            }
+        }
+    }
+
+    private fun writeEqualizerConfig(
+        prefs: androidx.datastore.preferences.core.MutablePreferences,
+        config: EqualizerConfig,
+    ) {
+        prefs[KEY_EQ_ENABLED] = config.enabled
+        prefs[KEY_EQ_MODE] = config.mode.name
+        prefs[KEY_EQ_PREAMP_X10] = (config.preampDb * 10f).toInt()
+        prefs[KEY_EQ_BANDS] = config.bandGainsDb.joinToString(",") { String.format(java.util.Locale.US, "%.1f", it) }
+        prefs[KEY_EQ_PRESET_ID] = config.activePresetId
+        prefs[KEY_EQ_PARAMETRIC_NAME] = config.parametricProfileName
+        prefs[KEY_EQ_PARAMETRIC_PREAMP_X10] = (config.parametricPreampDb * 10f).toInt()
+        prefs[KEY_EQ_PARAMETRIC_BANDS] = encodeParametricBands(config.parametricBands)
+    }
+
     suspend fun setExcludedFolders(paths: Set<String>) {
         dataStore.edit { it[KEY_EXCLUDED_FOLDERS] = paths }
     }
@@ -191,6 +321,74 @@ class LibraryPreferences(
         private val KEY_ONLINE_LYRICS = booleanPreferencesKey("online_lyrics_enabled")
         private val KEY_NETEASE_LYRICS = booleanPreferencesKey("netease_lyrics_enabled")
         private val KEY_THEME_MODE = stringPreferencesKey("app_theme_mode")
+        private val KEY_SORT_MODES_BY_BROWSE = stringSetPreferencesKey("sort_modes_by_browse_mode")
+        private val KEY_EQ_ENABLED = booleanPreferencesKey("eq_enabled")
+        private val KEY_EQ_MODE = stringPreferencesKey("eq_mode")
+        private val KEY_EQ_PREAMP_X10 = intPreferencesKey("eq_preamp_x10")
+        private val KEY_EQ_BANDS = stringPreferencesKey("eq_bands")
+        private val KEY_EQ_PRESET_ID = stringPreferencesKey("eq_preset_id")
+        private val KEY_EQ_PARAMETRIC_NAME = stringPreferencesKey("eq_parametric_name")
+        private val KEY_EQ_PARAMETRIC_PREAMP_X10 = intPreferencesKey("eq_parametric_preamp_x10")
+        private val KEY_EQ_PARAMETRIC_BANDS = stringPreferencesKey("eq_parametric_bands")
+        private val KEY_EQ_CUSTOM_PRESETS = stringSetPreferencesKey("eq_custom_presets")
+
+        private fun encodeParametricBands(bands: List<EqualizerBand>): String =
+            bands.joinToString(";") { b ->
+                String.format(
+                    java.util.Locale.US,
+                    "%s:%.2f:%.2f:%.3f",
+                    b.type.name,
+                    b.frequencyHz,
+                    b.gainDb,
+                    b.q,
+                )
+            }
+
+        private fun decodeParametricBands(raw: String): List<EqualizerBand> {
+            if (raw.isBlank()) return emptyList()
+            return raw.split(';').mapNotNull { token ->
+                val parts = token.split(':')
+                if (parts.size != 4) return@mapNotNull null
+                val type = BiquadFilterType.entries.firstOrNull { it.name == parts[0] } ?: return@mapNotNull null
+                val freq = parts[1].toDoubleOrNull() ?: return@mapNotNull null
+                val gain = parts[2].toFloatOrNull() ?: return@mapNotNull null
+                val q = parts[3].toDoubleOrNull() ?: return@mapNotNull null
+                EqualizerBand(frequencyHz = freq, gainDb = gain, q = q, type = type)
+            }
+        }
+
+        private fun encodeCustomPreset(preset: EqualizerPreset): String {
+            val safeName = preset.name.replace("|", " ").trim().ifBlank { "Custom" }
+            val gains = preset.bandGainsDb.joinToString(",") {
+                String.format(java.util.Locale.US, "%.1f", it)
+            }
+            return String.format(
+                java.util.Locale.US,
+                "%s|%s|%.1f|%s",
+                preset.id,
+                safeName,
+                preset.preampDb,
+                gains,
+            )
+        }
+
+        private fun decodeCustomPreset(raw: String): EqualizerPreset? {
+            val parts = raw.split('|')
+            if (parts.size != 4) return null
+            val id = parts[0].ifBlank { return null }
+            val name = parts[1].ifBlank { return null }
+            val preamp = parts[2].toFloatOrNull() ?: return null
+            val gains = parts[3].split(',').mapNotNull { it.toFloatOrNull() }
+            if (gains.size != EqualizerDefaults.GRAPHIC_FREQUENCIES_HZ.size) return null
+            return EqualizerPreset(
+                id = id,
+                name = name,
+                isBuiltIn = false,
+                mode = EqualizerMode.GRAPHIC_10_BAND,
+                preampDb = preamp,
+                bandGainsDb = gains,
+            )
+        }
         private val KEY_EXCLUDED_FOLDERS = stringSetPreferencesKey("excluded_folders")
         private val KEY_LAST_QUEUE_IDS = stringPreferencesKey("last_queue_ids")
         private val KEY_LAST_QUEUE_INDEX = intPreferencesKey("last_queue_index")

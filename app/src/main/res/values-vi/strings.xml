@@ -84,12 +84,38 @@
     <string name="search_empty_prompt">Nhập từ khoá để tìm nhanh trong thư viện</string>
     <string name="search_no_results">Không tìm thấy kết quả cho "%1$s"</string>
 
-    <!-- Equalizer Placeholder -->
-    <string name="eq_coming_soon_title">Chỉnh âm (Equalizer)</string>
-    <string name="eq_coming_soon_body">Tính năng chỉnh bass/treble (Equalizer) sẽ có ở bản sau. Hiện tại nichee giữ âm thanh mộc nguyên bản nhất cho nhạc chất lượng cao.</string>
+    <!-- Equalizer -->
+    <string name="eq_title">Equalizer</string>
+    <string name="eq_mode_graphic">10 dải tần</string>
+    <string name="eq_mode_parametric">AutoEQ</string>
+    <string name="eq_preamp_label">Preamp</string>
+    <string name="eq_preamp_hint">Giảm nhẹ âm lượng gốc để tránh rè khi tăng bass/treble.</string>
+    <string name="eq_zone_bass">Âm trầm (Bass)</string>
+    <string name="eq_zone_mid">Giọng hát (Mid)</string>
+    <string name="eq_zone_treble">Âm cao (Treble)</string>
+    <string name="eq_presets_title">Cấu hình mẫu</string>
+    <string name="eq_saved_presets_label">Đã lưu của bạn</string>
+    <string name="eq_builtin_presets_label">Có sẵn</string>
+    <string name="eq_bands_title">Chỉnh 10 dải tần</string>
+    <string name="eq_tap_value_hint">Chạm số để nhập</string>
+    <string name="eq_edit_gain_hint">Nhập giá trị từ -12.0 đến +12.0 dB</string>
+    <string name="eq_invalid_gain_toast">Số không hợp lệ (-12.0 đến +12.0 dB). Đã giữ lại giá trị cũ.</string>
+    <string name="eq_save_preset">Lưu mẫu</string>
+    <string name="eq_save_preset_hint">Cấu hình bạn lưu sẽ hiện ngay ở mục Đã lưu của bạn trong khung Cấu hình mẫu để chọn nhanh hoặc xoá bất cứ lúc nào.</string>
+    <string name="eq_preset_saved_toast">Đã lưu "%1$s" vào mục Cấu hình mẫu</string>
+    <string name="eq_preset_name_hint">Nhập tên cấu hình…</string>
+    <string name="eq_delete_preset_confirm">Xoá cấu hình "%1$s"?</string>
+    <string name="eq_delete_preset_action">Xoá</string>
+    <string name="eq_import_autoeq">Nhập .txt</string>
+    <string name="eq_import_success">Đã nhập cấu hình AutoEQ</string>
+    <string name="eq_import_failed">Không đọc được bộ lọc AutoEQ từ tệp này</string>
+    <string name="eq_autoeq_empty_title">Tinh chỉnh AutoEQ theo mẫu tai nghe</string>
+    <string name="eq_autoeq_empty_body">Tuỳ chọn nâng cao: nhập tệp .txt tải từ autoeq.app làm riêng cho đúng mẫu tai nghe của bạn để tự cân bằng chất âm chuẩn hơn.</string>
+    <string name="eq_autoeq_filter_summary">%1$d bộ lọc · Preamp %2$s</string>
+    <string name="eq_bit_perfect_bypass_note">Tự động tạm bỏ qua khi chế độ Giữ nguyên chất lượng gốc cho DAC rời đang hoạt động để truyền âm thanh nguyên bản 100%.</string>
 
     <!-- Menu, Settings & Audio Output -->
-    <string name="menu_title">Cài đặt &amp; Âm thanh</string>
+    <string name="menu_title">Cài đặt</string>
     <string name="menu_display_language_section">Hiển thị</string>
     <string name="menu_theme_section">Chủ đề</string>
     <string name="theme_orange_dark">nichee (Cam)</string>

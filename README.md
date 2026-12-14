@@ -44,7 +44,7 @@ It opens a 3,500-song library in under a second, plays smoothly at 120Hz, and ne
 ### 🗂️ Organizes your folders the way you expect
 - Keeps your folder structure intact and groups albums cleanly inside each folder.
 - Merges multi-disc albums (`CD1/CD2`, `Part 1/2`, `Side A/B`) into one album automatically.
-- Browse by **Folders**, **All tracks**, **Albums**, **Artists**, **Genres**, or **Years**, with instant search and sort options.
+- Browse by **Folders**, **All tracks**, **Albums**, **Artists**, **Genres**, or **Years**, with instant search and per-view saved sort order.
 - Pick exactly which subfolders to show or hide in **Settings > Music folders**.
 
 ### ✏️ Fix names without touching your files
@@ -62,6 +62,11 @@ It opens a 3,500-song library in under a second, plays smoothly at 120Hz, and ne
 - Reads local `.lrc` files and embedded lyrics first.
 - Optionally finds synced lyrics online and caches them on your phone for offline listening next time.
 - Turn online lyrics off in Settings anytime to keep the app 100% offline.
+
+### 🎛️ High-precision Equalizer & AutoEQ
+- Shape your sound with a smooth **10-band equalizer**, **Preamp**, live frequency curve, `0.1 dB` precision faders, tap-to-type exact numbers, and custom saved presets.
+- Optionally import **AutoEQ `.txt`** profiles made for your exact headphone model in the dedicated **AutoEQ** tab.
+- Turn the Equalizer off (or use Original quality with a USB-C DAC) to bypass processing completely for 100% untouched original sound.
 
 ### 🎧 Built for Bluetooth, wired headphones, and USB-C DACs
 - Plays gapless FLAC up to 24-bit / 192 kHz with optional volume leveling between loud and quiet songs.
