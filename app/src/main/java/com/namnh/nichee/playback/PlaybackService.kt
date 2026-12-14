@@ -43,7 +43,8 @@ class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var player: ExoPlayer? = null
-    private var activeFloatOutputEnabled = true
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var recreateCoordinator: PlayerRecreateCoordinator<ExoPlayer, MediaItem>
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pauseTimeoutJob: Job? = null
@@ -93,10 +94,17 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         audioOutputInspector = AudioOutputInspector(this)
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-        audioManager.registerAudioDeviceCallback(audioDeviceCallback, Handler(Looper.getMainLooper()))
+        audioManager.registerAudioDeviceCallback(audioDeviceCallback, mainHandler)
+
+        recreateCoordinator = PlayerRecreateCoordinator(
+            adapter = createRecreateAdapter(),
+            postToMain = { runnable -> mainHandler.post(runnable) },
+            initialFloatOutputEnabled = true,
+        )
 
         val exoPlayer = buildConfiguredPlayer(enableFloatOutput = true)
         player = exoPlayer
+        recreateCoordinator.activePlayer = exoPlayer
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -151,25 +159,25 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        recreateCoordinator.cancel()
         snapshotPersistJob?.cancel()
         outputRefreshJob?.cancel()
         persistPlaybackSnapshot(immediate = true)
         pauseTimeoutJob?.cancel()
         btAutoResumeJob?.cancel()
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
-        mediaSession?.run {
-            player.removeListener(playerListener)
-            player.release()
-            release()
-        }
-        mediaSession = null
+        val activePlayer = player
         player = null
+        recreateCoordinator.activePlayer = null
+        activePlayer?.removeListener(playerListener)
+        activePlayer?.release()
+        mediaSession?.release()
+        mediaSession = null
         serviceScope.cancel()
         super.onDestroy()
     }
 
     private fun buildConfiguredPlayer(enableFloatOutput: Boolean): ExoPlayer {
-        activeFloatOutputEnabled = enableFloatOutput
         return PlayerFactory.create(
             context = this,
             enableFloatOutput = enableFloatOutput,
@@ -195,43 +203,72 @@ class PlaybackService : MediaSessionService() {
     }
 
     /**
-     * Rebuilds ExoPlayer and swaps it into MediaSession when switching between float PCM
-     * and integer PCM for Android 14+ USB DAC bit-perfect playback, preserving queue and position.
+     * Schedules ExoPlayer recreation off active Player.Listener callbacks (posted onto MainLooper
+     * and coalesced) when switching between float PCM and integer PCM for Android 14+ USB DAC playback.
      */
-    @OptIn(UnstableApi::class)
     private fun recreatePlayerWithFloatMode(
         enableFloatOutput: Boolean,
         forceRecreate: Boolean = false,
     ) {
-        val oldPlayer = player ?: return
-        val session = mediaSession ?: return
-        if (!forceRecreate && activeFloatOutputEnabled == enableFloatOutput) return
-
-        val items = (0 until oldPlayer.mediaItemCount).map { oldPlayer.getMediaItemAt(it) }
-        val currentIndex = oldPlayer.currentMediaItemIndex.coerceAtLeast(0)
-        val positionMs = oldPlayer.currentPosition.coerceAtLeast(0L)
-        val playWhenReady = oldPlayer.playWhenReady
-        val shuffleEnabled = oldPlayer.shuffleModeEnabled
-        val repeatMode = oldPlayer.repeatMode
-
-        // Release oldPlayer BEFORE opening newPlayer so audio focus and exclusive USB DAC
-        // bit-perfect AudioTrack ownership are cleanly freed first.
-        oldPlayer.removeListener(playerListener)
-        oldPlayer.pause()
-        oldPlayer.release()
-
-        val newPlayer = buildConfiguredPlayer(enableFloatOutput = enableFloatOutput)
-        newPlayer.shuffleModeEnabled = shuffleEnabled
-        newPlayer.repeatMode = repeatMode
-        if (items.isNotEmpty()) {
-            newPlayer.setMediaItems(items, currentIndex.coerceIn(0, items.lastIndex), positionMs)
-            newPlayer.prepare()
-            newPlayer.playWhenReady = playWhenReady
-        }
-        player = newPlayer
-        session.player = newPlayer
-        applyCurrentTrackReplayGain()
+        if (mediaSession == null) return
+        recreateCoordinator.scheduleRecreate(
+            enableFloatOutput = enableFloatOutput,
+            forceRecreate = forceRecreate,
+        )
     }
+
+    @OptIn(UnstableApi::class)
+    private fun createRecreateAdapter(): RecreatablePlayerAdapter<ExoPlayer, MediaItem> =
+        object : RecreatablePlayerAdapter<ExoPlayer, MediaItem> {
+            override fun captureSnapshot(player: ExoPlayer): RecreatePlayerSnapshot<MediaItem> =
+                RecreatePlayerSnapshot(
+                    items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) },
+                    currentIndex = player.currentMediaItemIndex.coerceAtLeast(0),
+                    positionMs = player.currentPosition.coerceAtLeast(0L),
+                    playWhenReady = player.playWhenReady,
+                    shuffleEnabled = player.shuffleModeEnabled,
+                    repeatMode = player.repeatMode,
+                )
+
+            override fun detachAndRelease(player: ExoPlayer) {
+                player.removeListener(playerListener)
+                player.pause()
+                player.release()
+            }
+
+            override fun createPlayer(enableFloatOutput: Boolean): ExoPlayer =
+                buildConfiguredPlayer(enableFloatOutput = enableFloatOutput)
+
+            override fun restoreSnapshot(player: ExoPlayer, snapshot: RecreatePlayerSnapshot<MediaItem>) {
+                player.shuffleModeEnabled = snapshot.shuffleEnabled
+                player.repeatMode = snapshot.repeatMode
+                if (snapshot.items.isNotEmpty()) {
+                    player.setMediaItems(
+                        snapshot.items,
+                        snapshot.currentIndex.coerceIn(0, snapshot.items.lastIndex),
+                        snapshot.positionMs,
+                    )
+                    player.prepare()
+                    player.playWhenReady = snapshot.playWhenReady
+                }
+            }
+
+            override fun attachToSession(player: ExoPlayer) {
+                this@PlaybackService.player = player
+                mediaSession?.player = player
+                applyCurrentTrackReplayGain()
+            }
+
+            override fun onPlayerCleared() {
+                this@PlaybackService.player = null
+            }
+
+            override fun onRecreateFailed(error: Throwable) {
+                Log.e(TAG, "Failed to recreate ExoPlayer (including float fallback); stopping service", error)
+                this@PlaybackService.player = null
+                stopSelf()
+            }
+        }
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -463,7 +500,7 @@ class PlaybackService : MediaSessionService() {
         lastAppliedUsbMixerKey = mixerKey
 
         val desiredFloatOutput = !info.requiresIntegerPcmForUsb
-        val needFloatModeSwitch = desiredFloatOutput != activeFloatOutputEnabled
+        val needFloatModeSwitch = desiredFloatOutput != recreateCoordinator.activeFloatOutputEnabled
         val needReopenForMixer = recreateOnMixerChange && mixerChanged && (player?.mediaItemCount ?: 0) > 0
         if (needFloatModeSwitch || needReopenForMixer) {
             recreatePlayerWithFloatMode(
