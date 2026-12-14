@@ -240,6 +240,10 @@ class PlaybackService : MediaSessionService() {
                 buildConfiguredPlayer(enableFloatOutput = enableFloatOutput)
 
             override fun restoreSnapshot(player: ExoPlayer, snapshot: RecreatePlayerSnapshot<MediaItem>) {
+                // Expose the new player before setMediaItems() so synchronous Player.Listener
+                // callbacks (e.g. onMediaItemTransition -> USB DAC mixer alignment) see the live
+                // player and its restored track metadata instead of null / 0 Hz.
+                this@PlaybackService.player = player
                 player.shuffleModeEnabled = snapshot.shuffleEnabled
                 player.repeatMode = snapshot.repeatMode
                 if (snapshot.items.isNotEmpty()) {
@@ -287,7 +291,7 @@ class PlaybackService : MediaSessionService() {
             // otherwise defer AudioManager Binder IPC past the 120fps cover glide so Next/Prev never hitches.
             if (currentBitPerfect && lastActiveRouteType == AudioRouteType.USB_DAC) {
                 outputRefreshJob?.cancel()
-                refreshAudioOutputAndAlignSink()
+                refreshAudioOutputAndAlignSink(mediaItemOverride = mediaItem)
             } else {
                 outputRefreshJob?.cancel()
                 outputRefreshJob = serviceScope.launch {
@@ -485,12 +489,16 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private fun refreshAudioOutputAndAlignSink(recreateOnMixerChange: Boolean = false): AudioOutputInfo {
+    private fun refreshAudioOutputAndAlignSink(
+        recreateOnMixerChange: Boolean = false,
+        mediaItemOverride: MediaItem? = null,
+    ): AudioOutputInfo {
+        val activeItem = mediaItemOverride ?: player?.currentMediaItem
         val info = audioOutputInspector.inspect(
             actualOutput = currentActualOutput,
             bitPerfectRequested = currentBitPerfect,
-            targetSampleRateHz = currentTrackSampleRate(),
-            targetBitDepth = currentTrackBitDepth(),
+            targetSampleRateHz = trackSampleRate(activeItem),
+            targetBitDepth = trackBitDepth(activeItem),
         )
         lastAudioOutputInfo = info
         PlaybackDiagnosticsStore.update(info)
@@ -524,11 +532,15 @@ class PlaybackService : MediaSessionService() {
         val bluetoothAutoResume: Boolean,
     )
 
-    private fun currentTrackSampleRate(): Int =
-        player?.currentMediaItem?.mediaMetadata?.extras?.getInt(EXTRA_SAMPLE_RATE, 0) ?: 0
+    private fun currentTrackSampleRate(): Int = trackSampleRate(player?.currentMediaItem)
 
-    private fun currentTrackBitDepth(): Int =
-        player?.currentMediaItem?.mediaMetadata?.extras?.getInt(EXTRA_BIT_DEPTH, 0) ?: 0
+    private fun currentTrackBitDepth(): Int = trackBitDepth(player?.currentMediaItem)
+
+    private fun trackSampleRate(mediaItem: MediaItem?): Int =
+        mediaItem?.mediaMetadata?.extras?.getInt(EXTRA_SAMPLE_RATE, 0) ?: 0
+
+    private fun trackBitDepth(mediaItem: MediaItem?): Int =
+        mediaItem?.mediaMetadata?.extras?.getInt(EXTRA_BIT_DEPTH, 0) ?: 0
 
     private fun persistPlaybackSnapshot(immediate: Boolean = false) {
         val p = player ?: return

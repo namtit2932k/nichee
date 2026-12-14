@@ -1,4 +1,10 @@
 # Changelog
+## v1.6.3 (2026-12-14)
+- **Sửa 2 lỗi thực tế phát hiện khi kiểm thử trực tiếp với USB-C DAC:**
+  - **Giữ nguyên khoá chất lượng gốc USB-C DAC sau khi tắt/bật lại công tắc:** gán tham chiếu `player` mới trước khi nạp lại hàng đợi và truyền trực tiếp `mediaItem` khi chuyển bài trong `PlaybackService`, ngăn callback đồng bộ đọc `sampleRate = 0` và vô tình xoá `setPreferredMixerAttributes` ngay sau khi tái tạo `ExoPlayer`.
+  - **Đồng bộ mở khoá nút Volume leveling trên loa ngoài & Bluetooth:** chuyển điều kiện khoá chip `Volume leveling` trong Cài đặt sang dùng chung `AudioOutputInfo.isOriginalQualityBypassActive()` để người dùng vẫn chọn được ReplayGain trên loa/Bluetooth ngay cả khi công tắc chất lượng gốc USB-C DAC đang bật sẵn.
+  - **Kiểm chứng:** 107/107 unit test đạt, `lintDebug` & `lintVitalRelease` sạch lỗi, xác minh trực tiếp trên USB-C DAC ở cả 16-bit/44.1 kHz lẫn 24-bit/96 kHz (HAL `AUDIO_FORMAT_PCM_24_BIT_PACKED` @ `96000 Hz`, 0 underruns, bật/tắt EQ và công tắc chất lượng gốc mượt không rớt trạng thái).
+
 ## v1.6.2 (2026-12-14)
 - **Gia cố độ tin cậy động cơ phát nhạc, EQ DSP & USB-C DAC (6 hạng mục kiểm định sâu `T1 → T6`):**
   - **Sửa lỗi dừng phát khi bật EQ đúng lúc buffer passthrough đang retry (`T1`):** lưu đúng tham chiếu buffer delegate trên cả đường passthrough lẫn đường EQ, và không xoá buffer chờ trong `handleDiscontinuity()` để luôn tuân thủ bất biến `DefaultAudioSink` của Media3 1.11.1.

@@ -358,6 +358,7 @@ fun MenuAndAudioOutputScreen(
 
         // Section 3: ReplayGain (Volume leveling)
         SectionCard(title = stringResource(R.string.menu_replaygain_section)) {
+            val replayGainBypassed = outputInfo.isOriginalQualityBypassActive(settingsState.bitPerfectEnabled)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val options = listOf(
                     ReplayGainMode.OFF to R.string.menu_replaygain_off,
@@ -369,7 +370,7 @@ fun MenuAndAudioOutputScreen(
                     FilterChip(
                         selected = isSelected,
                         onClick = { onSelectReplayGain(mode) },
-                        enabled = !settingsState.bitPerfectEnabled,
+                        enabled = !replayGainBypassed,
                         label = { Text(text = stringResource(labelRes)) },
                         colors = nicheeFilterChipColors(),
                         border = nicheeFilterChipBorder(selected = isSelected),
