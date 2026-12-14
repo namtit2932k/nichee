@@ -97,8 +97,6 @@ import com.namnh.nichee.domain.EqualizerDefaults
 import com.namnh.nichee.domain.EqualizerMode
 import com.namnh.nichee.domain.EqualizerPreset
 import com.namnh.nichee.playback.AudioOutputInfo
-import com.namnh.nichee.playback.AudioRouteType
-import com.namnh.nichee.playback.UsbMixerMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -141,9 +139,7 @@ fun EqualizerScreen(
     val scope = rememberCoroutineScope()
     val savedPresetsRowState = rememberLazyListState()
     val config = uiState.config
-    val bypassedByBitPerfect = bitPerfectSettingEnabled &&
-        audioOutputInfo.routeType == AudioRouteType.USB_DAC &&
-        audioOutputInfo.usbMixerMode != UsbMixerMode.SYSTEM_DEFAULT
+    val bypassedByOriginalQuality = audioOutputInfo.isOriginalQualityBypassActive(bitPerfectSettingEnabled)
 
     var showSaveDialog by remember { mutableStateOf(false) }
     var deletePresetTarget by remember { mutableStateOf<EqualizerPreset?>(null) }
@@ -175,7 +171,7 @@ fun EqualizerScreen(
         }
     }
 
-    val eqInteractive = config.enabled && !bypassedByBitPerfect
+    val eqInteractive = config.enabled && !bypassedByOriginalQuality
     val controlsAlpha = if (eqInteractive) 1f else 0.45f
     val tokens = LocalNicheeThemeTokens.current
     val sectionTitleColor = tokens.sectionTitleColor ?: MaterialTheme.colorScheme.primary
@@ -235,7 +231,7 @@ fun EqualizerScreen(
                 )
             }
 
-            if (bypassedByBitPerfect) {
+            if (bypassedByOriginalQuality) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
@@ -272,7 +268,7 @@ fun EqualizerScreen(
                 ) {
                     EqualizerResponseCurve(
                         config = config,
-                        active = config.enabled && !bypassedByBitPerfect,
+                        active = config.enabled && !bypassedByOriginalQuality,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(if (isCompactHeight) 92.dp else 118.dp),
@@ -333,7 +329,7 @@ fun EqualizerScreen(
                                 VerticalBandSlider(
                                     label = label,
                                     gainDb = gain,
-                                    enabled = config.enabled && !bypassedByBitPerfect,
+                                    enabled = config.enabled && !bypassedByOriginalQuality,
                                     trackHeight = if (isCompactHeight) 144.dp else 184.dp,
                                     onGainChange = { newGain -> onChangeBandGain(index, newGain) },
                                     onTapValue = {
@@ -500,7 +496,7 @@ fun EqualizerScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable(enabled = config.enabled && !bypassedByBitPerfect) {
+                                .clickable(enabled = config.enabled && !bypassedByOriginalQuality) {
                                     editGainTarget = GainEditTarget.Preamp(
                                         label = preampTitleLabel,
                                         currentDb = config.activePreampDb,
@@ -517,7 +513,7 @@ fun EqualizerScreen(
                     }
                     HorizontalGainSlider(
                         valueDb = config.activePreampDb,
-                        enabled = config.enabled && !bypassedByBitPerfect,
+                        enabled = config.enabled && !bypassedByOriginalQuality,
                         onValueChange = onChangePreamp,
                         modifier = Modifier
                             .fillMaxWidth()

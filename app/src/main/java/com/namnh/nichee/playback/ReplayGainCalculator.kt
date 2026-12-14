@@ -13,15 +13,35 @@ object ReplayGainCalculator {
     private const val MIN_VOLUME = 0.05f
     private const val MAX_VOLUME = 1.0f
 
-    fun computeVolume(
+    fun computeVolumeForOutput(
         mode: ReplayGainMode,
-        bitPerfectEnabled: Boolean,
+        originalQualitySettingEnabled: Boolean,
+        outputInfo: AudioOutputInfo?,
         trackGainDb: Float?,
         albumGainDb: Float?,
         trackPeak: Float?,
         albumPeak: Float?,
     ): Float {
-        if (bitPerfectEnabled || mode == ReplayGainMode.OFF) return MAX_VOLUME
+        val bypassed = outputInfo?.isOriginalQualityBypassActive(originalQualitySettingEnabled) == true
+        return computeVolume(
+            mode = mode,
+            bypassedByOriginalQuality = bypassed,
+            trackGainDb = trackGainDb,
+            albumGainDb = albumGainDb,
+            trackPeak = trackPeak,
+            albumPeak = albumPeak,
+        )
+    }
+
+    fun computeVolume(
+        mode: ReplayGainMode,
+        bypassedByOriginalQuality: Boolean,
+        trackGainDb: Float?,
+        albumGainDb: Float?,
+        trackPeak: Float?,
+        albumPeak: Float?,
+    ): Float {
+        if (bypassedByOriginalQuality || mode == ReplayGainMode.OFF) return MAX_VOLUME
 
         val gainDb = when (mode) {
             ReplayGainMode.OFF -> return MAX_VOLUME

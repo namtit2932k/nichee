@@ -42,7 +42,16 @@ data class AudioOutputInfo(
     val appliedUsbSampleRateHz: Int = 0,
     val requiresIntegerPcmForUsb: Boolean = false,
     val supportedUsbMixerFormats: List<SupportedMixerFormat> = emptyList(),
-)
+) {
+    /**
+     * Single source of truth for whether USB Original-quality mode actively bypasses EQ DSP
+     * and ReplayGain volume scaling (active on both BIT_PERFECT and HIFI_NATIVE_RATE USB routes).
+     */
+    fun isOriginalQualityBypassActive(settingEnabled: Boolean): Boolean =
+        settingEnabled &&
+            routeType == AudioRouteType.USB_DAC &&
+            usbMixerMode != UsbMixerMode.SYSTEM_DEFAULT
+}
 
 /**
  * Inspects active Android audio output routing and manages Android 14+ (API 34+)

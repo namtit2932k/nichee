@@ -126,7 +126,6 @@ class PlaybackService : MediaSessionService() {
                 currentReplayGainMode = rgMode
                 currentBitPerfect = bitPerfect
                 currentBluetoothAutoResume = btAutoResume
-                applyCurrentTrackReplayGain()
                 refreshAudioOutputAndAlignSink(recreateOnMixerChange = bitPerfectChanged)
             }
         }
@@ -296,9 +295,10 @@ class PlaybackService : MediaSessionService() {
         val trackPeak = extras?.takeIf { it.containsKey(EXTRA_RG_TRACK_PEAK) }?.getFloat(EXTRA_RG_TRACK_PEAK)
         val albumPeak = extras?.takeIf { it.containsKey(EXTRA_RG_ALBUM_PEAK) }?.getFloat(EXTRA_RG_ALBUM_PEAK)
 
-        val volume = ReplayGainCalculator.computeVolume(
+        val volume = ReplayGainCalculator.computeVolumeForOutput(
             mode = currentReplayGainMode,
-            bitPerfectEnabled = currentBitPerfect,
+            originalQualitySettingEnabled = currentBitPerfect,
+            outputInfo = lastAudioOutputInfo,
             trackGainDb = trackGain,
             albumGainDb = albumGain,
             trackPeak = trackPeak,
@@ -472,14 +472,13 @@ class PlaybackService : MediaSessionService() {
             )
         }
         syncEqualizerSinkState(info)
+        applyCurrentTrackReplayGain()
         return info
     }
 
     private fun syncEqualizerSinkState(info: AudioOutputInfo) {
-        val bypassedByBitPerfect = currentBitPerfect &&
-            info.routeType == AudioRouteType.USB_DAC &&
-            info.usbMixerMode != UsbMixerMode.SYSTEM_DEFAULT
-        equalizerSinkController.updateBitPerfectBypass(bypassedByBitPerfect)
+        val bypassedByOriginalQuality = info.isOriginalQualityBypassActive(currentBitPerfect)
+        equalizerSinkController.updateOriginalQualityBypass(bypassedByOriginalQuality)
     }
 
     private data class ServiceAudioPrefs(

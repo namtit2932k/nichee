@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
 class EqualizerSinkController {
     data class Snapshot(
         val config: EqualizerConfig = EqualizerConfig(),
-        val bypassedByBitPerfect: Boolean = false,
+        val bypassedByOriginalQuality: Boolean = false,
         val version: Long = 0L,
         val isEffectivelyFlat: Boolean = config.isEffectivelyFlat(),
     )
@@ -30,14 +30,14 @@ class EqualizerSinkController {
     val snapshot: Snapshot
         get() = snapshotRef.get()
 
-    fun update(config: EqualizerConfig, bypassedByBitPerfect: Boolean) {
+    fun update(config: EqualizerConfig, bypassedByOriginalQuality: Boolean) {
         snapshotRef.updateAndGet { prev ->
-            if (prev.config == config && prev.bypassedByBitPerfect == bypassedByBitPerfect) {
+            if (prev.config == config && prev.bypassedByOriginalQuality == bypassedByOriginalQuality) {
                 prev
             } else {
                 Snapshot(
                     config = config,
-                    bypassedByBitPerfect = bypassedByBitPerfect,
+                    bypassedByOriginalQuality = bypassedByOriginalQuality,
                     version = prev.version + 1L,
                     isEffectivelyFlat = config.isEffectivelyFlat(),
                 )
@@ -52,7 +52,7 @@ class EqualizerSinkController {
             } else {
                 Snapshot(
                     config = config,
-                    bypassedByBitPerfect = prev.bypassedByBitPerfect,
+                    bypassedByOriginalQuality = prev.bypassedByOriginalQuality,
                     version = prev.version + 1L,
                     isEffectivelyFlat = config.isEffectivelyFlat(),
                 )
@@ -60,14 +60,14 @@ class EqualizerSinkController {
         }
     }
 
-    fun updateBitPerfectBypass(bypassedByBitPerfect: Boolean) {
+    fun updateOriginalQualityBypass(bypassedByOriginalQuality: Boolean) {
         snapshotRef.updateAndGet { prev ->
-            if (prev.bypassedByBitPerfect == bypassedByBitPerfect) {
+            if (prev.bypassedByOriginalQuality == bypassedByOriginalQuality) {
                 prev
             } else {
                 Snapshot(
                     config = prev.config,
-                    bypassedByBitPerfect = bypassedByBitPerfect,
+                    bypassedByOriginalQuality = bypassedByOriginalQuality,
                     version = prev.version + 1L,
                     isEffectivelyFlat = prev.isEffectivelyFlat,
                 )
@@ -132,7 +132,7 @@ class EqualizerAudioSink(
         clearPendingBuffer()
 
         val snap = controller.snapshot
-        if (snap.bypassedByBitPerfect ||
+        if (snap.bypassedByOriginalQuality ||
             snap.isEffectivelyFlat ||
             !isSupportedPcmEncoding(pcmEncoding)
         ) {
@@ -142,7 +142,7 @@ class EqualizerAudioSink(
                 dspBank.resetState()
                 try {
                     val reason = when {
-                        snap.bypassedByBitPerfect -> "usb_bit_perfect"
+                        snap.bypassedByOriginalQuality -> "usb_original_quality"
                         !snap.config.enabled -> "disabled"
                         else -> "flat"
                     }

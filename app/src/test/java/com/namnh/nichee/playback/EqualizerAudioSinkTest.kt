@@ -48,7 +48,7 @@ class EqualizerAudioSinkTest {
         // Case 1: EQ disabled
         controller.update(
             config = EqualizerConfig(enabled = false, preampDb = 6f, bandGainsDb = List(10) { 8f }),
-            bypassedByBitPerfect = false,
+            bypassedByOriginalQuality = false,
         )
         assertTrue(eqSink.handleBuffer(input.duplicate(), 0L, 1))
         assertArrayEquals(expectedBytes, fakeSink.lastWrittenBytes)
@@ -56,7 +56,7 @@ class EqualizerAudioSinkTest {
         // Case 2: EQ enabled with extreme boost, but USB DAC bit-perfect bypass is active
         controller.update(
             config = EqualizerConfig(enabled = true, preampDb = 6f, bandGainsDb = List(10) { 10f }),
-            bypassedByBitPerfect = true,
+            bypassedByOriginalQuality = true,
         )
         assertTrue(eqSink.handleBuffer(input.duplicate(), 0L, 1))
         assertArrayEquals(expectedBytes, fakeSink.lastWrittenBytes)
@@ -83,7 +83,7 @@ class EqualizerAudioSinkTest {
             val boostBands = EqualizerDefaults.FLAT_BANDS.toMutableList().apply { this[1] = 9.0f }
             controller.update(
                 config = EqualizerConfig(enabled = true, preampDb = 0f, bandGainsDb = boostBands),
-                bypassedByBitPerfect = false,
+                bypassedByOriginalQuality = false,
             )
             val src62 = encodeStereoSine(encoding, freqHz = 62.0, sampleRate = sampleRate, frames = frames, amplitude = 0.15)
             val inRms = measureStereoRms(src62.duplicate(), encoding, skipFrames = 4000)
@@ -101,7 +101,7 @@ class EqualizerAudioSinkTest {
             val cutBands = EqualizerDefaults.FLAT_BANDS.toMutableList().apply { this[7] = -8.0f }
             controller.update(
                 config = EqualizerConfig(enabled = true, preampDb = 0f, bandGainsDb = cutBands),
-                bypassedByBitPerfect = false,
+                bypassedByOriginalQuality = false,
             )
             val src4k = encodeStereoSine(encoding, freqHz = 4_000.0, sampleRate = sampleRate, frames = frames, amplitude = 0.30)
             val inRms4k = measureStereoRms(src4k.duplicate(), encoding, skipFrames = 4000)
@@ -118,7 +118,7 @@ class EqualizerAudioSinkTest {
             eqSink.flush()
             controller.update(
                 config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
-                bypassedByBitPerfect = false,
+                bypassedByOriginalQuality = false,
             )
             val src1k = encodeStereoSine(encoding, freqHz = 1_000.0, sampleRate = sampleRate, frames = frames, amplitude = 0.30)
             val inRms1k = measureStereoRms(src1k.duplicate(), encoding, skipFrames = 1000)
@@ -142,7 +142,7 @@ class EqualizerAudioSinkTest {
 
         controller.update(
             config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
-            bypassedByBitPerfect = false,
+            bypassedByOriginalQuality = false,
         )
         val src = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 4096, amplitude = 0.4)
         val inRms = measureStereoRms(src.duplicate(), C.ENCODING_PCM_FLOAT, skipFrames = 500)
@@ -183,7 +183,7 @@ class EqualizerAudioSinkTest {
                 parametricPreampDb = parsed.preampDb,
                 parametricBands = parsed.bands,
             ),
-            bypassedByBitPerfect = false,
+            bypassedByOriginalQuality = false,
         )
 
         val src = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 96_000, frames = 16_000, amplitude = 0.2)
@@ -249,7 +249,7 @@ class EqualizerAudioSinkTest {
 
         controller.update(
             config = EqualizerConfig(enabled = false, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
-            bypassedByBitPerfect = false,
+            bypassedByOriginalQuality = false,
         )
         val firstBuf = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 2048, amplitude = 0.4)
         val firstExpected = firstBuf.toByteArrayCopy()
@@ -261,7 +261,7 @@ class EqualizerAudioSinkTest {
         // User enables EQ before the next retry of firstBuf
         controller.update(
             config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
-            bypassedByBitPerfect = false,
+            bypassedByOriginalQuality = false,
         )
         fakeSink.maxBytesPerWrite = Int.MAX_VALUE
         assertTrue(eqSink.handleBuffer(firstBuf, 0L, 1))
@@ -288,7 +288,7 @@ class EqualizerAudioSinkTest {
 
         controller.update(
             config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
-            bypassedByBitPerfect = true,
+            bypassedByOriginalQuality = true,
         )
         val src = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 1024, amplitude = 0.4)
         val expected = src.toByteArrayCopy()
@@ -297,7 +297,7 @@ class EqualizerAudioSinkTest {
         assertFalse(eqSink.handleBuffer(src, 0L, 1))
 
         // Original quality bypass turns off while src is still pending in delegate sink
-        controller.updateBitPerfectBypass(false)
+        controller.updateOriginalQualityBypass(false)
         fakeSink.rejectNextWrite = false
         assertTrue(eqSink.handleBuffer(src, 0L, 1))
         assertArrayEquals(expected, fakeSink.lastWrittenBytes)
@@ -312,7 +312,7 @@ class EqualizerAudioSinkTest {
 
         controller.update(
             config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
-            bypassedByBitPerfect = false,
+            bypassedByOriginalQuality = false,
         )
         val src = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 2048, amplitude = 0.4)
         val inRms = measureStereoRms(src.duplicate(), C.ENCODING_PCM_FLOAT, skipFrames = 300)
@@ -324,7 +324,7 @@ class EqualizerAudioSinkTest {
         // User disables EQ before retry
         controller.update(
             config = EqualizerConfig(enabled = false, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
-            bypassedByBitPerfect = false,
+            bypassedByOriginalQuality = false,
         )
         fakeSink.maxBytesPerWrite = Int.MAX_VALUE
         assertTrue(eqSink.handleBuffer(src, 0L, 1))
@@ -347,7 +347,7 @@ class EqualizerAudioSinkTest {
         // Case A: EQ active partial write -> handleDiscontinuity -> retry
         controller.update(
             config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
-            bypassedByBitPerfect = false,
+            bypassedByOriginalQuality = false,
         )
         val srcActive = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 1024, amplitude = 0.4)
         val inRms = measureStereoRms(srcActive.duplicate(), C.ENCODING_PCM_FLOAT, skipFrames = 200)
@@ -366,7 +366,7 @@ class EqualizerAudioSinkTest {
         // Case B: Bypass partial write -> handleDiscontinuity -> EQ enabled -> retry
         controller.update(
             config = EqualizerConfig(enabled = false, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
-            bypassedByBitPerfect = false,
+            bypassedByOriginalQuality = false,
         )
         val srcBypass = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 1024, amplitude = 0.4)
         val expectedBypass = srcBypass.toByteArrayCopy()
@@ -375,7 +375,7 @@ class EqualizerAudioSinkTest {
         eqSink.handleDiscontinuity()
         controller.update(
             config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
-            bypassedByBitPerfect = false,
+            bypassedByOriginalQuality = false,
         )
         fakeSink.maxBytesPerWrite = Int.MAX_VALUE
         assertTrue(eqSink.handleBuffer(srcBypass, 50_000L, 1))
