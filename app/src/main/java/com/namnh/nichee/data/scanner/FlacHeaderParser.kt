@@ -32,9 +32,15 @@ object FlacHeaderParser {
 
     private const val BLOCK_STREAMINFO = 0
     private const val BLOCK_VORBIS_COMMENT = 4
+    private const val MAX_STREAMINFO_BYTES = 1024
     private const val MAX_VORBIS_COMMENT_BYTES = 256 * 1024
+    private val YEAR_REGEX = Regex("(19|20)\\d{2}")
 
-    fun parse(input: InputStream, fileSizeBytes: Long = 0L): AudioTechnicalMetadata? {
+    fun parse(
+        input: InputStream,
+        fileSizeBytes: Long = 0L,
+        readLyrics: Boolean = true,
+    ): AudioTechnicalMetadata? {
         val header = ByteArray(4)
         if (!readFully(input, header, 0, 4)) return null
 
@@ -74,7 +80,7 @@ object FlacHeaderParser {
                 ((blockHeader[2].toInt() and 0xFF) shl 8) or
                 (blockHeader[3].toInt() and 0xFF)
 
-            if (blockType == BLOCK_STREAMINFO && length >= 18) {
+            if (blockType == BLOCK_STREAMINFO && length in 18..MAX_STREAMINFO_BYTES) {
                 val buf = ByteArray(length)
                 if (!readFully(input, buf, 0, length)) break
                 val b10 = buf[10].toInt() and 0xFF
@@ -127,10 +133,14 @@ object FlacHeaderParser {
             discNumber = parseNumberPrefix(comments["DISCNUMBER"]),
             year = parseYear(comments["DATE"] ?: comments["YEAR"] ?: comments["ORIGINALDATE"]),
             genre = comments["GENRE"]?.trim()?.takeIf { it.isNotEmpty() },
-            embeddedLyrics = comments["SYNCEDLYRICS"]
-                ?: comments["LYRICS"]
-                ?: comments["UNSYNCEDLYRICS"]
-                ?: comments["UNSYNCED LYRICS"],
+            embeddedLyrics = if (readLyrics) {
+                comments["SYNCEDLYRICS"]
+                    ?: comments["LYRICS"]
+                    ?: comments["UNSYNCEDLYRICS"]
+                    ?: comments["UNSYNCED LYRICS"]
+            } else {
+                null
+            },
             sampleRateHz = sampleRateHz,
             bitDepth = bitDepth,
             bitrateKbps = bitrateKbps,
@@ -183,7 +193,7 @@ object FlacHeaderParser {
 
     fun parseYear(raw: String?): Int? {
         if (raw.isNullOrBlank()) return null
-        val match = Regex("(19|20)\\d{2}").find(raw)
+        val match = YEAR_REGEX.find(raw)
         return match?.value?.toIntOrNull()
     }
 
@@ -219,13 +229,14 @@ object FlacHeaderParser {
 
     private fun skipFully(input: InputStream, bytes: Long): Boolean {
         var remaining = bytes
-        val sink = ByteArray(1024)
+        var sink: ByteArray? = null
         while (remaining > 0) {
             val skipped = input.skip(remaining)
             if (skipped > 0) {
                 remaining -= skipped
             } else {
-                val read = input.read(sink, 0, minOf(remaining, sink.size.toLong()).toInt())
+                val buf = sink ?: ByteArray(1024).also { sink = it }
+                val read = input.read(buf, 0, minOf(remaining, buf.size.toLong()).toInt())
                 if (read <= 0) return false
                 remaining -= read
             }

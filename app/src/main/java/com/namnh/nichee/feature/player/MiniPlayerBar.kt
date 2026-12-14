@@ -1,12 +1,10 @@
 package com.namnh.nichee.feature.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,15 +21,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.core.ui.albumCoverCacheKey
@@ -50,17 +50,26 @@ fun MiniPlayerBar(
     onSkipNext: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    active: Boolean = true,
 ) {
     val track = playbackState.currentTrack ?: return
 
     val cornerRadius = if (compact) 12.dp else 14.dp
     val tokens = LocalNicheeThemeTokens.current
-    val cardGradientModifier = if (tokens.miniPlayerGradient.size >= 2) {
-        Modifier.background(Brush.horizontalGradient(tokens.miniPlayerGradient))
+    val cardGradient = remember(tokens.miniPlayerGradient) {
+        if (tokens.miniPlayerGradient.size >= 2) {
+            Brush.horizontalGradient(tokens.miniPlayerGradient)
+        } else {
+            null
+        }
+    }
+    val cardGradientModifier = if (cardGradient != null) {
+        Modifier.background(cardGradient)
     } else {
         Modifier
     }
     Surface(
+        onClick = onOpenNowPlaying,
         shape = RoundedCornerShape(cornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 4.dp,
@@ -70,9 +79,7 @@ fun MiniPlayerBar(
             .padding(
                 horizontal = 10.dp,
                 vertical = if (compact) 4.dp else 6.dp,
-            )
-            .clip(RoundedCornerShape(cornerRadius))
-            .clickable(onClick = onOpenNowPlaying),
+            ),
     ) {
         Column(modifier = cardGradientModifier) {
             Row(
@@ -162,6 +169,7 @@ fun MiniPlayerBar(
                 positionStateFlow = positionStateFlow,
                 fallbackDurationMs = playbackState.durationMs,
                 compact = compact,
+                active = active,
             )
         }
     }
@@ -172,31 +180,49 @@ private fun MiniPlayerProgressBar(
     positionStateFlow: StateFlow<PlaybackPositionState>,
     fallbackDurationMs: Long,
     compact: Boolean,
+    active: Boolean,
 ) {
-    val pos by positionStateFlow.collectAsStateWithLifecycle()
-    val duration = pos.durationMs.takeIf { it > 0L } ?: fallbackDurationMs
-    val progress = if (duration > 0L) {
-        (pos.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
+    // Store latest position in a State read strictly inside onDrawBehind -> 0 recompositions/sec
+    // and automatically unsubscribes while hidden beneath Now Playing.
+    val latestPosState = remember { mutableStateOf(PlaybackPositionState(durationMs = fallbackDurationMs)) }
+    LaunchedEffect(active, positionStateFlow) {
+        if (!active) return@LaunchedEffect
+        positionStateFlow.collect { latestPosState.value = it }
     }
     val tokens = LocalNicheeThemeTokens.current
-    val fillModifier = if (tokens.progressGradient.size >= 2) {
-        Modifier.background(Brush.horizontalGradient(tokens.progressGradient))
-    } else {
-        Modifier.background(MaterialTheme.colorScheme.primary)
-    }
+    val trackColor = MaterialTheme.colorScheme.outlineVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val gradientColors = tokens.progressGradient
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(if (compact) 2.dp else 2.5.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(progress)
-                .then(fillModifier),
-        )
-    }
+            .drawWithCache {
+                val fillBrush = if (gradientColors.size >= 2) {
+                    Brush.horizontalGradient(gradientColors)
+                } else {
+                    null
+                }
+                onDrawBehind {
+                    drawRect(color = trackColor)
+                    val pos = latestPosState.value
+                    val duration = pos.durationMs.takeIf { it > 0L } ?: fallbackDurationMs
+                    val progress = if (duration > 0L) {
+                        (pos.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    val fillW = size.width * progress
+                    if (fillW > 0.5f) {
+                        val fillSize = Size(fillW, size.height)
+                        if (fillBrush != null) {
+                            drawRect(brush = fillBrush, size = fillSize)
+                        } else {
+                            drawRect(color = primaryColor, size = fillSize)
+                        }
+                    }
+                }
+            },
+    )
 }

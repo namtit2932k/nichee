@@ -46,10 +46,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.namnh.nichee.R
+import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.MainTab
 import com.namnh.nichee.core.ui.NicheeBottomBar
 import com.namnh.nichee.core.ui.NicheeNavigationRail
 import com.namnh.nichee.core.ui.OverlaySheetVisibility
+import com.namnh.nichee.data.lyrics.LyricsCandidate
+import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.domain.ScrollAnchor
 import com.namnh.nichee.feature.browser.BrowserLocalizedLabels
 import com.namnh.nichee.feature.browser.BrowserScreen
@@ -62,7 +65,12 @@ import com.namnh.nichee.feature.settings.EqualizerScreen
 import com.namnh.nichee.feature.settings.EqualizerViewModel
 import com.namnh.nichee.feature.settings.MenuAndAudioOutputScreen
 import com.namnh.nichee.feature.settings.SettingsViewModel
+import com.namnh.nichee.playback.AudioOutputInfo
+import com.namnh.nichee.playback.PlaybackUiState
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 private fun requiredAudioPermission(): String =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -138,23 +146,22 @@ private fun NicheeMainContent(
         unknownYear = stringResource(R.string.unknown_year),
     )
     val browserViewModel: BrowserViewModel = viewModel(
-        key = "browser_${currentLanguage.tag}",
-        factory = remember(container, browserLabels) {
+        factory = remember(container) {
             singleViewModelFactory {
                 BrowserViewModel(
                     libraryRepository = container.libraryRepository,
-                    labels = browserLabels,
+                    initialLabels = browserLabels,
                     defaultDispatcher = container.defaultDispatcher,
                 )
             }
         },
     )
     val searchViewModel: SearchViewModel = viewModel(
-        factory = remember(container, looseLabel) {
+        factory = remember(container) {
             singleViewModelFactory {
                 SearchViewModel(
                     libraryRepository = container.libraryRepository,
-                    looseTracksLabel = looseLabel,
+                    initialLooseTracksLabel = looseLabel,
                     defaultDispatcher = container.defaultDispatcher,
                 )
             }
@@ -166,6 +173,7 @@ private fun NicheeMainContent(
                 SettingsViewModel(
                     libraryRepository = container.libraryRepository,
                     libraryPreferences = container.libraryPreferences,
+                    defaultDispatcher = container.defaultDispatcher,
                 )
             }
         },
@@ -181,12 +189,15 @@ private fun NicheeMainContent(
         },
     )
 
-    val allTracks by container.libraryRepository.allTracksFlow.collectAsStateWithLifecycle(initialValue = emptyList())
-    val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
-    val searchQuery by searchViewModel.query.collectAsStateWithLifecycle()
-    val searchResult by searchViewModel.uiState.collectAsStateWithLifecycle()
-    val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
-    val equalizerState by equalizerViewModel.uiState.collectAsStateWithLifecycle()
+    // Push updated localized labels into existing ViewModels instead of leaking new instances per language.
+    LaunchedEffect(browserLabels) {
+        browserViewModel.updateLabels(browserLabels)
+    }
+    LaunchedEffect(looseLabel) {
+        searchViewModel.updateLooseTracksLabel(looseLabel)
+    }
+
+    // Only playbackState lives at the root; each tab collects its own ViewModel state in an isolated scope.
     val playbackState by container.playbackController.state.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.LIBRARY) }
@@ -194,9 +205,11 @@ private fun NicheeMainContent(
 
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    val dismissKeyboard: () -> Unit = {
-        focusManager.clearFocus()
-        keyboardController?.hide()
+    val dismissKeyboard: () -> Unit = remember(focusManager, keyboardController) {
+        {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
     }
 
     LaunchedEffect(selectedTab, isNowPlayingOpen) {
@@ -206,30 +219,34 @@ private fun NicheeMainContent(
     }
 
     // Smart incremental sync on launch: skips completely if MediaStore generation is unchanged.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(container) {
         container.libraryRepository.scanIfNeeded()
     }
 
-    // Keep MediaController catalog synced and restore last played track/position once connected.
-    LaunchedEffect(allTracks, playbackState.isConnected) {
-        if (allTracks.isNotEmpty()) {
-            container.playbackController.updateTrackCatalog(allTracks)
-            if (playbackState.isConnected) {
-                val snapshot = container.libraryPreferences.lastPlaybackSnapshot.first()
-                container.playbackController.restoreLastSessionIfEmpty(snapshot, allTracks)
+    // Keep MediaController catalog synced off Compose state and restore last played session once connected.
+    LaunchedEffect(container) {
+        val connectedFlow = container.playbackController.state
+            .map { it.isConnected }
+            .distinctUntilChanged()
+        combine(
+            container.libraryRepository.allTracksFlow,
+            connectedFlow,
+        ) { tracks, connected -> tracks to connected }.collect { (tracks, connected) ->
+            if (tracks.isNotEmpty()) {
+                container.playbackController.updateTrackCatalog(tracks)
+                if (connected && !container.playbackController.hasRestoredSession) {
+                    val snapshot = container.libraryPreferences.lastPlaybackSnapshot.first()
+                    container.playbackController.restoreLastSessionIfEmpty(snapshot, tracks)
+                }
             }
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // Side NavigationRail for landscape phones & landscape tablets; full-bleed BottomBar for portrait phones & portrait tablets
-        val useNavigationRail = maxWidth >= 600.dp && maxWidth > maxHeight
-        val isCompactHeight = maxHeight < 500.dp
-        val isCompactLandscape = useNavigationRail && isCompactHeight
-
-        val handleTrackTap: (List<com.namnh.nichee.core.model.Track>, Int, Boolean) -> Unit = { tracks, idx, shuffle ->
+    val handleTrackTap: (List<Track>, Int, Boolean) -> Unit = remember(container) {
+        { tracks, idx, shuffle ->
             val tapped = tracks.getOrNull(idx)
-            if (!shuffle && tapped != null && tapped.id == playbackState.currentTrack?.id) {
+            val currentId = container.playbackController.state.value.currentTrack?.id
+            if (!shuffle && tapped != null && tapped.id == currentId) {
                 // Tapping the currently active track opens Now Playing without restarting from 0:00
                 isNowPlayingOpen = true
             } else {
@@ -237,18 +254,32 @@ private fun NicheeMainContent(
                 isNowPlayingOpen = true
             }
         }
+    }
+    val onLoadLyrics: suspend (Track, Boolean) -> LyricsDocument? = remember(container) {
+        { track, forceRefresh -> container.lyricsRepository.loadLyrics(track, forceRefresh) }
+    }
+    val onSearchLyrics: suspend (String) -> List<LyricsCandidate> = remember(container) {
+        { query -> container.lyricsRepository.searchManual(query) }
+    }
+    val onSelectLyricsCandidate: suspend (Long, LyricsCandidate) -> LyricsDocument? = remember(container) {
+        { trackId, candidate -> container.lyricsRepository.applyManualCandidate(trackId, candidate) }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // Side NavigationRail for landscape phones & landscape tablets; full-bleed BottomBar for portrait phones & portrait tablets
+        val useNavigationRail = maxWidth >= 600.dp && maxWidth > maxHeight
+        val isCompactHeight = maxHeight < 500.dp
+        val isCompactLandscape = useNavigationRail && isCompactHeight
+        val foregroundListPlaying = playbackState.isPlaying && !isNowPlayingOpen
 
         val tabContent: @Composable (Modifier) -> Unit = { contentModifier ->
             Box(modifier = contentModifier) {
                 when (selectedTab) {
-                    MainTab.LIBRARY -> BrowserScreen(
-                        state = browserState,
+                    MainTab.LIBRARY -> LibraryTabHost(
+                        browserViewModel = browserViewModel,
                         activeTrackId = playbackState.currentTrack?.id,
-                        isPlaying = playbackState.isPlaying,
-                        isCompactHeight = isCompactLandscape,
-                        onOpenFolder = browserViewModel::openFolder,
-                        onOpenAlbum = browserViewModel::openAlbum,
-                        onNavigateUp = { anchor -> browserViewModel.navigateUp(anchor) },
+                        isPlaying = foregroundListPlaying,
+                        isCompactLandscape = isCompactLandscape,
                         onPlayTracks = handleTrackTap,
                         onShuffleAll = {
                             val tracks = browserViewModel.resolveTracksForCurrentScope()
@@ -259,8 +290,6 @@ private fun NicheeMainContent(
                             container.playbackController.playQueue(tracks, startIndex = 0, shuffle = false)
                         },
                         onOpenSearch = { selectedTab = MainTab.SEARCH },
-                        onToggleSelectMode = browserViewModel::toggleSelectionMode,
-                        onToggleSelectKey = browserViewModel::toggleSelectItem,
                         onPlaySelected = {
                             val selected = browserViewModel.resolveSelectedTracks()
                             if (selected.isNotEmpty()) {
@@ -268,45 +297,20 @@ private fun NicheeMainContent(
                                 browserViewModel.clearSelection()
                             }
                         },
-                        onClearSelection = browserViewModel::clearSelection,
-                        onToggleViewMode = browserViewModel::toggleFolderViewMode,
-                        onSelectSortMode = browserViewModel::selectSortMode,
-                        onRescan = browserViewModel::rescanLibrary,
-                        onSelectBrowseMode = browserViewModel::selectBrowseMode,
-                        onOpenCategoryGroup = browserViewModel::openCategoryGroup,
-                        onExcludeFolder = browserViewModel::excludeFolder,
-                        onRenameFolder = browserViewModel::renameFolder,
-                        onResetFolderName = browserViewModel::resetFolderName,
-                        onSaveAlbumMetadata = browserViewModel::saveAlbumMetadata,
-                        onResetAlbumMetadata = browserViewModel::resetAlbumMetadata,
-                        onSaveTrackMetadata = browserViewModel::saveTrackMetadata,
-                        onResetTrackMetadata = browserViewModel::resetTrackMetadata,
                     )
 
-                    MainTab.EQUALIZER -> EqualizerScreen(
-                        uiState = equalizerState,
+                    MainTab.EQUALIZER -> EqualizerTabHost(
+                        equalizerViewModel = equalizerViewModel,
+                        settingsViewModel = settingsViewModel,
                         audioOutputInfo = playbackState.audioOutputInfo,
-                        bitPerfectSettingEnabled = settingsState.bitPerfectEnabled,
                         isCompactHeight = isCompactHeight,
-                        onToggleEnabled = equalizerViewModel::setEnabled,
-                        onSelectMode = equalizerViewModel::setMode,
-                        onChangePreamp = equalizerViewModel::setPreampDb,
-                        onChangeBandGain = equalizerViewModel::setBandGain,
-                        onSelectPreset = equalizerViewModel::applyPreset,
-                        onResetFlat = equalizerViewModel::resetFlat,
-                        onSaveCustomPreset = equalizerViewModel::saveCustomPreset,
-                        onDeleteCustomPreset = equalizerViewModel::deleteCustomPreset,
-                        onImportAutoEq = equalizerViewModel::importAutoEqText,
                     )
 
-                    MainTab.SEARCH -> SearchScreen(
-                        query = searchQuery,
-                        result = searchResult,
+                    MainTab.SEARCH -> SearchTabHost(
+                        searchViewModel = searchViewModel,
                         activeTrackId = playbackState.currentTrack?.id,
-                        isPlaying = playbackState.isPlaying,
+                        isPlaying = foregroundListPlaying,
                         isCompactHeight = isCompactHeight,
-                        onQueryChange = searchViewModel::updateQuery,
-                        onClearQuery = searchViewModel::clearQuery,
                         onOpenAlbum = { album ->
                             dismissKeyboard()
                             browserViewModel.openAlbumDirectly(album, ScrollAnchor())
@@ -318,19 +322,9 @@ private fun NicheeMainContent(
                         },
                     )
 
-                    MainTab.MENU -> MenuAndAudioOutputScreen(
-                        settingsState = settingsState,
+                    MainTab.MENU -> MenuTabHost(
+                        settingsViewModel = settingsViewModel,
                         playbackState = playbackState,
-                        onSelectRootFolder = settingsViewModel::setRootFolder,
-                        onRescanLibrary = settingsViewModel::rescanLibrary,
-                        onSelectReplayGain = settingsViewModel::setReplayGainMode,
-                        onToggleBitPerfect = settingsViewModel::setBitPerfectEnabled,
-                        onToggleBluetoothAutoResume = settingsViewModel::setBluetoothAutoResumeEnabled,
-                        onToggleOnlineLyrics = settingsViewModel::setOnlineLyricsEnabled,
-                        onToggleNeteaseLyrics = settingsViewModel::setNeteaseLyricsEnabled,
-                        onSelectThemeMode = settingsViewModel::setThemeMode,
-                        onToggleFolderIncluded = settingsViewModel::toggleFolderIncluded,
-                        onClearExcludedFolders = settingsViewModel::clearExcludedFolders,
                         currentLanguage = currentLanguage,
                         onSelectLanguage = onChangeLanguage,
                     )
@@ -364,6 +358,7 @@ private fun NicheeMainContent(
                             onTogglePlayPause = container.playbackController::togglePlayPause,
                             onSkipNext = container.playbackController::skipNext,
                             compact = isCompactHeight,
+                            active = !isNowPlayingOpen,
                             modifier = Modifier.windowInsetsPadding(
                                 WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
                             ),
@@ -384,6 +379,7 @@ private fun NicheeMainContent(
                                 onTogglePlayPause = container.playbackController::togglePlayPause,
                                 onSkipNext = container.playbackController::skipNext,
                                 compact = false,
+                                active = !isNowPlayingOpen,
                             )
                         }
                         NicheeBottomBar(
@@ -424,18 +420,132 @@ private fun NicheeMainContent(
                     isNowPlayingOpen = false
                     selectedTab = MainTab.MENU
                 },
-                onLoadLyrics = { track, forceRefresh ->
-                    container.lyricsRepository.loadLyrics(track, forceRefresh)
-                },
-                onSearchLyrics = { query ->
-                    container.lyricsRepository.searchManual(query)
-                },
-                onSelectLyricsCandidate = { trackId, candidate ->
-                    container.lyricsRepository.applyManualCandidate(trackId, candidate)
-                },
+                onLoadLyrics = onLoadLyrics,
+                onSearchLyrics = onSearchLyrics,
+                onSelectLyricsCandidate = onSelectLyricsCandidate,
             )
         }
     }
+}
+
+@Composable
+private fun LibraryTabHost(
+    browserViewModel: BrowserViewModel,
+    activeTrackId: Long?,
+    isPlaying: Boolean,
+    isCompactLandscape: Boolean,
+    onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
+    onShuffleAll: () -> Unit,
+    onPlayAll: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onPlaySelected: () -> Unit,
+) {
+    val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
+    BrowserScreen(
+        state = browserState,
+        activeTrackId = activeTrackId,
+        isPlaying = isPlaying,
+        isCompactHeight = isCompactLandscape,
+        onOpenFolder = browserViewModel::openFolder,
+        onOpenAlbum = browserViewModel::openAlbum,
+        onNavigateUp = { anchor -> browserViewModel.navigateUp(anchor) },
+        onPlayTracks = onPlayTracks,
+        onShuffleAll = onShuffleAll,
+        onPlayAll = onPlayAll,
+        onOpenSearch = onOpenSearch,
+        onToggleSelectMode = browserViewModel::toggleSelectionMode,
+        onToggleSelectKey = browserViewModel::toggleSelectItem,
+        onPlaySelected = onPlaySelected,
+        onClearSelection = browserViewModel::clearSelection,
+        onToggleViewMode = browserViewModel::toggleFolderViewMode,
+        onSelectSortMode = browserViewModel::selectSortMode,
+        onRescan = browserViewModel::rescanLibrary,
+        onSelectBrowseMode = browserViewModel::selectBrowseMode,
+        onOpenCategoryGroup = browserViewModel::openCategoryGroup,
+        onExcludeFolder = browserViewModel::excludeFolder,
+        onRenameFolder = browserViewModel::renameFolder,
+        onResetFolderName = browserViewModel::resetFolderName,
+        onSaveAlbumMetadata = browserViewModel::saveAlbumMetadata,
+        onResetAlbumMetadata = browserViewModel::resetAlbumMetadata,
+        onSaveTrackMetadata = browserViewModel::saveTrackMetadata,
+        onResetTrackMetadata = browserViewModel::resetTrackMetadata,
+    )
+}
+
+@Composable
+private fun EqualizerTabHost(
+    equalizerViewModel: EqualizerViewModel,
+    settingsViewModel: SettingsViewModel,
+    audioOutputInfo: AudioOutputInfo,
+    isCompactHeight: Boolean,
+) {
+    val equalizerState by equalizerViewModel.uiState.collectAsStateWithLifecycle()
+    val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    EqualizerScreen(
+        uiState = equalizerState,
+        audioOutputInfo = audioOutputInfo,
+        bitPerfectSettingEnabled = settingsState.bitPerfectEnabled,
+        isCompactHeight = isCompactHeight,
+        onToggleEnabled = equalizerViewModel::setEnabled,
+        onSelectMode = equalizerViewModel::setMode,
+        onChangePreamp = equalizerViewModel::setPreampDb,
+        onChangeBandGain = equalizerViewModel::setBandGain,
+        onSelectPreset = equalizerViewModel::applyPreset,
+        onResetFlat = equalizerViewModel::resetFlat,
+        onSaveCustomPreset = equalizerViewModel::saveCustomPreset,
+        onDeleteCustomPreset = equalizerViewModel::deleteCustomPreset,
+        onImportAutoEq = equalizerViewModel::importAutoEqText,
+    )
+}
+
+@Composable
+private fun SearchTabHost(
+    searchViewModel: SearchViewModel,
+    activeTrackId: Long?,
+    isPlaying: Boolean,
+    isCompactHeight: Boolean,
+    onOpenAlbum: (com.namnh.nichee.core.model.Album) -> Unit,
+    onPlayTracks: (List<Track>, Int) -> Unit,
+) {
+    val searchQuery by searchViewModel.query.collectAsStateWithLifecycle()
+    val searchResult by searchViewModel.uiState.collectAsStateWithLifecycle()
+    SearchScreen(
+        query = searchQuery,
+        result = searchResult,
+        activeTrackId = activeTrackId,
+        isPlaying = isPlaying,
+        isCompactHeight = isCompactHeight,
+        onQueryChange = searchViewModel::updateQuery,
+        onClearQuery = searchViewModel::clearQuery,
+        onOpenAlbum = onOpenAlbum,
+        onPlayTracks = onPlayTracks,
+    )
+}
+
+@Composable
+private fun MenuTabHost(
+    settingsViewModel: SettingsViewModel,
+    playbackState: PlaybackUiState,
+    currentLanguage: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit,
+) {
+    val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    MenuAndAudioOutputScreen(
+        settingsState = settingsState,
+        playbackState = playbackState,
+        onSelectRootFolder = settingsViewModel::setRootFolder,
+        onRescanLibrary = settingsViewModel::rescanLibrary,
+        onSelectReplayGain = settingsViewModel::setReplayGainMode,
+        onToggleBitPerfect = settingsViewModel::setBitPerfectEnabled,
+        onToggleBluetoothAutoResume = settingsViewModel::setBluetoothAutoResumeEnabled,
+        onToggleOnlineLyrics = settingsViewModel::setOnlineLyricsEnabled,
+        onToggleNeteaseLyrics = settingsViewModel::setNeteaseLyricsEnabled,
+        onSelectThemeMode = settingsViewModel::setThemeMode,
+        onToggleFolderIncluded = settingsViewModel::toggleFolderIncluded,
+        onClearExcludedFolders = settingsViewModel::clearExcludedFolders,
+        currentLanguage = currentLanguage,
+        onSelectLanguage = onSelectLanguage,
+    )
 }
 
 @Composable

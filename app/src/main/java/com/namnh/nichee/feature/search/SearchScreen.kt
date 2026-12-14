@@ -113,7 +113,7 @@ fun SearchScreen(
         when {
             query.isBlank() -> EmptyStateMessage(text = stringResource(R.string.search_empty_prompt))
 
-            result.albums.isEmpty() && result.tracks.isEmpty() -> EmptyStateMessage(
+            result.query == query && result.albums.isEmpty() && result.tracks.isEmpty() -> EmptyStateMessage(
                 text = stringResource(R.string.search_no_results, query.trim()),
             )
 
@@ -124,26 +124,32 @@ fun SearchScreen(
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     if (result.albums.isNotEmpty()) {
-                        item(key = "header_albums") {
+                        item(key = "header_albums", contentType = "header") {
                             SectionTitle(text = stringResource(R.string.search_section_albums, result.albums.size))
                         }
-                        items(items = result.albums, key = { "salb:${it.id}" }) { album ->
+                        items(
+                            items = result.albums,
+                            key = { "salb:${it.id}" },
+                            contentType = { "album" },
+                        ) { album ->
                             AlbumRow(album = album, onClick = { onOpenAlbum(album) })
                         }
                     }
 
                     if (result.tracks.isNotEmpty()) {
-                        item(key = "header_tracks") {
+                        item(key = "header_tracks", contentType = "header") {
                             SectionTitle(text = stringResource(R.string.search_section_tracks, result.tracks.size))
                         }
                         itemsIndexed(
                             items = result.tracks,
                             key = { _, track -> "strk:${track.id}" },
+                            contentType = { _, _ -> "track" },
                         ) { index, track ->
+                            val isCurrent = track.id == activeTrackId
                             TrackRow(
                                 track = track,
-                                isCurrent = track.id == activeTrackId,
-                                isPlaying = isPlaying,
+                                isCurrent = isCurrent,
+                                isPlaying = isCurrent && isPlaying,
                                 onClick = { onPlayTracks(result.tracks, index) },
                             )
                         }

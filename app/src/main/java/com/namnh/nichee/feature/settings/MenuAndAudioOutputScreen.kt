@@ -84,11 +84,9 @@ import com.namnh.nichee.core.ui.nicheeAmbientBackdrop
 import com.namnh.nichee.core.ui.nicheeFilterChipBorder
 import com.namnh.nichee.core.ui.nicheeFilterChipColors
 import com.namnh.nichee.core.ui.theme.LightBackground
-import com.namnh.nichee.core.ui.theme.LightPrimary
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.core.ui.theme.OledBackground
-import com.namnh.nichee.core.ui.theme.OledPrimary
 import com.namnh.nichee.core.ui.theme.OrangeDarkBackground
 import com.namnh.nichee.core.ui.theme.OrangeDarkPrimary
 import com.namnh.nichee.data.library.AppThemeMode
@@ -685,8 +683,14 @@ private fun MusicFoldersPickerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var expandedPaths by remember(rootFolder) { mutableStateOf(emptySet<String>()) }
 
-    // Only display root-level children + descendants whose ancestors are all expanded
-    val visibleNodes = remember(nodes, expandedPaths) {
+    // Precompute O(1) parent lookup + O(M + E) selection states once per tree/exclusion update
+    val nodeByPath = remember(nodes) { nodes.associateBy { it.path } }
+    val selectionStates = remember(nodes, excludedFolders) {
+        FolderExclusionHelper.computeSelectionStates(nodes, excludedFolders)
+    }
+
+    // Only display root-level children + descendants whose ancestors are all expanded (O(M * D))
+    val visibleNodes = remember(nodes, nodeByPath, expandedPaths) {
         val visible = ArrayList<FolderFilterNode>()
         nodes.forEach { node ->
             if (node.depth == 0) {
@@ -699,7 +703,7 @@ private fun MusicFoldersPickerSheet(
                         allAncestorsExpanded = false
                         break
                     }
-                    ancestor = nodes.firstOrNull { it.path == ancestor }?.parentPath
+                    ancestor = nodeByPath[ancestor]?.parentPath
                 }
                 if (allAncestorsExpanded) visible.add(node)
             }
@@ -784,12 +788,8 @@ private fun MusicFoldersPickerSheet(
                         .weight(1f, fill = false)
                         .padding(vertical = 6.dp),
                 ) {
-                    items(visibleNodes, key = { it.path }) { node ->
-                        val state = FolderExclusionHelper.selectionStateFor(
-                            nodePath = node.path,
-                            allNodes = nodes,
-                            excludedPaths = excludedFolders,
-                        )
+                    items(visibleNodes, key = { it.path }, contentType = { "folder_node" }) { node ->
+                        val state = selectionStates[node.path] ?: FolderSelectionState.INCLUDED
                         val toggleState = when (state) {
                             FolderSelectionState.INCLUDED -> ToggleableState.On
                             FolderSelectionState.PARTIAL -> ToggleableState.Indeterminate
@@ -916,7 +916,7 @@ private fun SettingSwitchRow(
 }
 
 @Composable
-private fun nicheeSwitchColors(): SwitchColors {
+internal fun nicheeSwitchColors(): SwitchColors {
     val cs = MaterialTheme.colorScheme
     return SwitchDefaults.colors(
         checkedThumbColor = cs.onPrimary,

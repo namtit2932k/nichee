@@ -223,6 +223,7 @@ fun BrowserHeader(
         ) {
             TrackArtwork(
                 trackUri = state.headerCoverUri,
+                cacheKey = state.headerCoverCacheKey,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(0.dp),

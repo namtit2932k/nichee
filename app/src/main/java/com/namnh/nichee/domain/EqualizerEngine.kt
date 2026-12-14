@@ -50,9 +50,12 @@ data class EqualizerConfig(
 ) {
     val activePreampDb: Float
         get() = when (mode) {
-            EqualizerMode.GRAPHIC_10_BAND -> preampDb
-            EqualizerMode.PARAMETRIC -> parametricPreampDb
-        }.coerceIn(EqualizerDefaults.MIN_GAIN_DB, EqualizerDefaults.MAX_GAIN_DB)
+            EqualizerMode.GRAPHIC_10_BAND -> preampDb.coerceIn(EqualizerDefaults.MIN_GAIN_DB, EqualizerDefaults.MAX_GAIN_DB)
+            EqualizerMode.PARAMETRIC -> parametricPreampDb.coerceIn(
+                EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB,
+                EqualizerDefaults.MAX_GAIN_DB,
+            )
+        }
 
     fun activeBands(): List<EqualizerBand> = when (mode) {
         EqualizerMode.GRAPHIC_10_BAND -> EqualizerDefaults.GRAPHIC_FREQUENCIES_HZ.mapIndexed { idx, freq ->
@@ -90,6 +93,7 @@ data class EqualizerConfig(
 object EqualizerDefaults {
     const val MIN_GAIN_DB = -12f
     const val MAX_GAIN_DB = 12f
+    const val PARAMETRIC_MIN_PREAMP_DB = -20f
     const val GRAPHIC_Q = 1.414
     const val SHELF_Q = 0.707
 
@@ -123,16 +127,20 @@ object EqualizerDefaults {
 
     /**
      * Parses a user-typed dB string (accepts both '.' and ',' decimals and optional leading '+').
-     * Returns null when empty, malformed, or outside [-12.0, +12.0] so callers revert to the old value.
+     * Returns null when empty, malformed, or outside [[minDb], [maxDb]] so callers revert to the old value.
      */
-    fun parseGainInput(raw: String): Float? {
+    fun parseGainInput(
+        raw: String,
+        minDb: Float = MIN_GAIN_DB,
+        maxDb: Float = MAX_GAIN_DB,
+    ): Float? {
         val normalized = raw.trim().replace(',', '.')
         if (normalized.isEmpty()) return null
         val parsed = normalized.toFloatOrNull() ?: return null
         if (!parsed.isFinite()) return null
-        if (parsed < MIN_GAIN_DB - 0.0001f || parsed > MAX_GAIN_DB + 0.0001f) return null
+        if (parsed < minDb - 0.0001f || parsed > maxDb + 0.0001f) return null
         val rounded = kotlin.math.round(parsed * 10f) / 10f
-        return if (abs(rounded) < 0.05f) 0f else rounded.coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
+        return if (abs(rounded) < 0.05f) 0f else rounded.coerceIn(minDb, maxDb)
     }
 }
 
@@ -210,11 +218,18 @@ data class BiquadCoefficients(
     fun magnitudeDbAt(frequencyHz: Double, sampleRateHz: Int): Double {
         if (sampleRateHz <= 0 || frequencyHz <= 0.0) return 0.0
         val w = 2.0 * PI * frequencyHz / sampleRateHz.toDouble()
-        val cosW = cos(w)
-        val sinW = sin(w)
-        val cos2W = cos(2.0 * w)
-        val sin2W = sin(2.0 * w)
+        return magnitudeDbAtTrig(
+            cosW = cos(w),
+            sinW = sin(w),
+            cos2W = cos(2.0 * w),
+            sin2W = sin(2.0 * w),
+        )
+    }
 
+    /**
+     * Fast overload using precomputed trig terms for repeated UI response curve rendering.
+     */
+    fun magnitudeDbAtTrig(cosW: Double, sinW: Double, cos2W: Double, sin2W: Double): Double {
         val numRe = b0 + b1 * cosW + b2 * cos2W
         val numIm = -(b1 * sinW + b2 * sin2W)
         val denRe = 1.0 + a1 * cosW + a2 * cos2W

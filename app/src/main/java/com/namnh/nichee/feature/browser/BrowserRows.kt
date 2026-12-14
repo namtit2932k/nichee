@@ -20,6 +20,7 @@ import com.namnh.nichee.R
 import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.ui.MediaListRow
 import com.namnh.nichee.core.ui.TrackArtwork
+import com.namnh.nichee.core.ui.albumCoverCacheKey
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.LibraryCategoryGroup
@@ -100,6 +101,7 @@ fun CategoryGroupRow(
         leading = {
             TrackArtwork(
                 trackUri = group.coverTrackUri,
+                cacheKey = group.tracks.firstOrNull()?.albumCoverCacheKey(),
                 contentDescription = group.title,
                 size = 62.dp,
                 iconSize = 26.dp,

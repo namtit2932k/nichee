@@ -39,7 +39,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -110,10 +113,10 @@ fun BrowserScreen(
     }
     val listStateCache = remember { HashMap<String, LazyListState>() }
     val headerOffsetCache = remember { HashMap<String, MutableFloatState>() }
-    val sortModeCache = remember { HashMap<String, LibrarySortMode>() }
     // Shared horizontal strip state keeps Browse Mode Strip scroll position when tapping Genres / Years.
     val browseModeStripState = remember { LazyListState() }
     var lastDestinationKey by remember { mutableStateOf(state.destinationKey) }
+    val latestDestinationKey by rememberUpdatedState(state.destinationKey)
     var folderMenuTarget by remember { mutableStateOf<FolderNode?>(null) }
     var folderRenameTarget by remember { mutableStateOf<FolderNode?>(null) }
     var folderExcludeTarget by remember { mutableStateOf<FolderNode?>(null) }
@@ -134,19 +137,14 @@ fun BrowserScreen(
         lastDestinationKey = state.destinationKey
     }
 
-    val activeListState = listStateCache.getOrPut(state.destinationKey) {
-        LazyListState(
-            firstVisibleItemIndex = state.pendingScrollAnchor.firstVisibleItemIndex.coerceAtLeast(0),
-            firstVisibleItemScrollOffset = state.pendingScrollAnchor.firstVisibleItemScrollOffset.coerceAtLeast(0),
-        )
-    }
-    val latestActiveListState by rememberUpdatedState(activeListState)
-
-    val currentScrollAnchor: () -> ScrollAnchor = {
-        ScrollAnchor(
-            firstVisibleItemIndex = latestActiveListState.firstVisibleItemIndex,
-            firstVisibleItemScrollOffset = latestActiveListState.firstVisibleItemScrollOffset,
-        )
+    val currentScrollAnchor: () -> ScrollAnchor = remember(listStateCache) {
+        {
+            val currentList = listStateCache[latestDestinationKey]
+            ScrollAnchor(
+                firstVisibleItemIndex = currentList?.firstVisibleItemIndex ?: 0,
+                firstVisibleItemScrollOffset = currentList?.firstVisibleItemScrollOffset ?: 0,
+            )
+        }
     }
 
     BackHandler(enabled = state.isSelectionMode || state.canNavigateUp) {
@@ -176,14 +174,29 @@ fun BrowserScreen(
                 )
             }
         }
+        val activeListStateHolder = remember(pageState.destinationKey) {
+            mutableStateOf(pageListState)
+        }
         val pageHeaderOffsetState = remember(pageState.destinationKey) {
             headerOffsetCache.getOrPut(pageState.destinationKey) { mutableFloatStateOf(0f) }
         }
-        // Smoothly expand header when Sort by changes on this page (AnimatedContent below starts
-        // the newly sorted LazyColumn natively at index 0 with a smooth glide-in and zero snap).
-        androidx.compose.runtime.LaunchedEffect(pageState.destinationKey, pageState.sortMode) {
-            val prevSort = sortModeCache.put(pageState.destinationKey, pageState.sortMode)
-            if (prevSort != null && prevSort != pageState.sortMode && pageHeaderOffsetState.floatValue != 0f) {
+        val initialSortGeneration = remember(pageState.destinationKey) { pageState.sortGeneration }
+        val currentSortGeneration = pageState.sortGeneration
+
+        // Evict transient album-detail caches once their exit animation finishes.
+        DisposableEffect(pageState.destinationKey) {
+            onDispose {
+                val key = pageState.destinationKey
+                if (key != latestDestinationKey && (key.startsWith("album:") || key.startsWith("cat_album:"))) {
+                    listStateCache.remove(key)
+                    headerOffsetCache.remove(key)
+                }
+            }
+        }
+
+        // Smoothly expand header when Sort by changes on this page.
+        LaunchedEffect(pageState.destinationKey, currentSortGeneration) {
+            if (currentSortGeneration != initialSortGeneration && pageHeaderOffsetState.floatValue != 0f) {
                 androidx.compose.animation.core.animate(
                     initialValue = pageHeaderOffsetState.floatValue,
                     targetValue = 0f,
@@ -193,14 +206,15 @@ fun BrowserScreen(
                 }
             }
         }
-        val pageNestedScroll = remember(pageListState, pageHeaderOffsetState, collapsibleRangePx) {
+        val pageNestedScroll = remember(activeListStateHolder, pageHeaderOffsetState, collapsibleRangePx) {
             object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    val currentList = activeListStateHolder.value
                     val dy = available.y
                     val current = pageHeaderOffsetState.floatValue
                     if (dy < 0f &&
                         current > -collapsibleRangePx &&
-                        (pageListState.canScrollForward || pageListState.canScrollBackward)
+                        (currentList.canScrollForward || currentList.canScrollBackward)
                     ) {
                         val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
                         pageHeaderOffsetState.floatValue = next
@@ -208,8 +222,8 @@ fun BrowserScreen(
                     }
                     if (dy > 0f &&
                         current < 0f &&
-                        pageListState.firstVisibleItemIndex == 0 &&
-                        pageListState.firstVisibleItemScrollOffset == 0
+                        currentList.firstVisibleItemIndex == 0 &&
+                        currentList.firstVisibleItemScrollOffset == 0
                     ) {
                         val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
                         pageHeaderOffsetState.floatValue = next
@@ -293,29 +307,35 @@ fun BrowserScreen(
             if (pageState.trackCount == 0 && !pageState.scanProgress.isScanning) {
                 EmptyStateMessage(text = stringResource(R.string.library_empty, pageState.title))
             } else {
-                val initialSortForDest = remember(pageState.destinationKey) { pageState.sortMode }
                 AnimatedContent(
-                    targetState = pageState.sortMode,
+                    targetState = pageState,
+                    contentKey = { it.sortGeneration },
                     transitionSpec = {
-                        (fadeIn(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)) +
+                        (fadeIn(animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)) +
                             slideInVertically(
-                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
                                 initialOffsetY = { (it / 22).coerceAtMost(48) },
                             )) togetherWith
-                            (fadeOut(animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)) +
+                            (fadeOut(animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)) +
                                 slideOutVertically(
-                                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                                    animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
                                     targetOffsetY = { -(it / 28).coerceAtMost(32) },
                                 ))
                     },
                     label = "library_sort_transition",
                     modifier = Modifier.fillMaxSize(),
-                ) { animatedSortMode ->
-                    val activeListState = remember(pageState.destinationKey, animatedSortMode) {
-                        if (animatedSortMode == initialSortForDest) {
+                ) { sortedPageState ->
+                    val activeListState = remember(sortedPageState.destinationKey, sortedPageState.sortGeneration) {
+                        if (sortedPageState.sortGeneration == initialSortGeneration) {
                             pageListState
                         } else {
-                            LazyListState(0, 0).also { listStateCache[pageState.destinationKey] = it }
+                            LazyListState(0, 0)
+                        }
+                    }
+                    SideEffect {
+                        if (sortedPageState.sortGeneration == currentSortGeneration) {
+                            listStateCache[sortedPageState.destinationKey] = activeListState
+                            activeListStateHolder.value = activeListState
                         }
                     }
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -325,9 +345,9 @@ fun BrowserScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
                         ) {
-                        when (pageState.screenMode) {
+                        when (sortedPageState.screenMode) {
                             BrowserScreenMode.TREE -> {
-                                val tree = pageState.treeContent
+                                val tree = sortedPageState.treeContent
                                 responsiveGridItems(
                                     items = tree?.subfolders.orEmpty(),
                                     columns = gridColumns,
@@ -337,17 +357,17 @@ fun BrowserScreen(
                                     val itemKey = "folder:${folder.path}"
                                     FolderRow(
                                         folder = folder,
-                                        isSelectionMode = pageState.isSelectionMode,
-                                        isSelected = itemKey in pageState.selectedKeys,
+                                        isSelectionMode = sortedPageState.isSelectionMode,
+                                        isSelected = itemKey in sortedPageState.selectedKeys,
                                         onClick = {
-                                            if (pageState.isSelectionMode) {
+                                            if (sortedPageState.isSelectionMode) {
                                                 onToggleSelectKey(itemKey)
                                             } else {
                                                 onOpenFolder(folder.path, currentScrollAnchor())
                                             }
                                         },
                                         onLongClick = {
-                                            if (!pageState.isSelectionMode) {
+                                            if (!sortedPageState.isSelectionMode) {
                                                 folderMenuTarget = folder
                                             }
                                         },
@@ -357,8 +377,8 @@ fun BrowserScreen(
                                     tracks = tree?.directTracks.orEmpty(),
                                     activeTrackId = activeTrackId,
                                     isPlaying = isPlaying,
-                                    isSelectionMode = pageState.isSelectionMode,
-                                    selectedKeys = pageState.selectedKeys,
+                                    isSelectionMode = sortedPageState.isSelectionMode,
+                                    selectedKeys = sortedPageState.selectedKeys,
                                     onToggleSelectKey = onToggleSelectKey,
                                     onPlayTracks = onPlayTracks,
                                     onEditTrack = { editTrackTarget = it },
@@ -367,7 +387,7 @@ fun BrowserScreen(
 
                             BrowserScreenMode.GROUPED_ALBUMS -> {
                                 responsiveGridItems(
-                                    items = pageState.albums,
+                                    items = sortedPageState.albums,
                                     columns = gridColumns,
                                     rowKeyPrefix = "album_row",
                                     itemKey = { it.id },
@@ -375,17 +395,17 @@ fun BrowserScreen(
                                     val itemKey = "album:${album.id}"
                                     AlbumRow(
                                         album = album,
-                                        isSelectionMode = pageState.isSelectionMode,
-                                        isSelected = itemKey in pageState.selectedKeys,
+                                        isSelectionMode = sortedPageState.isSelectionMode,
+                                        isSelected = itemKey in sortedPageState.selectedKeys,
                                         onClick = {
-                                            if (pageState.isSelectionMode) {
+                                            if (sortedPageState.isSelectionMode) {
                                                 onToggleSelectKey(itemKey)
                                             } else {
                                                 onOpenAlbum(album, currentScrollAnchor())
                                             }
                                         },
                                         onLongClick = {
-                                            if (!pageState.isSelectionMode) {
+                                            if (!sortedPageState.isSelectionMode) {
                                                 editAlbumTarget = album
                                             }
                                         },
@@ -395,11 +415,11 @@ fun BrowserScreen(
 
                             BrowserScreenMode.ALBUM_DETAIL -> {
                                 trackListItems(
-                                    tracks = pageState.activeAlbum?.tracks.orEmpty(),
+                                    tracks = sortedPageState.activeAlbum?.tracks.orEmpty(),
                                     activeTrackId = activeTrackId,
                                     isPlaying = isPlaying,
-                                    isSelectionMode = pageState.isSelectionMode,
-                                    selectedKeys = pageState.selectedKeys,
+                                    isSelectionMode = sortedPageState.isSelectionMode,
+                                    selectedKeys = sortedPageState.selectedKeys,
                                     onToggleSelectKey = onToggleSelectKey,
                                     onPlayTracks = onPlayTracks,
                                     onEditTrack = { editTrackTarget = it },
@@ -408,11 +428,11 @@ fun BrowserScreen(
 
                             BrowserScreenMode.ALL_TRACKS -> {
                                 trackListItems(
-                                    tracks = pageState.flatTracks,
+                                    tracks = sortedPageState.flatTracks,
                                     activeTrackId = activeTrackId,
                                     isPlaying = isPlaying,
-                                    isSelectionMode = pageState.isSelectionMode,
-                                    selectedKeys = pageState.selectedKeys,
+                                    isSelectionMode = sortedPageState.isSelectionMode,
+                                    selectedKeys = sortedPageState.selectedKeys,
                                     onToggleSelectKey = onToggleSelectKey,
                                     onPlayTracks = onPlayTracks,
                                     onEditTrack = { editTrackTarget = it },
@@ -421,7 +441,7 @@ fun BrowserScreen(
 
                             BrowserScreenMode.CATEGORY_GROUPS -> {
                                 responsiveGridItems(
-                                    items = pageState.categoryGroups,
+                                    items = sortedPageState.categoryGroups,
                                     columns = gridColumns,
                                     rowKeyPrefix = "group_row",
                                     itemKey = { it.id },
@@ -429,10 +449,10 @@ fun BrowserScreen(
                                     val itemKey = "group:${group.id}"
                                     CategoryGroupRow(
                                         group = group,
-                                        isSelectionMode = pageState.isSelectionMode,
-                                        isSelected = itemKey in pageState.selectedKeys,
+                                        isSelectionMode = sortedPageState.isSelectionMode,
+                                        isSelected = itemKey in sortedPageState.selectedKeys,
                                         onClick = {
-                                            if (pageState.isSelectionMode) {
+                                            if (sortedPageState.isSelectionMode) {
                                                 onToggleSelectKey(itemKey)
                                             } else {
                                                 onOpenCategoryGroup(group, currentScrollAnchor())
@@ -556,23 +576,30 @@ private fun <T> LazyListScope.responsiveGridItems(
     itemContent: @Composable (T) -> Unit,
 ) {
     if (columns <= 1) {
-        items(items = items, key = { "$rowKeyPrefix:${itemKey(it)}" }) { item ->
+        items(
+            items = items,
+            key = { "$rowKeyPrefix:${itemKey(it)}" },
+            contentType = { rowKeyPrefix },
+        ) { item ->
             itemContent(item)
         }
         return
     }
-    val rows = items.chunked(columns)
+    val rowCount = (items.size + columns - 1) / columns
     items(
-        items = rows,
-        key = { row -> "$rowKeyPrefix:${itemKey(row.first())}" },
-    ) { rowItems ->
+        count = rowCount,
+        key = { rowIndex -> "$rowKeyPrefix:${itemKey(items[rowIndex * columns])}" },
+        contentType = { "${rowKeyPrefix}_grid" },
+    ) { rowIndex ->
+        val start = rowIndex * columns
+        val end = minOf(start + columns, items.size)
         Row(modifier = Modifier.fillMaxWidth()) {
-            rowItems.forEach { item ->
+            for (idx in start until end) {
                 Box(modifier = Modifier.weight(1f)) {
-                    itemContent(item)
+                    itemContent(items[idx])
                 }
             }
-            repeat(columns - rowItems.size) {
+            repeat(columns - (end - start)) {
                 Spacer(modifier = Modifier.weight(1f))
             }
         }
@@ -592,12 +619,14 @@ private fun LazyListScope.trackListItems(
     itemsIndexed(
         items = tracks,
         key = { _, track -> "track:${track.id}" },
+        contentType = { _, _ -> "track_row" },
     ) { index, track ->
         val itemKey = "track:${track.id}"
+        val isCurrent = track.id == activeTrackId
         TrackRow(
             track = track,
-            isCurrent = track.id == activeTrackId,
-            isPlaying = isPlaying,
+            isCurrent = isCurrent,
+            isPlaying = isCurrent && isPlaying,
             isSelectionMode = isSelectionMode,
             isSelected = itemKey in selectedKeys,
             onClick = {
@@ -688,14 +717,7 @@ private fun LibraryBrowseModeStrip(
     onSelectMode: (LibraryBrowseMode) -> Unit,
     compact: Boolean = false,
 ) {
-    val items = listOf(
-        LibraryBrowseMode.FOLDERS to R.string.browse_mode_folders,
-        LibraryBrowseMode.ALL_TRACKS to R.string.browse_mode_all_tracks,
-        LibraryBrowseMode.ALBUMS to R.string.browse_mode_albums,
-        LibraryBrowseMode.ARTISTS to R.string.browse_mode_artists,
-        LibraryBrowseMode.GENRES to R.string.browse_mode_genres,
-        LibraryBrowseMode.YEARS to R.string.browse_mode_years,
-    )
+    val items = BROWSE_MODE_STRIP_ITEMS
     LazyRow(
         state = listState,
         modifier = Modifier
@@ -704,7 +726,7 @@ private fun LibraryBrowseModeStrip(
         contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(items, key = { it.first.name }) { (mode, labelRes) ->
+        items(items, key = { it.first.name }, contentType = { "browse_chip" }) { (mode, labelRes) ->
             val isSelected = selectedMode == mode
             FilterChip(
                 selected = isSelected,
@@ -721,6 +743,15 @@ private fun LibraryBrowseModeStrip(
         }
     }
 }
+
+private val BROWSE_MODE_STRIP_ITEMS = listOf(
+    LibraryBrowseMode.FOLDERS to R.string.browse_mode_folders,
+    LibraryBrowseMode.ALL_TRACKS to R.string.browse_mode_all_tracks,
+    LibraryBrowseMode.ALBUMS to R.string.browse_mode_albums,
+    LibraryBrowseMode.ARTISTS to R.string.browse_mode_artists,
+    LibraryBrowseMode.GENRES to R.string.browse_mode_genres,
+    LibraryBrowseMode.YEARS to R.string.browse_mode_years,
+)
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Preview(showBackground = true, name = "Tablet", widthDp = 1024, heightDp = 768)

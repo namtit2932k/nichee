@@ -20,7 +20,7 @@ import com.namnh.nichee.app.MainActivity
 import com.namnh.nichee.app.NicheeApplication
 import com.namnh.nichee.data.library.LastPlaybackSnapshot
 import com.namnh.nichee.data.library.ReplayGainMode
-import com.namnh.nichee.domain.EqualizerConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,6 +48,11 @@ class PlaybackService : MediaSessionService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pauseTimeoutJob: Job? = null
     private var btAutoResumeJob: Job? = null
+    private var snapshotPersistJob: Job? = null
+    private var outputRefreshJob: Job? = null
+    private var cachedSnapshotQueueIds: List<Long> = emptyList()
+    private var cachedSnapshotFirstId: Long = -1L
+    private var cachedSnapshotLastId: Long = -1L
 
     private lateinit var audioOutputInspector: AudioOutputInspector
     private lateinit var audioManager: AudioManager
@@ -56,11 +61,11 @@ class PlaybackService : MediaSessionService() {
     private var currentReplayGainMode = ReplayGainMode.OFF
     private var currentBitPerfect = false
     private var currentBluetoothAutoResume = false
-    private var currentEqualizerConfig = EqualizerConfig()
     private val equalizerSinkController: EqualizerSinkController
         get() = (application as NicheeApplication).container.equalizerSinkController
     private var lastAppliedUsbMixerKey = ""
     private var lastActiveRouteType: AudioRouteType? = null
+    private var lastAudioOutputInfo: AudioOutputInfo? = null
 
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
@@ -122,14 +127,15 @@ class PlaybackService : MediaSessionService() {
                 currentBitPerfect = bitPerfect
                 currentBluetoothAutoResume = btAutoResume
                 applyCurrentTrackReplayGain()
-                val info = refreshAudioOutputAndAlignSink(recreateOnMixerChange = bitPerfectChanged)
-                syncEqualizerSinkState(info)
+                refreshAudioOutputAndAlignSink(recreateOnMixerChange = bitPerfectChanged)
             }
         }
+        // Load persisted EQ once at service startup if UI hasn't already pushed a live config;
+        // live EQ changes are driven directly via the shared AppContainer.equalizerSinkController.
         serviceScope.launch {
-            prefs.equalizerConfig.collect { eqConfig ->
-                currentEqualizerConfig = eqConfig
-                equalizerSinkController.updateConfig(eqConfig)
+            val persistedEq = prefs.equalizerConfig.first()
+            if (equalizerSinkController.snapshot.version == 0L) {
+                equalizerSinkController.updateConfig(persistedEq)
             }
         }
 
@@ -146,7 +152,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        persistPlaybackSnapshot()
+        snapshotPersistJob?.cancel()
+        outputRefreshJob?.cancel()
+        persistPlaybackSnapshot(immediate = true)
         pauseTimeoutJob?.cancel()
         btAutoResumeJob?.cancel()
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
@@ -169,12 +177,18 @@ class PlaybackService : MediaSessionService() {
             equalizerController = equalizerSinkController,
         ) { actualFormat ->
             currentActualOutput = actualFormat
-            val info = audioOutputInspector.inspect(
-                actualOutput = currentActualOutput,
-                bitPerfectRequested = currentBitPerfect,
-                targetSampleRateHz = currentTrackSampleRate(),
-                targetBitDepth = currentTrackBitDepth(),
-            )
+            val existing = lastAudioOutputInfo
+            val info = if (existing != null) {
+                existing.copy(actualOutput = actualFormat)
+            } else {
+                audioOutputInspector.inspect(
+                    actualOutput = currentActualOutput,
+                    bitPerfectRequested = currentBitPerfect,
+                    targetSampleRateHz = currentTrackSampleRate(),
+                    targetBitDepth = currentTrackBitDepth(),
+                )
+            }
+            lastAudioOutputInfo = info
             PlaybackDiagnosticsStore.update(info)
         }.apply {
             addListener(playerListener)
@@ -201,7 +215,12 @@ class PlaybackService : MediaSessionService() {
         val shuffleEnabled = oldPlayer.shuffleModeEnabled
         val repeatMode = oldPlayer.repeatMode
 
+        // Release oldPlayer BEFORE opening newPlayer so audio focus and exclusive USB DAC
+        // bit-perfect AudioTrack ownership are cleanly freed first.
         oldPlayer.removeListener(playerListener)
+        oldPlayer.pause()
+        oldPlayer.release()
+
         val newPlayer = buildConfiguredPlayer(enableFloatOutput = enableFloatOutput)
         newPlayer.shuffleModeEnabled = shuffleEnabled
         newPlayer.repeatMode = repeatMode
@@ -213,7 +232,6 @@ class PlaybackService : MediaSessionService() {
         player = newPlayer
         session.player = newPlayer
         applyCurrentTrackReplayGain()
-        oldPlayer.release()
     }
 
     private val playerListener = object : Player.Listener {
@@ -222,23 +240,39 @@ class PlaybackService : MediaSessionService() {
                 pauseTimeoutJob?.cancel()
                 pauseTimeoutJob = null
             } else {
-                persistPlaybackSnapshot()
+                persistPlaybackSnapshot(immediate = true)
                 schedulePauseStop()
             }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             applyCurrentTrackReplayGain()
-            refreshAudioOutputAndAlignSink()
-            persistPlaybackSnapshot()
+            // Align USB DAC mixer immediately only when bit-perfect USB DAC is active;
+            // otherwise defer AudioManager Binder IPC past the 120fps cover glide so Next/Prev never hitches.
+            if (currentBitPerfect && lastActiveRouteType == AudioRouteType.USB_DAC) {
+                outputRefreshJob?.cancel()
+                refreshAudioOutputAndAlignSink()
+            } else {
+                outputRefreshJob?.cancel()
+                outputRefreshJob = serviceScope.launch {
+                    delay(650L)
+                    refreshAudioOutputAndAlignSink()
+                }
+            }
+            persistPlaybackSnapshot(immediate = false)
+        }
+
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            cachedSnapshotQueueIds = emptyList()
+            persistPlaybackSnapshot(immediate = false)
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-            persistPlaybackSnapshot()
+            persistPlaybackSnapshot(immediate = false)
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
-            persistPlaybackSnapshot()
+            persistPlaybackSnapshot(immediate = false)
         }
     }
 
@@ -316,9 +350,21 @@ class PlaybackService : MediaSessionService() {
 
             if (activePlayer.mediaItemCount == 0) {
                 val restored = loadResumptionState() ?: return@launch
-                activePlayer.shuffleModeEnabled = restored.shuffleEnabled
-                activePlayer.repeatMode = restored.repeatMode
-                activePlayer.setMediaItems(restored.mediaItems, restored.startIndex, restored.startPositionMs)
+                val currentPlayer = player ?: return@launch
+                if (lastActiveRouteType != AudioRouteType.BLUETOOTH ||
+                    currentPlayer.mediaItemCount > 0 ||
+                    currentPlayer.isPlaying
+                ) {
+                    return@launch
+                }
+                currentPlayer.shuffleModeEnabled = restored.shuffleEnabled
+                currentPlayer.repeatMode = restored.repeatMode
+                currentPlayer.setMediaItems(restored.mediaItems, restored.startIndex, restored.startPositionMs)
+                if (currentPlayer.playbackState == Player.STATE_IDLE) {
+                    currentPlayer.prepare()
+                }
+                currentPlayer.play()
+                return@launch
             }
             if (activePlayer.mediaItemCount > 0) {
                 if (activePlayer.playbackState == Player.STATE_IDLE) {
@@ -394,6 +440,8 @@ class PlaybackService : MediaSessionService() {
                     repeatMode = snapshot.repeatMode,
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to restore last playback session for resumption", e)
             null
@@ -407,6 +455,7 @@ class PlaybackService : MediaSessionService() {
             targetSampleRateHz = currentTrackSampleRate(),
             targetBitDepth = currentTrackBitDepth(),
         )
+        lastAudioOutputInfo = info
         PlaybackDiagnosticsStore.update(info)
 
         val mixerKey = "${info.usbMixerMode}:${info.appliedUsbSampleRateHz}:${info.requiresIntegerPcmForUsb}"
@@ -445,22 +494,55 @@ class PlaybackService : MediaSessionService() {
     private fun currentTrackBitDepth(): Int =
         player?.currentMediaItem?.mediaMetadata?.extras?.getInt(EXTRA_BIT_DEPTH, 0) ?: 0
 
-    private fun persistPlaybackSnapshot() {
+    private fun persistPlaybackSnapshot(immediate: Boolean = false) {
         val p = player ?: return
-        if (p.mediaItemCount == 0) return
-        val ids = (0 until p.mediaItemCount).mapNotNull { i ->
-            p.getMediaItemAt(i).mediaId.toLongOrNull()
+        val count = p.mediaItemCount
+        if (count == 0) return
+
+        val executeSave: () -> Unit = {
+            val activePlayer = player
+            if (activePlayer != null && activePlayer.mediaItemCount > 0) {
+                val n = activePlayer.mediaItemCount
+                val firstId = activePlayer.getMediaItemAt(0).mediaId.toLongOrNull() ?: -1L
+                val lastId = activePlayer.getMediaItemAt(n - 1).mediaId.toLongOrNull() ?: -1L
+                val ids = if (n == cachedSnapshotQueueIds.size &&
+                    firstId == cachedSnapshotFirstId &&
+                    lastId == cachedSnapshotLastId
+                ) {
+                    cachedSnapshotQueueIds
+                } else {
+                    (0 until n).mapNotNull { i ->
+                        activePlayer.getMediaItemAt(i).mediaId.toLongOrNull()
+                    }.also {
+                        cachedSnapshotQueueIds = it
+                        cachedSnapshotFirstId = firstId
+                        cachedSnapshotLastId = lastId
+                    }
+                }
+                val snapshot = LastPlaybackSnapshot(
+                    queueTrackIds = ids,
+                    currentIndex = activePlayer.currentMediaItemIndex.coerceAtLeast(0),
+                    positionMs = activePlayer.currentPosition.coerceAtLeast(0L),
+                    shuffleEnabled = activePlayer.shuffleModeEnabled,
+                    repeatMode = activePlayer.repeatMode,
+                )
+                val container = (application as NicheeApplication).container
+                val prefs = container.libraryPreferences
+                // Launch on appScope so onDestroy()'s serviceScope.cancel() never aborts the final save.
+                container.appScope.launch(Dispatchers.IO) {
+                    prefs.savePlaybackSnapshot(snapshot)
+                }
+            }
         }
-        val snapshot = LastPlaybackSnapshot(
-            queueTrackIds = ids,
-            currentIndex = p.currentMediaItemIndex.coerceAtLeast(0),
-            positionMs = p.currentPosition.coerceAtLeast(0L),
-            shuffleEnabled = p.shuffleModeEnabled,
-            repeatMode = p.repeatMode,
-        )
-        val prefs = (application as NicheeApplication).container.libraryPreferences
-        serviceScope.launch {
-            prefs.savePlaybackSnapshot(snapshot)
+
+        snapshotPersistJob?.cancel()
+        if (immediate) {
+            executeSave()
+        } else {
+            snapshotPersistJob = serviceScope.launch {
+                delay(900L)
+                executeSave()
+            }
         }
     }
 

@@ -72,6 +72,13 @@ data class LyricsDocument(
  */
 object LyricsParser {
 
+    private val LEADING_TRACK_NUMBER_REGEX = Regex("^\\d{1,3}\\s*[-._]\\s*")
+    private val TRAILING_EDITION_DASH_REGEX = Regex(
+        "\\s+-\\s+.*(?:remaster|remix|mix|edit|version|deluxe|live).*$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val WHITESPACE_COLLAPSE_REGEX = Regex("\\s+")
+
     // NetEase YRC line: [12340,3450](12340,210,0)Why (12550,180,0)am ...
     private val YRC_LINE_REGEX = Regex("^\\[(\\d+),(\\d+)\\](.+)$")
     private val YRC_WORD_REGEX = Regex("\\((\\d+),(\\d+),\\d+\\)([^\\(]*)")
@@ -113,14 +120,11 @@ object LyricsParser {
     fun cleanTrackTitleForSearch(rawTitle: String): String {
         var result = rawTitle.trim()
         // Strip leading track number if title fell back to filename ("04 - Think of Me")
-        result = result.replace(Regex("^\\d{1,3}\\s*[-._]\\s*"), "")
+        result = LEADING_TRACK_NUMBER_REGEX.replace(result, "")
         result = EDITION_SUFFIX_REGEX.replace(result, "")
         // Also strip trailing " - 2015 Remaster" style suffix
-        result = result.replace(
-            Regex("\\s+-\\s+.*(?:remaster|remix|mix|edit|version|deluxe|live).*$", RegexOption.IGNORE_CASE),
-            "",
-        )
-        return result.replace(Regex("\\s+"), " ").trim().ifBlank { rawTitle.trim() }
+        result = TRAILING_EDITION_DASH_REGEX.replace(result, "")
+        return WHITESPACE_COLLAPSE_REGEX.replace(result, " ").trim().ifBlank { rawTitle.trim() }
     }
 
     private fun parseYrc(content: String, source: String): LyricsDocument? {

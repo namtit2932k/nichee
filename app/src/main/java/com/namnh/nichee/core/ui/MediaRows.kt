@@ -102,6 +102,7 @@ fun AlbumRow(
         leading = {
             TrackArtwork(
                 trackUri = album.coverTrackUri,
+                cacheKey = album.tracks.firstOrNull()?.albumCoverCacheKey(),
                 contentDescription = album.title,
                 size = 66.dp,
                 iconSize = 26.dp,

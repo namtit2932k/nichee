@@ -26,7 +26,9 @@ data class NicheeThemeTokens(
     val sectionTitleColor: Color? = null,
 )
 
-val LocalNicheeThemeTokens = staticCompositionLocalOf { NicheeThemeTokens() }
+private val DefaultThemeTokens = NicheeThemeTokens()
+
+val LocalNicheeThemeTokens = staticCompositionLocalOf { DefaultThemeTokens }
 
 private val OrangeDarkThemeTokens = NicheeThemeTokens(
     screenTopGlow = OrangeDarkTopGlow,
@@ -132,7 +134,7 @@ fun NicheeTheme(
     val tokens = if (themeMode == AppThemeMode.ORANGE_DARK) {
         OrangeDarkThemeTokens
     } else {
-        NicheeThemeTokens()
+        DefaultThemeTokens
     }
     CompositionLocalProvider(LocalNicheeThemeTokens provides tokens) {
         MaterialTheme(

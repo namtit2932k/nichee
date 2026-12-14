@@ -50,10 +50,13 @@ data class AudioOutputInfo(
  * or native sample-rate hi-res USB mixer fallback when HAL exposes hifi_playback with mixerBehaviors=0).
  */
 class AudioOutputInspector(
-    private val context: Context,
+    context: Context,
 ) {
     private val audioManager: AudioManager =
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    private var lastPreferredDeviceId: Int = -1
+    private var lastPreferredAttrKey: String? = null
 
     private val mediaAudioAttributes: AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -228,7 +231,10 @@ class AudioOutputInspector(
 
             val hasBitPerfect = candidates.any { it.isBitPerfect }
             if (!requested) {
-                audioManager.clearPreferredMixerAttributes(mediaAudioAttributes, device)
+                if (lastPreferredDeviceId == device.id && lastPreferredAttrKey != null) {
+                    audioManager.clearPreferredMixerAttributes(mediaAudioAttributes, device)
+                    lastPreferredAttrKey = null
+                }
                 return UsbMixerResult(
                     supportedFormats = formats,
                     hasBitPerfectOption = hasBitPerfect,
@@ -244,7 +250,10 @@ class AudioOutputInspector(
                 targetBitDepth = targetBitDepth,
             )
             if (selection == null) {
-                audioManager.clearPreferredMixerAttributes(mediaAudioAttributes, device)
+                if (lastPreferredDeviceId == device.id && lastPreferredAttrKey != null) {
+                    audioManager.clearPreferredMixerAttributes(mediaAudioAttributes, device)
+                    lastPreferredAttrKey = null
+                }
                 return UsbMixerResult(
                     supportedFormats = formats,
                     hasBitPerfectOption = hasBitPerfect,
@@ -255,7 +264,17 @@ class AudioOutputInspector(
             }
 
             val chosenAttr = attrsList[selection.candidate.index]
-            val applied = audioManager.setPreferredMixerAttributes(mediaAudioAttributes, device, chosenAttr)
+            val attrKey = "${selection.candidate.encodingId}:${selection.candidate.sampleRateHz}:${selection.candidate.isBitPerfect}"
+            val applied = if (lastPreferredDeviceId == device.id && lastPreferredAttrKey == attrKey) {
+                true
+            } else {
+                audioManager.setPreferredMixerAttributes(mediaAudioAttributes, device, chosenAttr).also { ok ->
+                    if (ok) {
+                        lastPreferredDeviceId = device.id
+                        lastPreferredAttrKey = attrKey
+                    }
+                }
+            }
             Log.i(
                 TAG,
                 "setPreferredMixerAttributes(${selection.mode}, ${selection.candidate.encodingLabel}@${selection.candidate.sampleRateHz}Hz) -> $applied",

@@ -77,8 +77,16 @@ object PathNormalizer {
     fun isUnderRoot(folderPath: String, rootFolder: String): Boolean {
         val normFolder = normalizeRelativePath(folderPath)
         val normRoot = normalizeRelativePath(rootFolder)
+        return isUnderNormalizedRoot(normFolder, normRoot)
+    }
+
+    /**
+     * Fast check when both [normFolder] and [normRoot] are already normalized.
+     */
+    fun isUnderNormalizedRoot(normFolder: String, normRoot: String): Boolean {
         if (normRoot.isEmpty()) return true
-        return normFolder.equals(normRoot, ignoreCase = true) ||
-            normFolder.startsWith("$normRoot/", ignoreCase = true)
+        if (normFolder.length < normRoot.length) return false
+        if (!normFolder.startsWith(normRoot, ignoreCase = true)) return false
+        return normFolder.length == normRoot.length || normFolder[normRoot.length] == '/'
     }
 }

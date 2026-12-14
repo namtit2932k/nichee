@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 data class EqualizerUiState(
@@ -33,9 +36,9 @@ class EqualizerViewModel(
     private val _uiState = MutableStateFlow(EqualizerUiState())
     val uiState: StateFlow<EqualizerUiState> = _uiState.asStateFlow()
 
-    private var persistJob: Job? = null
-    @Volatile
-    private var localWriteInFlight: Boolean = false
+    private val persistMutex = Mutex()
+    private val pendingWriteCount = AtomicInteger(0)
+    private var dragPersistJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -45,7 +48,7 @@ class EqualizerViewModel(
             ) { config, customPresets ->
                 config to customPresets
             }.collect { (persistedConfig, persistedPresets) ->
-                if (localWriteInFlight) return@collect
+                if (pendingWriteCount.get() > 0) return@collect
                 sinkController.updateConfig(persistedConfig)
                 _uiState.value = EqualizerUiState(
                     config = persistedConfig,
@@ -65,11 +68,14 @@ class EqualizerViewModel(
     }
 
     fun setPreampDb(preampDb: Float) {
-        val rounded = roundTenthDb(preampDb)
         updateConfig(immediatePersist = false) { current ->
             if (current.mode == EqualizerMode.PARAMETRIC) {
+                val rounded = roundTenthDb(preampDb, minDb = EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB)
+                if (rounded == current.parametricPreampDb) return@updateConfig current
                 current.copy(parametricPreampDb = rounded)
             } else {
+                val rounded = roundTenthDb(preampDb)
+                if (rounded == current.preampDb) return@updateConfig current
                 current.copy(
                     preampDb = rounded,
                     activePresetId = EqualizerPresets.CUSTOM_ID,
@@ -82,11 +88,10 @@ class EqualizerViewModel(
         val rounded = roundTenthDb(gainDb)
         updateConfig(immediatePersist = false) { current ->
             if (bandIndex !in EqualizerDefaults.GRAPHIC_FREQUENCIES_HZ.indices) return@updateConfig current
+            val existing = current.bandGainsDb.getOrElse(bandIndex) { 0f }
+            if (existing == rounded) return@updateConfig current
             val mutable = current.bandGainsDb.toMutableList()
             while (mutable.size < EqualizerDefaults.GRAPHIC_FREQUENCIES_HZ.size) mutable.add(0f)
-            if (mutable[bandIndex] == rounded && current.activePresetId == EqualizerPresets.CUSTOM_ID) {
-                return@updateConfig current
-            }
             mutable[bandIndex] = rounded
             current.copy(
                 mode = EqualizerMode.GRAPHIC_10_BAND,
@@ -147,7 +152,8 @@ class EqualizerViewModel(
             customPresets = updatedList,
         )
         sinkController.updateConfig(updatedConfig)
-        runAtomicPersist {
+        // Preset CRUD is serialized through persistMutex and NEVER cancelled by subsequent slider drags.
+        enqueueCriticalPersist {
             libraryPreferences.saveCustomEqualizerPreset(preset, activateConfig = updatedConfig)
         }
         return true
@@ -167,7 +173,7 @@ class EqualizerViewModel(
         if (nextConfig != current) {
             sinkController.updateConfig(nextConfig)
         }
-        runAtomicPersist {
+        enqueueCriticalPersist {
             libraryPreferences.deleteCustomEqualizerPreset(
                 presetId = presetId,
                 updatedConfig = if (nextConfig != current) nextConfig else null,
@@ -182,7 +188,7 @@ class EqualizerViewModel(
                 enabled = true,
                 mode = EqualizerMode.PARAMETRIC,
                 parametricProfileName = parsed.name,
-                parametricPreampDb = roundTenthDb(parsed.preampDb),
+                parametricPreampDb = roundTenthDb(parsed.preampDb, minDb = EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB),
                 parametricBands = parsed.bands,
             )
         }
@@ -198,25 +204,52 @@ class EqualizerViewModel(
         if (next == prev) return
         _uiState.value = _uiState.value.copy(config = next)
         sinkController.updateConfig(next)
-        val delayMs = if (immediatePersist) 0L else DRAG_PERSIST_DEBOUNCE_MS
-        runAtomicPersist(delayMs = delayMs) {
-            libraryPreferences.setEqualizerConfig(next)
+        if (immediatePersist) {
+            dragPersistJob?.cancel()
+            enqueueCriticalPersist {
+                libraryPreferences.setEqualizerConfig(next)
+            }
+        } else {
+            scheduleDebouncedConfigPersist(next)
         }
     }
 
-    private fun runAtomicPersist(delayMs: Long = 0L, block: suspend () -> Unit) {
-        localWriteInFlight = true
-        persistJob?.cancel()
-        persistJob = viewModelScope.launch {
-            if (delayMs > 0L) delay(delayMs)
-            block()
-            delay(80L)
-            localWriteInFlight = false
+    private fun scheduleDebouncedConfigPersist(config: EqualizerConfig) {
+        dragPersistJob?.cancel()
+        pendingWriteCount.incrementAndGet()
+        dragPersistJob = viewModelScope.launch {
+            try {
+                delay(DRAG_PERSIST_DEBOUNCE_MS)
+                persistMutex.withLock {
+                    libraryPreferences.setEqualizerConfig(config)
+                }
+                delay(60L)
+            } finally {
+                pendingWriteCount.decrementAndGet()
+            }
         }
     }
 
-    private fun roundTenthDb(value: Float): Float {
-        val clamped = value.coerceIn(EqualizerDefaults.MIN_GAIN_DB, EqualizerDefaults.MAX_GAIN_DB)
+    private fun enqueueCriticalPersist(block: suspend () -> Unit) {
+        pendingWriteCount.incrementAndGet()
+        viewModelScope.launch {
+            try {
+                persistMutex.withLock {
+                    block()
+                }
+                delay(60L)
+            } finally {
+                pendingWriteCount.decrementAndGet()
+            }
+        }
+    }
+
+    private fun roundTenthDb(
+        value: Float,
+        minDb: Float = EqualizerDefaults.MIN_GAIN_DB,
+        maxDb: Float = EqualizerDefaults.MAX_GAIN_DB,
+    ): Float {
+        val clamped = value.coerceIn(minDb, maxDb)
         return (clamped * 10f).roundToInt() / 10f
     }
 

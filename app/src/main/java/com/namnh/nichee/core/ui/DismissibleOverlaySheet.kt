@@ -1,7 +1,7 @@
 package com.namnh.nichee.core.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -35,7 +36,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Computed visual transform for a full-screen dismissible overlay sheet during vertical
@@ -100,6 +103,7 @@ fun OverlaySheetVisibility(
 /**
  * Gesture and animation controller shared across full-screen dismissible overlay sheets.
  * Supports direct vertical drags, nested scroll top-overscroll drags, and left-edge swipes.
+ * Synchronous float state avoids per-frame coroutine allocations and dropped drag deltas.
  */
 @Stable
 class DismissibleOverlaySheetState internal constructor(
@@ -109,16 +113,17 @@ class DismissibleOverlaySheetState internal constructor(
     internal val swipeUpThresholdPx: Float,
     internal val onDismissProvider: () -> (() -> Unit),
 ) {
-    internal val dragOffsetY = Animatable(0f)
-    internal val edgeOffsetX = Animatable(0f)
+    internal val dragOffsetY = mutableFloatStateOf(0f)
+    internal val edgeOffsetX = mutableFloatStateOf(0f)
+    private var settleJobY: Job? = null
+    private var settleJobX: Job? = null
 
     internal val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            if (source == NestedScrollSource.UserInput && dragOffsetY.value > 0f && available.y < 0f) {
-                val consumed = maxOf(available.y, -dragOffsetY.value)
-                scope.launch {
-                    dragOffsetY.snapTo((dragOffsetY.value + consumed).coerceAtLeast(0f))
-                }
+            if (source == NestedScrollSource.UserInput && dragOffsetY.floatValue > 0f && available.y < 0f) {
+                settleJobY?.cancel()
+                val consumed = maxOf(available.y, -dragOffsetY.floatValue)
+                dragOffsetY.floatValue = (dragOffsetY.floatValue + consumed).coerceAtLeast(0f)
                 return Offset(0f, consumed)
             }
             return Offset.Zero
@@ -130,20 +135,19 @@ class DismissibleOverlaySheetState internal constructor(
             source: NestedScrollSource,
         ): Offset {
             if (source == NestedScrollSource.UserInput && available.y > 0f) {
-                scope.launch {
-                    dragOffsetY.snapTo((dragOffsetY.value + available.y).coerceAtLeast(0f))
-                }
+                settleJobY?.cancel()
+                dragOffsetY.floatValue = (dragOffsetY.floatValue + available.y).coerceAtLeast(0f)
                 return Offset(0f, available.y)
             }
             return Offset.Zero
         }
 
         override suspend fun onPreFling(available: Velocity): Velocity {
-            if (dragOffsetY.value > 0f) {
-                if (dragOffsetY.value >= dismissDownThresholdPx || available.y > FLING_DISMISS_VELOCITY_PX) {
+            if (dragOffsetY.floatValue > 0f) {
+                if (dragOffsetY.floatValue >= dismissDownThresholdPx || available.y > FLING_DISMISS_VELOCITY_PX) {
                     onDismissProvider().invoke()
                 } else {
-                    dragOffsetY.animateTo(0f, NicheeMotion.SnapBackSpring)
+                    animateVerticalToZero()
                 }
                 return available
             }
@@ -152,45 +156,77 @@ class DismissibleOverlaySheetState internal constructor(
     }
 
     internal fun snapVertical(deltaY: Float, allowUpwardDrag: Boolean) {
-        val next = dragOffsetY.value + deltaY
-        val clamped = if (allowUpwardDrag) next else next.coerceAtLeast(0f)
-        scope.launch { dragOffsetY.snapTo(clamped) }
+        settleJobY?.cancel()
+        val next = dragOffsetY.floatValue + deltaY
+        dragOffsetY.floatValue = if (allowUpwardDrag) next else next.coerceAtLeast(0f)
     }
 
     internal fun settleVertical(
         allowUpwardDrag: Boolean,
         onSwipeUpTriggered: (() -> Unit)?,
     ) {
-        val current = dragOffsetY.value
+        val current = dragOffsetY.floatValue
         when {
             current >= dismissDownThresholdPx -> onDismissProvider().invoke()
             allowUpwardDrag && onSwipeUpTriggered != null && current <= -swipeUpThresholdPx -> {
                 onSwipeUpTriggered()
-                scope.launch { dragOffsetY.animateTo(0f, NicheeMotion.SnapBackSpring) }
+                launchSnapBackY()
             }
-            else -> scope.launch { dragOffsetY.animateTo(0f, NicheeMotion.SnapBackSpring) }
+            else -> launchSnapBackY()
         }
     }
 
     internal fun cancelVertical() {
-        scope.launch { dragOffsetY.animateTo(0f, NicheeMotion.SnapBackSpring) }
+        launchSnapBackY()
     }
 
     internal fun snapEdge(deltaX: Float) {
-        val next = (edgeOffsetX.value + deltaX).coerceAtLeast(0f)
-        scope.launch { edgeOffsetX.snapTo(next) }
+        settleJobX?.cancel()
+        edgeOffsetX.floatValue = (edgeOffsetX.floatValue + deltaX).coerceAtLeast(0f)
     }
 
     internal fun settleEdge() {
-        if (edgeOffsetX.value >= edgeDismissThresholdPx) {
+        if (edgeOffsetX.floatValue >= edgeDismissThresholdPx) {
             onDismissProvider().invoke()
         } else {
-            scope.launch { edgeOffsetX.animateTo(0f, NicheeMotion.SnapBackSpring) }
+            launchSnapBackX()
         }
     }
 
     internal fun cancelEdge() {
-        scope.launch { edgeOffsetX.animateTo(0f, NicheeMotion.SnapBackSpring) }
+        launchSnapBackX()
+    }
+
+    private fun launchSnapBackY() {
+        settleJobY?.cancel()
+        settleJobY = scope.launch { animateVerticalToZero() }
+    }
+
+    private suspend fun animateVerticalToZero() {
+        val start = dragOffsetY.floatValue
+        if (start == 0f) return
+        animate(
+            initialValue = start,
+            targetValue = 0f,
+            animationSpec = NicheeMotion.SnapBackSpring,
+        ) { value, _ ->
+            dragOffsetY.floatValue = value
+        }
+    }
+
+    private fun launchSnapBackX() {
+        settleJobX?.cancel()
+        settleJobX = scope.launch {
+            val start = edgeOffsetX.floatValue
+            if (start == 0f) return@launch
+            animate(
+                initialValue = start,
+                targetValue = 0f,
+                animationSpec = NicheeMotion.SnapBackSpring,
+            ) { value, _ ->
+                edgeOffsetX.floatValue = value
+            }
+        }
     }
 }
 
@@ -259,42 +295,45 @@ fun DismissibleOverlaySheet(
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
+        val downSpan = (state.dismissDownThresholdPx * DISMISS_PROGRESS_MULTIPLIER).coerceAtLeast(1f)
+        val edgeSpan = (state.edgeDismissThresholdPx * DISMISS_PROGRESS_MULTIPLIER).coerceAtLeast(1f)
+
         // Dimming backdrop fades cleanly as the card moves away to reveal the previous screen
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val transform = computeSheetDragTransform(
-                        offsetYPx = state.dragOffsetY.value,
-                        offsetXPx = state.edgeOffsetX.value,
-                        dismissDownThresholdPx = state.dismissDownThresholdPx,
-                        edgeDismissThresholdPx = state.edgeDismissThresholdPx,
+                    val y = state.dragOffsetY.floatValue
+                    val x = state.edgeOffsetX.floatValue
+                    val progress = maxOf(
+                        (y.coerceAtLeast(0f) / downSpan).coerceIn(0f, 1f),
+                        (x.coerceAtLeast(0f) / edgeSpan).coerceIn(0f, 1f),
                     )
-                    alpha = transform.scrimAlpha
+                    alpha = (1f - progress) * MAX_SCRIM_ALPHA
                 }
                 .background(Color.Black),
         )
 
-        // 100% opaque surface with GPU-phase transform and dynamic corner rounding
+        // 100% opaque surface with GPU-phase transform and quantized cached corner shapes (0 allocations/frame)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val y = state.dragOffsetY.value
-                    val x = state.edgeOffsetX.value
-                    val transform = computeSheetDragTransform(
-                        offsetYPx = y,
-                        offsetXPx = x,
-                        dismissDownThresholdPx = state.dismissDownThresholdPx,
-                        edgeDismissThresholdPx = state.edgeDismissThresholdPx,
+                    val y = state.dragOffsetY.floatValue
+                    val x = state.edgeOffsetX.floatValue
+                    val progress = maxOf(
+                        (y.coerceAtLeast(0f) / downSpan).coerceIn(0f, 1f),
+                        (x.coerceAtLeast(0f) / edgeSpan).coerceIn(0f, 1f),
                     )
+                    val scale = 1f - progress * MAX_DRAG_SCALE_REDUCTION
                     translationY = if (y > 0f) y else y * UPWARD_DRAG_DAMPING
                     translationX = x
-                    scaleX = transform.scale
-                    scaleY = transform.scale
-                    val cornerPx = transform.cornerRadiusDp.dp.toPx()
-                    if (cornerPx > 0.5f) {
-                        shape = RoundedCornerShape(cornerPx)
+                    scaleX = scale
+                    scaleY = scale
+                    val bucket = (progress * MAX_CORNER_SHAPE_BUCKETS).roundToInt()
+                        .coerceIn(0, MAX_CORNER_SHAPE_BUCKETS)
+                    if (bucket > 0) {
+                        shape = CACHED_CORNER_SHAPES[bucket]
                         clip = true
                     } else {
                         clip = false
@@ -337,3 +376,7 @@ private const val MAX_SCRIM_ALPHA = 0.72f
 private const val UPWARD_DRAG_DAMPING = 0.25f
 private const val LEFT_EDGE_STRIP_WIDTH_DP = 34
 private const val FLING_DISMISS_VELOCITY_PX = 900f
+private const val MAX_CORNER_SHAPE_BUCKETS = 28
+private val CACHED_CORNER_SHAPES: Array<RoundedCornerShape> = Array(MAX_CORNER_SHAPE_BUCKETS + 1) { dp ->
+    RoundedCornerShape(dp.dp)
+}

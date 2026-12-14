@@ -16,8 +16,12 @@ import com.namnh.nichee.domain.LyricsParser
 import com.namnh.nichee.domain.LyricsSyncTier
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.util.Collections
+import kotlin.coroutines.coroutineContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -50,10 +54,18 @@ class LyricsRepository(
     private val preferences: LibraryPreferences,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    private val negativeLookupIds = Collections.synchronizedSet(HashSet<Long>())
+
     suspend fun loadLyrics(
         track: Track,
         forceRefresh: Boolean = false,
     ): LyricsDocument? = withContext(ioDispatcher) {
+        if (forceRefresh) {
+            negativeLookupIds.remove(track.id)
+        } else if (track.id in negativeLookupIds) {
+            return@withContext null
+        }
+
         // 1. Room cache (instant & offline)
         if (!forceRefresh) {
             lyricsDao.getByTrackId(track.id)?.let { cached ->
@@ -62,6 +74,7 @@ class LyricsRepository(
         }
 
         // 2. Sidecar .lrc next to audio file (100% offline, read-only)
+        coroutineContext.ensureActive()
         readLocalSidecarLrc(track)?.let { raw ->
             LyricsParser.parse(raw, "Local .lrc")?.let { doc ->
                 saveToCache(track.id, doc)
@@ -70,6 +83,7 @@ class LyricsRepository(
         }
 
         // 3. Embedded FLAC lyrics tag (100% offline, read-only)
+        coroutineContext.ensureActive()
         readEmbeddedFlacLyrics(track)?.let { raw ->
             LyricsParser.parse(raw, "Tag FLAC")?.let { doc ->
                 saveToCache(track.id, doc)
@@ -85,10 +99,12 @@ class LyricsRepository(
         var bestDoc: LyricsDocument? = null
 
         // 4a. LRCLIB exact match, then fuzzy search with cleaned edition title
+        coroutineContext.ensureActive()
         bestDoc = fetchFromLrcLib(track)
 
         // 4b. NetEase YRC upgrade/fallback (if enabled and we don't yet have WORD_SYNCED)
         if (neteaseEnabled && bestDoc?.tier != LyricsSyncTier.WORD_SYNCED) {
+            coroutineContext.ensureActive()
             val neteaseDoc = fetchFromNetEase(track)
             if (neteaseDoc != null) {
                 if (bestDoc == null || neteaseDoc.tier.ordinal < bestDoc.tier.ordinal) {
@@ -97,7 +113,12 @@ class LyricsRepository(
             }
         }
 
-        bestDoc?.let { saveToCache(track.id, it) }
+        coroutineContext.ensureActive()
+        if (bestDoc != null) {
+            saveToCache(track.id, bestDoc)
+        } else {
+            negativeLookupIds.add(track.id)
+        }
         bestDoc
     }
 
@@ -117,6 +138,7 @@ class LyricsRepository(
     suspend fun applyManualCandidate(trackId: Long, candidate: LyricsCandidate): LyricsDocument? =
         withContext(ioDispatcher) {
             val doc = LyricsParser.parse(candidate.rawContent, candidate.source) ?: return@withContext null
+            negativeLookupIds.remove(trackId)
             saveToCache(trackId, doc)
             doc
         }
@@ -344,8 +366,9 @@ class LyricsRepository(
                 extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
             }
             if (conn.responseCode in 200..299) {
-                conn.inputStream.bufferedReader().use { it.readText() }
+                conn.inputStream.use { readBoundedUtf8(it, MAX_HTTP_RESPONSE_BYTES) }
             } else {
+                conn.errorStream?.close()
                 null
             }
         } catch (e: Exception) {
@@ -354,6 +377,19 @@ class LyricsRepository(
         } finally {
             conn?.disconnect()
         }
+    }
+
+    private fun readBoundedUtf8(stream: java.io.InputStream, maxBytes: Int): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(4096)
+        var total = 0
+        while (total < maxBytes) {
+            val read = stream.read(buf, 0, minOf(buf.size, maxBytes - total))
+            if (read <= 0) break
+            out.write(buf, 0, read)
+            total += read
+        }
+        return out.toString("UTF-8")
     }
 
     private fun httpGetJsonObject(
@@ -374,6 +410,7 @@ class LyricsRepository(
 
     companion object {
         private const val TAG = "LyricsRepository"
+        private const val MAX_HTTP_RESPONSE_BYTES = 512 * 1024
         private const val LRCLIB_BASE = "https://lrclib.net"
         private const val USER_AGENT = "nichee/1.0.0 (https://github.com/namtit2932k/nichee)"
         private val NETEASE_HEADERS = mapOf(

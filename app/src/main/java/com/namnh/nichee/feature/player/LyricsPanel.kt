@@ -1,5 +1,6 @@
 package com.namnh.nichee.feature.player
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -41,19 +42,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +64,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -84,6 +88,7 @@ import com.namnh.nichee.core.ui.rememberDismissibleOverlaySheetState
 import com.namnh.nichee.core.ui.sheetVerticalDismissDrag
 import com.namnh.nichee.data.lyrics.LyricsCandidate
 import com.namnh.nichee.domain.AudioTextFormatter
+import com.namnh.nichee.domain.LyricLine
 import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.domain.LyricsParser
 import com.namnh.nichee.domain.LyricsSyncTier
@@ -91,6 +96,9 @@ import com.namnh.nichee.playback.PlaybackPositionState
 import com.namnh.nichee.playback.PlaybackUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -118,16 +126,51 @@ fun LyricsPanel(
     val listState = rememberLazyListState()
     val sheetState = rememberDismissibleOverlaySheetState(onDismiss = onDismiss)
 
-    val livePosition by positionStateFlow.collectAsStateWithLifecycle()
-    val positionMs = livePosition.positionMs
-    val activeLineIndex = remember(document, positionMs) {
-        document?.findActiveLineIndex(positionMs) ?: -1
+    // Derive activeLineIndex upstream with distinctUntilChanged so LyricsPanel only recomposes
+    // when the active lyric line actually advances (not 4 times per second).
+    val activeLineIndexFlow = remember(document, positionStateFlow) {
+        if (document == null || document.tier == LyricsSyncTier.PLAIN) {
+            flowOf(-1)
+        } else {
+            positionStateFlow
+                .map { pos -> document.findActiveLineIndex(pos.positionMs) }
+                .distinctUntilChanged()
+        }
+    }
+    val initialActiveLine = remember(document) {
+        if (document == null || document.tier == LyricsSyncTier.PLAIN) {
+            -1
+        } else {
+            document.findActiveLineIndex(positionStateFlow.value.positionMs)
+        }
+    }
+    val activeLineIndex by activeLineIndexFlow.collectAsStateWithLifecycle(initialValue = initialActiveLine)
+
+    // Respect manual user scrolling: pause auto-scroll while dragging and for 3s after release.
+    var lastUserScrollElapsedMs by remember { mutableLongStateOf(0L) }
+    var hasInitialScrolled by remember(document) { mutableStateOf(false) }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { inProgress ->
+                if (inProgress) {
+                    lastUserScrollElapsedMs = SystemClock.elapsedRealtime()
+                }
+            }
     }
 
     LaunchedEffect(activeLineIndex, document) {
         if (document != null && document.tier != LyricsSyncTier.PLAIN && activeLineIndex >= 0) {
             val target = (activeLineIndex - 2).coerceAtLeast(0)
-            listState.animateScrollToItem(target)
+            if (!hasInitialScrolled) {
+                hasInitialScrolled = true
+                listState.scrollToItem(target)
+            } else if (!listState.isScrollInProgress &&
+                SystemClock.elapsedRealtime() - lastUserScrollElapsedMs >= USER_SCROLL_AUTOSCROLL_PAUSE_MS
+            ) {
+                listState.animateScrollToItem(target)
+            }
         }
     }
 
@@ -280,6 +323,7 @@ fun LyricsPanel(
                                 itemsIndexed(
                                     items = document.lines,
                                     key = { idx, line -> "${idx}_${line.startMs}" },
+                                    contentType = { _, _ -> "lyric_line" },
                                 ) { index, line ->
                                     val isSynced = document.tier != LyricsSyncTier.PLAIN
                                     val isActive = isSynced && index == activeLineIndex
@@ -291,7 +335,7 @@ fun LyricsPanel(
                                         isPast -> 0.46f
                                         else -> 0.34f
                                     }
-                                    val animatedAlpha by animateFloatAsState(
+                                    val animatedAlphaState = animateFloatAsState(
                                         targetValue = targetAlpha,
                                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                                         label = "lyric_line_alpha",
@@ -310,31 +354,12 @@ fun LyricsPanel(
                                         .padding(vertical = 2.dp)
 
                                     if (isActive && document.tier == LyricsSyncTier.WORD_SYNCED && line.words.isNotEmpty()) {
-                                        val activeWordIdx = document.findActiveWordIndex(index, positionMs)
-                                        val annotated = buildAnnotatedString {
-                                            line.words.forEachIndexed { wIdx, word ->
-                                                val wordColor = when {
-                                                    wIdx <= activeWordIdx -> activeInk
-                                                    else -> activeInk.copy(alpha = 0.38f)
-                                                }
-                                                withStyle(
-                                                    SpanStyle(
-                                                        color = wordColor,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                    ),
-                                                ) {
-                                                    append(word.text)
-                                                }
-                                            }
-                                        }
-                                        Text(
-                                            text = annotated,
-                                            style = MaterialTheme.typography.headlineMedium.copy(
-                                                fontSize = 26.sp,
-                                                lineHeight = 35.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                            ),
-                                            textAlign = TextAlign.Start,
+                                        WordSyncedLyricLine(
+                                            document = document,
+                                            lineIndex = index,
+                                            line = line,
+                                            positionStateFlow = positionStateFlow,
+                                            activeInk = activeInk,
                                             modifier = rowModifier,
                                         )
                                     } else {
@@ -345,9 +370,11 @@ fun LyricsPanel(
                                                 lineHeight = if (isSynced) 34.sp else 30.sp,
                                                 fontWeight = FontWeight.Bold,
                                             ),
-                                            color = activeInk.copy(alpha = animatedAlpha),
+                                            color = activeInk,
                                             textAlign = TextAlign.Start,
-                                            modifier = rowModifier,
+                                            modifier = rowModifier.graphicsLayer {
+                                                alpha = animatedAlphaState.value
+                                            },
                                         )
                                     }
                                 }
@@ -359,7 +386,7 @@ fun LyricsPanel(
                 // Compact bottom playback bar with slim scrubber (also swipe-down dismissible)
                 LyricsPlaybackBar(
                     playbackState = playbackState,
-                    livePosition = livePosition,
+                    positionStateFlow = positionStateFlow,
                     accentColor = MaterialTheme.colorScheme.primary,
                     onAccentColor = MaterialTheme.colorScheme.onPrimary,
                     compact = isCompactHeight,
@@ -388,9 +415,55 @@ fun LyricsPanel(
 }
 
 @Composable
+private fun WordSyncedLyricLine(
+    document: LyricsDocument,
+    lineIndex: Int,
+    line: LyricLine,
+    positionStateFlow: StateFlow<PlaybackPositionState>,
+    activeInk: Color,
+    modifier: Modifier = Modifier,
+) {
+    val activeWordFlow = remember(document, lineIndex, positionStateFlow) {
+        positionStateFlow
+            .map { pos -> document.findActiveWordIndex(lineIndex, pos.positionMs) }
+            .distinctUntilChanged()
+    }
+    val initialWordIdx = remember(document, lineIndex) {
+        document.findActiveWordIndex(lineIndex, positionStateFlow.value.positionMs)
+    }
+    val activeWordIdx by activeWordFlow.collectAsStateWithLifecycle(initialValue = initialWordIdx)
+    val annotated = remember(line, activeWordIdx, activeInk) {
+        buildAnnotatedString {
+            line.words.forEachIndexed { wIdx, word ->
+                val wordColor = if (wIdx <= activeWordIdx) activeInk else activeInk.copy(alpha = 0.38f)
+                withStyle(
+                    SpanStyle(
+                        color = wordColor,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                ) {
+                    append(word.text)
+                }
+            }
+        }
+    }
+    // Identical typography metrics (25sp / 34sp / Bold) to inactive lines prevent vertical layout jump.
+    Text(
+        text = annotated,
+        style = MaterialTheme.typography.headlineMedium.copy(
+            fontSize = 25.sp,
+            lineHeight = 34.sp,
+            fontWeight = FontWeight.Bold,
+        ),
+        textAlign = TextAlign.Start,
+        modifier = modifier,
+    )
+}
+
+@Composable
 private fun LyricsPlaybackBar(
     playbackState: PlaybackUiState,
-    livePosition: PlaybackPositionState,
+    positionStateFlow: StateFlow<PlaybackPositionState>,
     accentColor: Color,
     onAccentColor: Color,
     onTogglePlayPause: () -> Unit,
@@ -398,7 +471,9 @@ private fun LyricsPlaybackBar(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
-    val barDuration = playbackState.durationMs.takeIf { it > 0L } ?: livePosition.durationMs
+    val barDuration = playbackState.durationMs.takeIf { it > 0L }
+        ?: playbackState.currentTrack?.durationMs
+        ?: 0L
     if (compact) {
         Row(
             modifier = modifier
@@ -409,9 +484,8 @@ private fun LyricsPlaybackBar(
         ) {
             SlimLyricsProgressBar(
                 trackId = playbackState.currentTrack?.id ?: 0L,
-                positionMs = livePosition.positionMs,
-                positionUpdatedAtElapsedMs = livePosition.updatedAtElapsedMs,
-                durationMs = barDuration,
+                positionStateFlow = positionStateFlow,
+                fallbackDurationMs = barDuration,
                 isPlaying = playbackState.isPlaying,
                 accentColor = accentColor,
                 onSeekTo = onSeekTo,
@@ -437,9 +511,8 @@ private fun LyricsPlaybackBar(
     ) {
         SlimLyricsProgressBar(
             trackId = playbackState.currentTrack?.id ?: 0L,
-            positionMs = livePosition.positionMs,
-            positionUpdatedAtElapsedMs = livePosition.updatedAtElapsedMs,
-            durationMs = barDuration,
+            positionStateFlow = positionStateFlow,
+            fallbackDurationMs = barDuration,
             isPlaying = playbackState.isPlaying,
             accentColor = accentColor,
             onSeekTo = onSeekTo,
@@ -463,22 +536,20 @@ private fun LyricsPlaybackBar(
 @Composable
 private fun SlimLyricsProgressBar(
     trackId: Long,
-    positionMs: Long,
-    positionUpdatedAtElapsedMs: Long,
-    durationMs: Long,
+    positionStateFlow: StateFlow<PlaybackPositionState>,
+    fallbackDurationMs: Long,
     isPlaying: Boolean,
     accentColor: Color,
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val safeDuration = durationMs.coerceAtLeast(1L)
+    val safeDuration = fallbackDurationMs.coerceAtLeast(1L)
     var isDragging by remember(trackId) { mutableStateOf(false) }
     var dragFraction by remember(trackId) { mutableFloatStateOf(0f) }
     val clock = rememberSmoothPlaybackClock(
         trackId = trackId,
-        positionMs = positionMs,
-        positionUpdatedAtElapsedMs = positionUpdatedAtElapsedMs,
-        durationMs = safeDuration,
+        positionStateFlow = positionStateFlow,
+        fallbackDurationMs = safeDuration,
         isPlaying = isPlaying,
         isUserScrubbing = isDragging,
         resetOnTrackChange = true,
@@ -487,18 +558,7 @@ private fun SlimLyricsProgressBar(
     val latestDuration by rememberUpdatedState(safeDuration)
     val latestOnSeekTo by rememberUpdatedState(onSeekTo)
 
-    val displaySecond by remember(trackId, safeDuration) {
-        derivedStateOf {
-            val ms = if (isDragging) {
-                (dragFraction * safeDuration).toLong().coerceIn(0L, safeDuration)
-            } else {
-                smoothPosState.doubleValue.toLong().coerceIn(0L, safeDuration)
-            }
-            ms / 1_000L
-        }
-    }
-
-    val thumbRadiusFactor by animateFloatAsState(
+    val thumbRadiusFactorState = animateFloatAsState(
         targetValue = if (isDragging) 1.35f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "slim_bar_thumb",
@@ -554,7 +614,7 @@ private fun SlimLyricsProgressBar(
             val centerY = size.height / 2f
             val corner = CornerRadius(trackHeight / 2f, trackHeight / 2f)
             val thumbBaseRadius = 5.dp.toPx()
-            val thumbRadius = thumbBaseRadius * thumbRadiusFactor
+            val thumbRadius = thumbBaseRadius * thumbRadiusFactorState.value
             val trackLeft = thumbBaseRadius
             val trackRight = (size.width - thumbBaseRadius).coerceAtLeast(trackLeft)
             val trackWidth = (trackRight - trackLeft).coerceAtLeast(1f)
@@ -582,23 +642,54 @@ private fun SlimLyricsProgressBar(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = AudioTextFormatter.formatDuration(displaySecond * 1_000L),
-                style = MaterialTheme.typography.labelSmall,
-                color = accentColor.copy(alpha = 0.68f),
-            )
-            Text(
-                text = AudioTextFormatter.formatDuration(durationMs),
-                style = MaterialTheme.typography.labelSmall,
-                color = accentColor.copy(alpha = 0.68f),
-            )
-        }
+        SlimLyricsTimeRow(
+            smoothPosState = smoothPosState,
+            isDragging = isDragging,
+            dragFraction = dragFraction,
+            safeDurationMs = safeDuration,
+            totalDurationMs = fallbackDurationMs,
+            accentColor = accentColor,
+        )
     }
 }
+
+@Composable
+private fun SlimLyricsTimeRow(
+    smoothPosState: State<Double>,
+    isDragging: Boolean,
+    dragFraction: Float,
+    safeDurationMs: Long,
+    totalDurationMs: Long,
+    accentColor: Color,
+) {
+    val displaySecond by remember(safeDurationMs, isDragging) {
+        derivedStateOf {
+            val ms = if (isDragging) {
+                (dragFraction * safeDurationMs).toLong().coerceIn(0L, safeDurationMs)
+            } else {
+                smoothPosState.value.toLong().coerceIn(0L, safeDurationMs)
+            }
+            ms / 1_000L
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = AudioTextFormatter.formatDuration(displaySecond * 1_000L),
+            style = MaterialTheme.typography.labelSmall,
+            color = accentColor.copy(alpha = 0.68f),
+        )
+        Text(
+            text = AudioTextFormatter.formatDuration(totalDurationMs),
+            style = MaterialTheme.typography.labelSmall,
+            color = accentColor.copy(alpha = 0.68f),
+        )
+    }
+}
+
+private const val USER_SCROLL_AUTOSCROLL_PAUSE_MS = 3_000L
 
 @Composable
 private fun ManualLyricsSearchDialog(
@@ -686,7 +777,7 @@ private fun ManualLyricsSearchDialog(
                                 .fillMaxWidth()
                                 .heightIn(max = 280.dp),
                         ) {
-                            items(results, key = { it.id }) { item ->
+                            items(results, key = { it.id }, contentType = { "lyric_candidate" }) { item ->
                                 val tierTag = when (item.tier) {
                                     LyricsSyncTier.WORD_SYNCED -> stringResource(R.string.lyrics_tier_word)
                                     LyricsSyncTier.LINE_SYNCED -> stringResource(R.string.lyrics_tier_line)

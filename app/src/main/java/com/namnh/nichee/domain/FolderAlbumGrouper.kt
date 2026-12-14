@@ -4,6 +4,7 @@ import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.model.FolderTreeContent
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.data.scanner.PathNormalizer
 
 /**
  * Core folder-to-album grouper implementing all rules from PROJECT.md.
@@ -54,39 +55,46 @@ object FolderAlbumGrouper {
         val currentSegments = splitSegments(normCurrent)
 
         // Step 1: Collect tracks under currentFolder and fold CD1/Disc 2 subfolders into parent (Rule 5).
+        // Memoize path normalization & disc-folder folding per unique relativeFolderPath (~14x faster on 10k tracks).
         val groupedEntries = LinkedHashMap<String, MutableList<TrackWithDisc>>()
         val relSegmentsByFolder = HashMap<String, List<String>>()
+        val folderResolutionCache = HashMap<String, FolderAlbumResolution?>(256)
 
         for (track in tracks) {
-            val trackFolder = normalizePath(track.relativeFolderPath)
-            val trackSegments = splitSegments(trackFolder)
-            if (!startsWithSegments(trackSegments, currentSegments)) continue
-
-            var relSegments = trackSegments.drop(currentSegments.size)
-            var inferredDiscFromFolder = 0
-            if (relSegments.size >= 2) {
-                val discMatch = matchDiscFolderNumber(relSegments.last())
-                if (discMatch != null) {
-                    inferredDiscFromFolder = discMatch
-                    relSegments = relSegments.dropLast(1)
+            val resolved = folderResolutionCache.getOrPut(track.relativeFolderPath) {
+                val trackFolder = PathNormalizer.normalizeRelativePath(track.relativeFolderPath)
+                val trackSegments = splitSegments(trackFolder)
+                if (!startsWithSegments(trackSegments, currentSegments)) {
+                    null
+                } else {
+                    var relSegments = trackSegments.drop(currentSegments.size)
+                    var inferredDiscFromFolder = 0
+                    if (relSegments.size >= 2) {
+                        val discMatch = matchDiscFolderNumber(relSegments.last())
+                        if (discMatch != null) {
+                            inferredDiscFromFolder = discMatch
+                            relSegments = relSegments.dropLast(1)
+                        }
+                    } else if (relSegments.size == 1 && currentSegments.isNotEmpty()) {
+                        val discMatch = matchDiscFolderNumber(relSegments.last())
+                        if (discMatch != null) {
+                            inferredDiscFromFolder = discMatch
+                            relSegments = emptyList()
+                        }
+                    }
+                    val albumFolderPath = (currentSegments + relSegments).joinToString("/")
+                    FolderAlbumResolution(albumFolderPath, relSegments, inferredDiscFromFolder)
                 }
-            } else if (relSegments.size == 1 && currentSegments.isNotEmpty()) {
-                val discMatch = matchDiscFolderNumber(relSegments.last())
-                if (discMatch != null) {
-                    inferredDiscFromFolder = discMatch
-                    relSegments = emptyList()
-                }
-            }
+            } ?: continue
 
-            val albumFolderPath = (currentSegments + relSegments).joinToString("/")
             val effectiveDisc = when {
                 track.discNumber > 0 -> track.discNumber
-                inferredDiscFromFolder > 0 -> inferredDiscFromFolder
+                resolved.inferredDisc > 0 -> resolved.inferredDisc
                 else -> 0
             }
-            groupedEntries.getOrPut(albumFolderPath) { ArrayList() }
+            groupedEntries.getOrPut(resolved.albumFolderPath) { ArrayList() }
                 .add(TrackWithDisc(track = track, effectiveDisc = effectiveDisc))
-            relSegmentsByFolder.putIfAbsent(albumFolderPath, relSegments)
+            relSegmentsByFolder.putIfAbsent(resolved.albumFolderPath, resolved.relSegments)
         }
 
         if (groupedEntries.isEmpty()) return emptyList()
@@ -235,43 +243,57 @@ object FolderAlbumGrouper {
         val directTracks = ArrayList<TrackWithDisc>()
         val childTrackBuckets = LinkedHashMap<String, MutableList<Track>>()
         val childDisplayName = HashMap<String, String>()
+        val childAlbumFolders = HashMap<String, HashSet<String>>()
+        val childDurations = HashMap<String, Long>()
+        val folderTreeCache = HashMap<String, TreeFolderResolution?>(256)
 
         for (track in tracks) {
-            val trackSegments = splitSegments(normalizePath(track.relativeFolderPath))
-            if (!startsWithSegments(trackSegments, currentSegments)) continue
+            val resolved = folderTreeCache.getOrPut(track.relativeFolderPath) {
+                val trackSegments = splitSegments(PathNormalizer.normalizeRelativePath(track.relativeFolderPath))
+                if (!startsWithSegments(trackSegments, currentSegments)) {
+                    null
+                } else {
+                    val relSegments = trackSegments.drop(currentSegments.size)
+                    if (relSegments.isEmpty()) {
+                        TreeFolderResolution(isDirect = true, childName = "", childKey = "", foldedAlbumKey = "")
+                    } else {
+                        val childName = relSegments[0]
+                        val folded = if (trackSegments.size > currentSegments.size + 1 &&
+                            matchDiscFolderNumber(trackSegments.last()) != null
+                        ) {
+                            trackSegments.dropLast(1).joinToString("/").lowercase()
+                        } else {
+                            trackSegments.joinToString("/").lowercase()
+                        }
+                        TreeFolderResolution(
+                            isDirect = false,
+                            childName = childName,
+                            childKey = childName.lowercase(),
+                            foldedAlbumKey = folded,
+                        )
+                    }
+                }
+            } ?: continue
 
-            val relSegments = trackSegments.drop(currentSegments.size)
-            if (relSegments.isEmpty()) {
+            if (resolved.isDirect) {
                 directTracks.add(TrackWithDisc(track = track, effectiveDisc = track.discNumber))
             } else {
-                val childName = relSegments[0]
-                val childKey = childName.lowercase()
-                childDisplayName.putIfAbsent(childKey, childName)
-                childTrackBuckets.getOrPut(childKey) { ArrayList() }.add(track)
+                childDisplayName.putIfAbsent(resolved.childKey, resolved.childName)
+                childTrackBuckets.getOrPut(resolved.childKey) { ArrayList() }.add(track)
+                childAlbumFolders.getOrPut(resolved.childKey) { HashSet() }.add(resolved.foldedAlbumKey)
+                childDurations[resolved.childKey] = (childDurations[resolved.childKey] ?: 0L) + track.durationMs
             }
         }
 
         val subfolders = childTrackBuckets.entries.map { (key, bucket) ->
             val name = childDisplayName[key] ?: key
             val childPath = (currentSegments + name).joinToString("/")
-            val albumFolders = HashSet<String>()
-            var totalDuration = 0L
-            for (t in bucket) {
-                totalDuration += t.durationMs
-                val segs = splitSegments(normalizePath(t.relativeFolderPath))
-                val folded = if (segs.size > currentSegments.size + 1 && matchDiscFolderNumber(segs.last()) != null) {
-                    segs.dropLast(1).joinToString("/").lowercase()
-                } else {
-                    segs.joinToString("/").lowercase()
-                }
-                albumFolders.add(folded)
-            }
             FolderNode(
                 path = childPath,
                 name = name,
                 trackCount = bucket.size,
-                albumCount = albumFolders.size,
-                totalDurationMs = totalDuration,
+                albumCount = childAlbumFolders[key]?.size ?: 0,
+                totalDurationMs = childDurations[key] ?: 0L,
                 coverTrackUri = bucket.firstOrNull()?.contentUri,
             )
         }.sortedWith { a, b -> NaturalSort.compare(a.name, b.name) }
@@ -360,12 +382,6 @@ object FolderAlbumGrouper {
             }
         }
     }
-
-    /**
-     * Rule 7: Sort tracks inside an album by disc, track number; missing tag falls back to filename.
-     */
-    fun sortTracks(tracks: List<Track>): List<Track> =
-        sortAlbumTracks(tracks.map { TrackWithDisc(it, it.discNumber) })
 
     private fun sortAlbumTracks(items: List<TrackWithDisc>): List<Track> {
         val hasAnyDisc = items.any { it.effectiveDisc > 0 }
@@ -483,10 +499,7 @@ object FolderAlbumGrouper {
     }
 
     private fun normalizePath(path: String): String =
-        path.replace('\\', '/')
-            .split('/')
-            .filter { it.isNotBlank() && it != "." }
-            .joinToString("/")
+        PathNormalizer.normalizeRelativePath(path)
 
     private fun splitSegments(normalizedPath: String): List<String> =
         if (normalizedPath.isEmpty()) emptyList() else normalizedPath.split('/')
@@ -502,5 +515,18 @@ object FolderAlbumGrouper {
     private data class TrackWithDisc(
         val track: Track,
         val effectiveDisc: Int,
+    )
+
+    private class FolderAlbumResolution(
+        val albumFolderPath: String,
+        val relSegments: List<String>,
+        val inferredDisc: Int,
+    )
+
+    private class TreeFolderResolution(
+        val isDirect: Boolean,
+        val childName: String,
+        val childKey: String,
+        val foldedAlbumKey: String,
     )
 }

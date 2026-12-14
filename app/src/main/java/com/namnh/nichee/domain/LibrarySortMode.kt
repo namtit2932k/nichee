@@ -87,13 +87,12 @@ object LibrarySorter {
                 .thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
         )
         LibrarySortMode.YEAR_DESC -> groups.sortedWith(
-            compareByDescending<LibraryCategoryGroup> { it.tracks.maxOfOrNull { t -> t.year } ?: 0 }
+            compareByDescending<LibraryCategoryGroup> { it.maxYear }
                 .thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
         )
         LibrarySortMode.YEAR_ASC -> groups.sortedWith(
-            compareBy<LibraryCategoryGroup> { grp ->
-                grp.tracks.mapNotNull { it.year.takeIf { y -> y > 0 } }.minOrNull() ?: Int.MAX_VALUE
-            }.thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
+            compareBy<LibraryCategoryGroup> { if (it.minYear > 0) it.minYear else Int.MAX_VALUE }
+                .thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
         )
     }
 }

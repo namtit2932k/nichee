@@ -9,17 +9,25 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.library.LastPlaybackSnapshot
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class PlaybackPositionState(
     val positionMs: Long = 0L,
@@ -49,19 +57,29 @@ data class PlaybackUiState(
 
 /**
  * UI-facing bridge to PlaybackService via Media3 MediaController.
- * Keeps UI decoupled from ExoPlayer and pushes full queues for gapless playback.
+ * Keeps UI decoupled from ExoPlayer, prepares large MediaItem queues off the Main thread,
+ * and stops the 250ms ticker completely whenever paused or backgrounded with no UI subscribers.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackController(
     private val context: Context,
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controller: MediaController? = null
+    private var connectJob: Job? = null
+    private var queueBuildJob: Job? = null
+    @Volatile
     private var tracksById: Map<Long, Track> = emptyMap()
     private var cachedQueueIds: List<Long> = emptyList()
     private var cachedQueueTracks: List<Track> = emptyList()
+    private var cachedTimelineCount: Int = -1
     private var catalogVersion: Long = 0L
     private var cachedCatalogVersion: Long = -1L
-    private var hasRestoredSession = false
+
+    @Volatile
+    var hasRestoredSession: Boolean = false
+        private set
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -72,19 +90,20 @@ class PlaybackController(
     val positionState: StateFlow<PlaybackPositionState> = _positionState.asStateFlow()
 
     init {
-        connect()
+        ensureConnected()
         observeDiagnostics()
-        startPositionTicker()
+        startSmartPositionTicker()
     }
 
-    private fun connect() {
-        scope.launch {
+    private fun ensureConnected() {
+        if (controller != null || connectJob?.isActive == true) return
+        connectJob = scope.launch {
             try {
                 val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
                 val mediaController = MediaController.Builder(context, token).buildAsync().await()
                 controller = mediaController
                 mediaController.addListener(controllerListener)
-                syncFromController()
+                syncFromController(checkQueueItems = true)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to connect MediaController", e)
             }
@@ -94,57 +113,95 @@ class PlaybackController(
     private fun observeDiagnostics() {
         scope.launch {
             PlaybackDiagnosticsStore.audioOutputInfo.collect { info ->
-                _state.update { it.copy(audioOutputInfo = info) }
+                _state.update { if (it.audioOutputInfo == info) it else it.copy(audioOutputInfo = info) }
             }
         }
     }
 
-    private fun startPositionTicker() {
+    /**
+     * Polls ExoPlayer position at 250ms ONLY while actively playing AND at least one UI leaf
+     * is observing [positionState]. Uses 0 CPU / 0 Main-looper wakeups when paused or screen-off.
+     */
+    private fun startSmartPositionTicker() {
         scope.launch {
-            while (isActive) {
-                val c = controller
-                if (c != null && c.isPlaying) {
-                    val now = SystemClock.elapsedRealtime()
-                    val trackDuration = _state.value.currentTrack?.durationMs?.takeIf { d -> d > 0L }
-                        ?: c.duration.takeIf { d -> d > 0L }
-                        ?: 0L
-                    _positionState.value = PlaybackPositionState(
-                        positionMs = c.currentPosition.coerceAtLeast(0L),
-                        updatedAtElapsedMs = now,
-                        durationMs = trackDuration,
-                    )
-                }
-                delay(POSITION_POLL_MS)
+            combine(
+                _state.map { it.isPlaying }.distinctUntilChanged(),
+                _positionState.subscriptionCount.map { it > 0 }.distinctUntilChanged(),
+            ) { playing, hasSubscribers ->
+                playing && hasSubscribers
             }
+                .distinctUntilChanged()
+                .collectLatest { shouldPoll ->
+                    if (!shouldPoll) return@collectLatest
+                    while (isActive) {
+                        val c = controller
+                        if (c != null && c.isPlaying) {
+                            val now = SystemClock.elapsedRealtime()
+                            val trackDuration = _state.value.currentTrack?.durationMs?.takeIf { d -> d > 0L }
+                                ?: c.duration.takeIf { d -> d > 0L }
+                                ?: 0L
+                            _positionState.value = PlaybackPositionState(
+                                positionMs = c.currentPosition.coerceAtLeast(0L),
+                                updatedAtElapsedMs = now,
+                                durationMs = trackDuration,
+                            )
+                        }
+                        delay(POSITION_POLL_MS)
+                    }
+                }
         }
     }
 
     fun updateTrackCatalog(tracks: List<Track>) {
-        tracksById = tracks.associateBy { it.id }
-        catalogVersion++
-        syncFromController()
+        scope.launch {
+            val map = withContext(defaultDispatcher) { tracks.associateBy { it.id } }
+            tracksById = map
+            catalogVersion++
+            syncFromController(checkQueueItems = true)
+        }
     }
 
     fun restoreLastSessionIfEmpty(snapshot: LastPlaybackSnapshot, tracks: List<Track>) {
         if (hasRestoredSession || tracks.isEmpty() || snapshot.queueTrackIds.isEmpty()) return
-        val c = controller ?: return
+        val c = controller ?: run {
+            ensureConnected()
+            return
+        }
         if (c.mediaItemCount > 0) {
             hasRestoredSession = true
             return
         }
-        tracksById = tracks.associateBy { it.id }
-        val resolvedQueue = snapshot.queueTrackIds.mapNotNull { tracksById[it] }
-        if (resolvedQueue.isEmpty()) return
-
         hasRestoredSession = true
-        val safeIndex = snapshot.currentIndex.coerceIn(0, resolvedQueue.lastIndex)
-        c.shuffleModeEnabled = snapshot.shuffleEnabled
-        c.repeatMode = snapshot.repeatMode
-        c.setMediaItems(resolvedQueue.map(PlaybackMediaItemMapper::toMediaItem), safeIndex, snapshot.positionMs.coerceAtLeast(0L))
-        c.prepare()
-        // Never auto-start playback on app relaunch; leave ready to resume.
-        c.pause()
-        syncFromController()
+        scope.launch {
+            val prepared = withContext(defaultDispatcher) {
+                val map = tracksById.ifEmpty { tracks.associateBy { it.id } }
+                val resolvedQueue = snapshot.queueTrackIds.mapNotNull { map[it] }
+                if (resolvedQueue.isEmpty()) {
+                    null
+                } else {
+                    Triple(
+                        map,
+                        resolvedQueue,
+                        resolvedQueue.map(PlaybackMediaItemMapper::toMediaItem),
+                    )
+                }
+            } ?: return@launch
+
+            val activeController = controller ?: return@launch
+            if (activeController.mediaItemCount > 0) return@launch
+            val (map, resolvedQueue, mediaItems) = prepared
+            if (tracksById.isEmpty()) {
+                tracksById = map
+                catalogVersion++
+            }
+            val safeIndex = snapshot.currentIndex.coerceIn(0, resolvedQueue.lastIndex)
+            activeController.shuffleModeEnabled = snapshot.shuffleEnabled
+            activeController.repeatMode = snapshot.repeatMode
+            activeController.setMediaItems(mediaItems, safeIndex, snapshot.positionMs.coerceAtLeast(0L))
+            activeController.prepare()
+            // Never auto-start playback on app relaunch; leave ready to resume.
+            activeController.pause()
+        }
     }
 
     fun playQueue(
@@ -153,23 +210,36 @@ class PlaybackController(
         shuffle: Boolean = false,
     ) {
         if (tracks.isEmpty()) return
-        val c = controller ?: return
-        val mutableMap = tracksById.toMutableMap()
-        tracks.forEach { mutableMap[it.id] = it }
-        tracksById = mutableMap
-        catalogVersion++
-
-        val safeIndex = if (shuffle) tracks.indices.random() else startIndex.coerceIn(0, tracks.lastIndex)
-        c.shuffleModeEnabled = shuffle
-        c.setMediaItems(tracks.map(PlaybackMediaItemMapper::toMediaItem), safeIndex, 0L)
-        c.prepare()
-        c.play()
-        hasRestoredSession = true
-        syncFromController()
+        if (controller == null) {
+            ensureConnected()
+            return
+        }
+        queueBuildJob?.cancel()
+        queueBuildJob = scope.launch {
+            val prepared = withContext(defaultDispatcher) {
+                val mergedMap = LinkedHashMap<Long, Track>(tracksById.size + tracks.size)
+                mergedMap.putAll(tracksById)
+                tracks.forEach { mergedMap[it.id] = it }
+                val items = tracks.map(PlaybackMediaItemMapper::toMediaItem)
+                mergedMap to items
+            }
+            val activeController = controller ?: return@launch
+            tracksById = prepared.first
+            catalogVersion++
+            val safeIndex = if (shuffle) tracks.indices.random() else startIndex.coerceIn(0, tracks.lastIndex)
+            activeController.shuffleModeEnabled = shuffle
+            activeController.setMediaItems(prepared.second, safeIndex, 0L)
+            activeController.prepare()
+            activeController.play()
+            hasRestoredSession = true
+        }
     }
 
     fun togglePlayPause() {
-        val c = controller ?: return
+        val c = controller ?: run {
+            ensureConnected()
+            return
+        }
         if (c.isPlaying) {
             c.pause()
         } else {
@@ -201,18 +271,18 @@ class PlaybackController(
     fun skipPrevious() {
         val c = controller ?: return
         if (c.currentPosition > RESTART_THRESHOLD_MS) {
-            c.seekTo(0L)
+            seekTo(0L)
         } else if (c.hasPreviousMediaItem()) {
             c.seekToPreviousMediaItem()
         } else {
-            c.seekTo(0L)
+            seekTo(0L)
         }
     }
 
     fun toggleShuffle() {
         val c = controller ?: return
         c.shuffleModeEnabled = !c.shuffleModeEnabled
-        syncFromController()
+        syncFromController(checkQueueItems = false)
     }
 
     fun cycleRepeatMode() {
@@ -222,7 +292,7 @@ class PlaybackController(
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
             else -> Player.REPEAT_MODE_OFF
         }
-        syncFromController()
+        syncFromController(checkQueueItems = false)
     }
 
     fun playQueueIndex(index: Int) {
@@ -237,7 +307,6 @@ class PlaybackController(
         val c = controller ?: return
         if (index in 0 until c.mediaItemCount) {
             c.removeMediaItem(index)
-            syncFromController()
         }
     }
 
@@ -245,43 +314,63 @@ class PlaybackController(
         val c = controller ?: return
         if (fromIndex in 0 until c.mediaItemCount && toIndex in 0 until c.mediaItemCount) {
             c.moveMediaItem(fromIndex, toIndex)
-            syncFromController()
         }
     }
 
     private val controllerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            syncFromController()
+            val timelineChanged = events.contains(Player.EVENT_TIMELINE_CHANGED)
+            syncFromController(checkQueueItems = timelineChanged)
         }
     }
 
-    private fun syncFromController() {
+    private fun syncFromController(checkQueueItems: Boolean = true) {
         val c = controller ?: return
         val count = c.mediaItemCount
-        val queueChanged = count != cachedQueueIds.size ||
+        val mustInspect = count != cachedTimelineCount ||
             cachedCatalogVersion != catalogVersion ||
-            (0 until count).any { idx ->
-                c.getMediaItemAt(idx).mediaId.toLongOrNull() != cachedQueueIds.getOrNull(idx)
-            }
-        val queueTracks = if (queueChanged) {
+            checkQueueItems
+
+        val queueTracks = if (mustInspect) {
+            // Single pass: extract IDs and check against previous cache simultaneously
             val ids = ArrayList<Long>(count)
             val resolved = ArrayList<Track>(count)
+            var changed = count != cachedTimelineCount || cachedCatalogVersion != catalogVersion
+            val map = tracksById
             for (idx in 0 until count) {
                 val id = c.getMediaItemAt(idx).mediaId.toLongOrNull() ?: continue
-                val track = tracksById[id] ?: continue
+                val track = map[id] ?: continue
+                if (!changed && cachedQueueIds.getOrNull(ids.size) != id) {
+                    changed = true
+                }
                 ids.add(id)
                 resolved.add(track)
             }
-            cachedQueueIds = ids
-            cachedQueueTracks = resolved
-            cachedCatalogVersion = catalogVersion
-            resolved
+            if (changed || ids.size != cachedQueueIds.size) {
+                cachedQueueIds = ids
+                cachedQueueTracks = resolved
+                cachedTimelineCount = count
+                cachedCatalogVersion = catalogVersion
+                resolved
+            } else {
+                cachedTimelineCount = count
+                cachedQueueTracks
+            }
         } else {
             cachedQueueTracks
         }
 
-        val currentIdx = c.currentMediaItemIndex.takeIf { it in queueTracks.indices } ?: -1
+        // Resolve currentTrack by mediaId first so missing catalog items never shift the displayed song
+        val activeMediaId = c.currentMediaItem?.mediaId?.toLongOrNull()
+        val rawIdx = c.currentMediaItemIndex
+        val currentIdx = when {
+            rawIdx in queueTracks.indices && (activeMediaId == null || queueTracks[rawIdx].id == activeMediaId) -> rawIdx
+            activeMediaId != null -> queueTracks.indexOfFirst { it.id == activeMediaId }
+            else -> -1
+        }
         val currentTrack = currentIdx.takeIf { it >= 0 }?.let { queueTracks[it] }
+            ?: activeMediaId?.let { tracksById[it] }
+
         // Prefer the Track model's known duration so track switches NEVER flash the previous track's duration
         val duration = currentTrack?.durationMs?.takeIf { it > 0L }
             ?: c.duration.takeIf { it > 0L }
@@ -304,16 +393,17 @@ class PlaybackController(
             durationMs = duration,
         )
         _state.update { prev ->
-            // Keep positionMs stable inside PlaybackUiState unless track/state actually changed
-            // so routine controller callbacks never trigger needless root recompositions.
+            val shouldUpdatePos = trackChanged ||
+                prev.isPlaying != effectivelyPlaying ||
+                (!effectivelyPlaying && prev.positionMs != cleanPos)
             prev.copy(
                 isConnected = true,
                 isPlaying = effectivelyPlaying,
                 currentTrack = currentTrack,
                 queue = queueTracks,
                 currentIndex = currentIdx,
-                positionMs = if (trackChanged || !effectivelyPlaying) cleanPos else prev.positionMs,
-                positionUpdatedAtElapsedMs = if (trackChanged || !effectivelyPlaying) now else prev.positionUpdatedAtElapsedMs,
+                positionMs = if (shouldUpdatePos) cleanPos else prev.positionMs,
+                positionUpdatedAtElapsedMs = if (shouldUpdatePos) now else prev.positionUpdatedAtElapsedMs,
                 durationMs = duration,
                 shuffleEnabled = c.shuffleModeEnabled,
                 repeatMode = c.repeatMode,

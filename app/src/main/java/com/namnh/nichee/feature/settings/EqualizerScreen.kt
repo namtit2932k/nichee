@@ -50,7 +50,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,6 +72,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -99,12 +99,18 @@ import com.namnh.nichee.domain.EqualizerPreset
 import com.namnh.nichee.playback.AudioOutputInfo
 import com.namnh.nichee.playback.AudioRouteType
 import com.namnh.nichee.playback.UsbMixerMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private sealed interface GainEditTarget {
     val label: String
@@ -152,17 +158,20 @@ fun EqualizerScreen(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        try {
-            val rawText = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-            val fileName = resolveDisplayName(context, uri)
-            val ok = onImportAutoEq(rawText, fileName)
+        scope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val rawText = readBoundedUtf8Uri(context, uri, MAX_AUTOEQ_FILE_BYTES)
+                    val fileName = resolveDisplayName(context, uri)
+                    rawText to fileName
+                }.getOrNull()
+            }
+            val ok = if (loaded != null) onImportAutoEq(loaded.first, loaded.second) else false
             Toast.makeText(
                 context,
                 if (ok) importSuccessMsg else importFailedMsg,
                 Toast.LENGTH_SHORT,
             ).show()
-        } catch (_: Exception) {
-            Toast.makeText(context, importFailedMsg, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -222,7 +231,7 @@ fun EqualizerScreen(
                 Switch(
                     checked = config.enabled,
                     onCheckedChange = onToggleEnabled,
-                    colors = equalizerSwitchColors(),
+                    colors = nicheeSwitchColors(),
                 )
             }
 
@@ -272,7 +281,7 @@ fun EqualizerScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        listOf("31", "125", "500", "2k", "8k", "16k").forEach { label ->
+                        CURVE_AXIS_LABELS.forEach { label ->
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelSmall,
@@ -606,8 +615,13 @@ fun EqualizerScreen(
         var inputText by remember(activeGainEdit) {
             mutableStateOf(String.format(Locale.US, "%.1f", activeGainEdit.currentDb))
         }
+        val minEditableDb = if (activeGainEdit is GainEditTarget.Preamp && config.mode == EqualizerMode.PARAMETRIC) {
+            EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB
+        } else {
+            EqualizerDefaults.MIN_GAIN_DB
+        }
         val submitGainInput: () -> Unit = {
-            val parsed = EqualizerDefaults.parseGainInput(inputText)
+            val parsed = EqualizerDefaults.parseGainInput(inputText, minDb = minEditableDb)
             if (parsed != null) {
                 when (activeGainEdit) {
                     is GainEditTarget.Preamp -> onChangePreamp(parsed)
@@ -833,6 +847,22 @@ private fun EqualizerResponseCurve(
             .map { BiquadCoefficients.design(it, CURVE_SAMPLE_RATE) }
     }
     val preampDb = config.activePreampDb.toDouble()
+    val linePath = remember { Path() }
+    val fillPath = remember { Path() }
+    val fillBrush = remember(primary, curveAlpha) {
+        Brush.verticalGradient(
+            colors = listOf(
+                primary.copy(alpha = 0.24f * curveAlpha),
+                primary.copy(alpha = 0.04f * curveAlpha),
+                primary.copy(alpha = 0.16f * curveAlpha),
+            ),
+        )
+    }
+    val strokeBrush = remember(strokeColors, curveAlpha) {
+        Brush.horizontalGradient(
+            colors = strokeColors.map { it.copy(alpha = curveAlpha) },
+        )
+    }
 
     Canvas(modifier = modifier) {
         val w = size.width
@@ -860,21 +890,22 @@ private fun EqualizerResponseCurve(
             strokeWidth = 1f,
         )
 
-        val steps = 64
-        val minLog = ln(20.0)
-        val maxLog = ln(20_000.0)
-        val linePath = Path()
-        val fillPath = Path()
+        linePath.reset()
+        fillPath.reset()
 
-        for (i in 0..steps) {
-            val t = i.toFloat() / steps.toFloat()
-            val freq = exp(minLog + (maxLog - minLog) * t.toDouble())
+        for (i in CURVE_TRIG_TABLE.indices) {
+            val sample = CURVE_TRIG_TABLE[i]
             var totalDb = preampDb
             for (b in curveBands.indices) {
-                totalDb += curveBands[b].magnitudeDbAt(freq, CURVE_SAMPLE_RATE)
+                totalDb += curveBands[b].magnitudeDbAtTrig(
+                    cosW = sample.cosW,
+                    sinW = sample.sinW,
+                    cos2W = sample.cos2W,
+                    sin2W = sample.sin2W,
+                )
             }
             val db = totalDb.toFloat().coerceIn(-maxDbRange, maxDbRange)
-            val x = t * w
+            val x = sample.t * w
             val y = (midY - (db / maxDbRange) * (h * 0.44f)).coerceIn(4f, h - 4f)
             if (i == 0) {
                 linePath.moveTo(x, y)
@@ -890,19 +921,11 @@ private fun EqualizerResponseCurve(
 
         drawPath(
             path = fillPath,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    primary.copy(alpha = 0.24f * curveAlpha),
-                    primary.copy(alpha = 0.04f * curveAlpha),
-                    primary.copy(alpha = 0.16f * curveAlpha),
-                ),
-            ),
+            brush = fillBrush,
         )
         drawPath(
             path = linePath,
-            brush = Brush.horizontalGradient(
-                colors = strokeColors.map { it.copy(alpha = curveAlpha) },
-            ),
+            brush = strokeBrush,
             style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
@@ -938,12 +961,20 @@ private fun HorizontalGainSlider(
                     val startDb = latestValueDb
                     var lastStep = (startDb * 10f).roundToInt().coerceIn(-120, 120)
                     var dragged = false
+                    var cancelled = false
                     var lastHapticMs = 0L
 
                     while (true) {
                         val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null) {
+                            cancelled = true
+                            break
+                        }
+                        if (!change.pressed) {
+                            if (!change.changedToUp()) cancelled = true
+                            break
+                        }
                         change.consume()
                         val dx = change.position.x - startX
                         if (!dragged && abs(dx) > 4f) dragged = true
@@ -962,7 +993,7 @@ private fun HorizontalGainSlider(
                         }
                     }
 
-                    if (!dragged) {
+                    if (!dragged && !cancelled) {
                         val frac = ((startX - padPx) / usable).coerceIn(0f, 1f)
                         val tappedDb = EqualizerDefaults.MIN_GAIN_DB + frac * totalRange
                         val step = (tappedDb * 10f).roundToInt().coerceIn(-120, 120)
@@ -1086,12 +1117,20 @@ private fun VerticalBandSlider(
                         val startDb = latestGainDb
                         var lastStep = (startDb * 10f).roundToInt().coerceIn(-120, 120)
                         var dragged = false
+                        var cancelled = false
                         var lastHapticMs = 0L
 
                         while (true) {
                             val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null) {
+                                cancelled = true
+                                break
+                            }
+                            if (!change.pressed) {
+                                if (!change.changedToUp()) cancelled = true
+                                break
+                            }
                             change.consume()
                             val dy = startY - change.position.y
                             if (!dragged && abs(dy) > 4f) dragged = true
@@ -1110,7 +1149,7 @@ private fun VerticalBandSlider(
                             }
                         }
 
-                        if (!dragged) {
+                        if (!dragged && !cancelled) {
                             val frac = (1f - ((startY - padPx) / usable)).coerceIn(0f, 1f)
                             val tappedDb = EqualizerDefaults.MIN_GAIN_DB + frac * totalRange
                             val step = (tappedDb * 10f).roundToInt().coerceIn(-120, 120)
@@ -1355,32 +1394,49 @@ private fun ParametricBandRow(index: Int, band: EqualizerBand) {
     }
 }
 
-@Composable
-private fun equalizerSwitchColors() = SwitchDefaults.colors(
-    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-    checkedTrackColor = MaterialTheme.colorScheme.primary,
-    checkedBorderColor = MaterialTheme.colorScheme.primary,
-    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-    uncheckedBorderColor = MaterialTheme.colorScheme.outline,
-)
-
 private fun formatDb(db: Float): String {
-    val clean = if (abs(db) < 0.05f) 0f else db
-    return if (clean > 0f) {
-        String.format(Locale.US, "+%.1f dB", clean)
-    } else {
-        String.format(Locale.US, "%.1f dB", clean)
+    val tenths = (db * 10f).roundToInt()
+    if (tenths == 0) return "0.0 dB"
+    val absTenths = abs(tenths)
+    return buildString(10) {
+        append(if (tenths > 0) '+' else '-')
+        append(absTenths / 10)
+        append('.')
+        append(absTenths % 10)
+        append(" dB")
     }
 }
 
 private fun formatCompactDb(db: Float): String {
-    val clean = if (abs(db) < 0.05f) 0f else db
-    return when {
-        clean == 0f -> "0"
-        abs(clean - clean.toInt().toFloat()) < 0.05f -> if (clean > 0f) "+${clean.toInt()}" else "${clean.toInt()}"
-        else -> if (clean > 0f) String.format(Locale.US, "+%.1f", clean) else String.format(Locale.US, "%.1f", clean)
+    val tenths = (db * 10f).roundToInt()
+    if (tenths == 0) return "0"
+    val absTenths = abs(tenths)
+    val whole = absTenths / 10
+    val frac = absTenths % 10
+    return buildString(6) {
+        append(if (tenths > 0) '+' else '-')
+        append(whole)
+        if (frac != 0) {
+            append('.')
+            append(frac)
+        }
     }
+}
+
+private fun readBoundedUtf8Uri(context: android.content.Context, uri: Uri, maxBytes: Int): String {
+    context.contentResolver.openInputStream(uri)?.use { stream ->
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(4096)
+        var total = 0
+        while (total < maxBytes) {
+            val read = stream.read(buf, 0, minOf(buf.size, maxBytes - total))
+            if (read <= 0) break
+            out.write(buf, 0, read)
+            total += read
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+    return ""
 }
 
 private fun resolveDisplayName(context: android.content.Context, uri: Uri): String {
@@ -1397,6 +1453,35 @@ private fun resolveDisplayName(context: android.content.Context, uri: Uri): Stri
     return uri.lastPathSegment?.substringAfterLast('/') ?: "AutoEQ"
 }
 
+private data class CurveTrigSample(
+    val t: Float,
+    val cosW: Double,
+    val sinW: Double,
+    val cos2W: Double,
+    val sin2W: Double,
+)
+
 private const val CURVE_SAMPLE_RATE = 48_000
+private const val CURVE_STEPS = 64
 private const val PRECISION_DRAG_SCALE = 0.68f
 private const val HAPTIC_MIN_INTERVAL_MS = 18L
+private const val MAX_AUTOEQ_FILE_BYTES = 256 * 1024
+
+private val CURVE_AXIS_LABELS = listOf("31", "125", "500", "2k", "8k", "16k")
+
+private val CURVE_TRIG_TABLE: Array<CurveTrigSample> = run {
+    val minLog = ln(20.0)
+    val maxLog = ln(20_000.0)
+    Array(CURVE_STEPS + 1) { i ->
+        val t = i.toFloat() / CURVE_STEPS.toFloat()
+        val freq = exp(minLog + (maxLog - minLog) * t.toDouble())
+        val w = 2.0 * PI * freq / CURVE_SAMPLE_RATE.toDouble()
+        CurveTrigSample(
+            t = t,
+            cosW = cos(w),
+            sinW = sin(w),
+            cos2W = cos(2.0 * w),
+            sin2W = sin(2.0 * w),
+        )
+    }
+}

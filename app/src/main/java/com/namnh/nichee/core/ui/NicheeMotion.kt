@@ -1,7 +1,6 @@
 package com.namnh.nichee.core.ui
 
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -16,12 +15,14 @@ import androidx.compose.ui.unit.IntOffset
  * Single source of truth for animation curves, springs, and durations across nichee.
  */
 object NicheeMotion {
-    const val COVER_GLIDE_DURATION_MS = 580
-    const val METADATA_CROSSFADE_DURATION_MS = 340
+    const val METADATA_CROSSFADE_DURATION_MS = 300
     const val PAGE_ENTER_DURATION_MS = 170
     const val PAGE_EXIT_DURATION_MS = 120
 
-    val CoverGlideEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+    val CoverFlingSnapSpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 420f,
+    )
 
     val SheetEnterSpring = spring<IntOffset>(
         dampingRatio = Spring.DampingRatioNoBouncy,
@@ -38,9 +39,10 @@ object NicheeMotion {
         stiffness = Spring.StiffnessMedium,
     )
 
-    val CoverGlideSpec = tween<Float>(
-        durationMillis = COVER_GLIDE_DURATION_MS,
-        easing = CoverGlideEasing,
+    // Critically damped physics spring so Next/Prev glides identically to finger swipes with zero tail crawl.
+    val CoverGlideSpec = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 280f,
     )
 
     val MetadataCrossfadeSpec = tween<Float>(

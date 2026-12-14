@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import androidx.media3.inspector.MetadataRetriever
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.guava.await
 import java.io.BufferedInputStream
 
@@ -71,7 +72,7 @@ class AudioMetadataReader(
     private fun readFlacHeader(contentUri: Uri, fileSizeBytes: Long): AudioTechnicalMetadata? =
         try {
             context.contentResolver.openInputStream(contentUri)?.use { raw ->
-                FlacHeaderParser.parse(BufferedInputStream(raw, 8192), fileSizeBytes)
+                FlacHeaderParser.parse(BufferedInputStream(raw, 8192), fileSizeBytes, readLyrics = false)
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to parse FLAC header for $contentUri", e)
@@ -120,6 +121,8 @@ class AudioMetadataReader(
                     replayGainAlbumPeak = FlacHeaderParser.parseFloatSafe(tags["REPLAYGAIN_ALBUM_PEAK"]),
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Media3 MetadataRetriever failed for $contentUri", e)
             null

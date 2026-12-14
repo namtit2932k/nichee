@@ -108,4 +108,22 @@ class FolderExclusionHelperTest {
         assertTrue(FolderExclusionHelper.isPathExcluded("Music/Modern/GYBE/Skinny", step2))
         assertFalse(FolderExclusionHelper.isPathExcluded("Music/Classic/ACDC/BackInBlack", step2))
     }
+
+    @Test
+    fun `computeSelectionStates returns PARTIAL when folder has direct loose tracks and all subfolders excluded`() {
+        val tracks = listOf(
+            fakeTrack(1, "Music/LooseMix"),
+            fakeTrack(2, "Music/LooseMix/SubAlbum"),
+        )
+        val nodes = FolderExclusionHelper.buildFolderTreeNodes(tracks, "Music")
+        val excluded = setOf("Music/LooseMix/SubAlbum")
+        val states = FolderExclusionHelper.computeSelectionStates(nodes, excluded)
+
+        assertEquals(FolderSelectionState.PARTIAL, states["Music/LooseMix"])
+        assertEquals(FolderSelectionState.EXCLUDED, states["Music/LooseMix/SubAlbum"])
+        assertEquals(
+            FolderSelectionState.PARTIAL,
+            FolderExclusionHelper.selectionStateFor("Music/LooseMix", nodes, excluded),
+        )
+    }
 }

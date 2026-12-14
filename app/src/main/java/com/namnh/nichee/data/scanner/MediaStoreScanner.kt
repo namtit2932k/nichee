@@ -9,6 +9,7 @@ import com.namnh.nichee.core.model.ScanProgress
 import com.namnh.nichee.data.db.TrackDao
 import com.namnh.nichee.data.db.TrackEntity
 import com.namnh.nichee.data.library.MediaStoreSyncStamp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,8 +24,8 @@ class MediaStoreScanner(
     private val metadataReader: AudioMetadataReader,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    fun readMediaStoreSyncStamp(): MediaStoreSyncStamp {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    suspend fun readMediaStoreSyncStamp(): MediaStoreSyncStamp = withContext(ioDispatcher) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching {
                 MediaStoreSyncStamp(
                     version = MediaStore.getVersion(context),
@@ -295,6 +296,8 @@ class MediaStoreScanner(
                 replayGainTrackPeak = tech.replayGainTrackPeak,
                 replayGainAlbumPeak = tech.replayGainAlbumPeak,
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Skipping unreadable audio file: ${item.fileName}", e)
             null
@@ -326,9 +329,9 @@ class MediaStoreScanner(
 
     companion object {
         private const val TAG = "MediaStoreScanner"
-        private const val BATCH_SIZE = 200
+        private const val BATCH_SIZE = 1000
         private const val DELETE_CHUNK_SIZE = 500
-        private const val PROGRESS_STEP = 25
+        private const val PROGRESS_STEP = 50
         private const val SILENT_CHANGE_THRESHOLD = 10
     }
 }

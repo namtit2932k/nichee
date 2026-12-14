@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -77,13 +78,23 @@ fun QueueBottomSheet(
                 val queueListState = rememberLazyListState(
                     initialFirstVisibleItemIndex = (currentIndex - 1).coerceAtLeast(0),
                 )
+                // Occurrence-based stable keys prevent cascading row recompositions on move/remove.
+                val itemKeys = remember(queue) {
+                    val counts = HashMap<Long, Int>(queue.size)
+                    queue.map { track ->
+                        val occ = counts.getOrDefault(track.id, 0)
+                        counts[track.id] = occ + 1
+                        "${track.id}#$occ"
+                    }
+                }
                 LazyColumn(
                     state = queueListState,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     itemsIndexed(
                         items = queue,
-                        key = { index, track -> "${track.id}_$index" },
+                        key = { index, _ -> itemKeys[index] },
+                        contentType = { _, _ -> "queue_row" },
                     ) { index, track ->
                         val isCurrent = index == currentIndex
                         Row(
@@ -137,7 +148,7 @@ fun QueueBottomSheet(
                             }
                             if (isCurrent) {
                                 Spacer(modifier = Modifier.width(8.dp))
-                                PlayingEqualizerBars(isPlaying = isPlaying)
+                                PlayingEqualizerBars(isPlaying = isCurrent && isPlaying)
                                 Spacer(modifier = Modifier.width(4.dp))
                             }
                             IconButton(

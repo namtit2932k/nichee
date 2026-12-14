@@ -57,6 +57,24 @@ class LibrarySearchEngineTest {
         assertTrue("Expected search over 10k tracks < 1500ms, took ${elapsedMs}ms", elapsedMs < 1500L)
     }
 
+    @Test
+    fun buildIndex_and_searchIndex_matchesDirectSearchAndReusesNormalizedTokens() {
+        val tracks = listOf(
+            sampleTrack(1, "Svefn-g-englar", "Sigur Rós", "Ágætis byrjun", "Music/Modern/Sigur Rós/1999 - Ágætis byrjun"),
+            sampleTrack(2, "Đêm Nằm Mơ Phố", "Thu Phương", "Nhạc Việt", "Music/Others/Thu Phương/Nhạc Việt"),
+            sampleTrack(3, "Starless", "King Crimson", "Red", "Music/Prog/King Crimson/1974 - Red"),
+        )
+        val index = LibrarySearchEngine.buildIndex(rootFolder = "Music", tracks = tracks)
+        val r1 = LibrarySearchEngine.searchIndex("sigur ros", index)
+        val r2 = LibrarySearchEngine.searchIndex("dem nam mo", index)
+        val r3 = LibrarySearchEngine.searchIndex("crimson red", index)
+
+        assertEquals(listOf(1L), r1.tracks.map { it.id })
+        assertEquals(listOf("Ágætis byrjun"), r1.albums.map { it.title })
+        assertEquals(listOf(2L), r2.tracks.map { it.id })
+        assertEquals(listOf(3L), r3.tracks.map { it.id })
+    }
+
     private fun sampleTrack(
         id: Long,
         title: String,

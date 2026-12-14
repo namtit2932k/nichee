@@ -21,6 +21,8 @@ data class LibraryCategoryGroup(
     val coverTrackUri: String?,
     val tracks: List<Track>,
     val sortYear: Int = 0,
+    val minYear: Int = 0,
+    val maxYear: Int = 0,
 )
 
 /**
@@ -44,8 +46,16 @@ object LibraryCategoryBuilder {
         tracks: List<Track>,
         rootFolder: String,
         looseTracksLabel: String = FolderAlbumGrouper.DEFAULT_LOOSE_TRACKS_LABEL,
+        overriddenTrackIds: Set<Long> = emptySet(),
+        sortDefault: Boolean = true,
     ): List<Album> {
-        val grouped = FolderAlbumGrouper.groupAlbums(rootFolder, tracks, looseTracksLabel)
+        val grouped = FolderAlbumGrouper.groupAlbums(
+            currentFolder = rootFolder,
+            tracks = tracks,
+            looseTracksLabel = looseTracksLabel,
+            overriddenTrackIds = overriddenTrackIds,
+        )
+        if (!sortDefault) return grouped
         return grouped.sortedWith(
             Comparator { a, b ->
                 val looseCmp = a.isLooseTracks.compareTo(b.isLooseTracks)
@@ -151,7 +161,13 @@ object LibraryCategoryBuilder {
         groupTracks: List<Track>,
         rootFolder: String,
         looseTracksLabel: String = FolderAlbumGrouper.DEFAULT_LOOSE_TRACKS_LABEL,
-    ): List<Album> = FolderAlbumGrouper.groupAlbums(rootFolder, groupTracks, looseTracksLabel)
+        overriddenTrackIds: Set<Long> = emptySet(),
+    ): List<Album> = FolderAlbumGrouper.groupAlbums(
+        currentFolder = rootFolder,
+        tracks = groupTracks,
+        looseTracksLabel = looseTracksLabel,
+        overriddenTrackIds = overriddenTrackIds,
+    )
 
     fun splitGenres(rawGenre: String): List<String> {
         val trimmed = rawGenre.trim()
@@ -168,17 +184,29 @@ object LibraryCategoryBuilder {
         tracks: List<Track>,
         sortYear: Int = 0,
     ): LibraryCategoryGroup {
-        val distinctAlbums = tracks.mapTo(HashSet()) { it.relativeFolderPath.lowercase() }.size
-        val duration = tracks.sumOf { it.durationMs }
+        val distinctAlbums = HashSet<String>()
+        var duration = 0L
+        var minY = Int.MAX_VALUE
+        var maxY = 0
+        for (t in tracks) {
+            distinctAlbums.add(t.relativeFolderPath.lowercase())
+            duration += t.durationMs
+            if (t.year > 0) {
+                if (t.year < minY) minY = t.year
+                if (t.year > maxY) maxY = t.year
+            }
+        }
         return LibraryCategoryGroup(
             id = id,
             title = title,
-            albumCount = distinctAlbums,
+            albumCount = distinctAlbums.size,
             trackCount = tracks.size,
             totalDurationMs = duration,
             coverTrackUri = tracks.firstOrNull()?.contentUri,
             tracks = tracks,
             sortYear = sortYear,
+            minYear = if (minY == Int.MAX_VALUE) 0 else minY,
+            maxYear = maxY,
         )
     }
 

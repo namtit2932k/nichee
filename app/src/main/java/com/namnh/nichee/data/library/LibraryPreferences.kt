@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.namnh.nichee.data.scanner.PathNormalizer
 import com.namnh.nichee.domain.BiquadFilterType
 import com.namnh.nichee.domain.EqualizerBand
 import com.namnh.nichee.domain.EqualizerConfig
@@ -20,9 +21,13 @@ import com.namnh.nichee.domain.EqualizerPresets
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibrarySortMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlin.math.roundToInt
 
 private val Context.nicheeDataStore: DataStore<Preferences> by preferencesDataStore(name = "nichee_prefs")
+private val Context.nicheePlaybackStore: DataStore<Preferences> by preferencesDataStore(name = "nichee_playback_state")
 
 enum class FolderViewMode {
     GROUPED_ALBUMS,
@@ -59,41 +64,42 @@ class LibraryPreferences(
     private val context: Context,
 ) {
     private val dataStore = context.nicheeDataStore
+    private val playbackStore = context.nicheePlaybackStore
 
     val rootFolderPath: Flow<String> = dataStore.data.map { prefs ->
         prefs[KEY_ROOT_FOLDER] ?: DEFAULT_ROOT_FOLDER
-    }
+    }.distinctUntilChanged()
 
     val folderViewModes: Flow<Map<String, FolderViewMode>> = dataStore.data.map { prefs ->
         val raw = prefs[KEY_TREE_MODE_FOLDERS].orEmpty()
         raw.associateWith { FolderViewMode.FOLDER_TREE }
-    }
+    }.distinctUntilChanged()
 
     val replayGainMode: Flow<ReplayGainMode> = dataStore.data.map { prefs ->
         val stored = prefs[KEY_REPLAY_GAIN_MODE]
         ReplayGainMode.entries.firstOrNull { it.name == stored } ?: ReplayGainMode.OFF
-    }
+    }.distinctUntilChanged()
 
     val bitPerfectEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_BIT_PERFECT] ?: false
-    }
+    }.distinctUntilChanged()
 
     val bluetoothAutoResumeEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_BLUETOOTH_AUTO_RESUME] ?: false
-    }
+    }.distinctUntilChanged()
 
     val onlineLyricsEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_ONLINE_LYRICS] ?: true
-    }
+    }.distinctUntilChanged()
 
     val neteaseLyricsEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_NETEASE_LYRICS] ?: true
-    }
+    }.distinctUntilChanged()
 
     val themeMode: Flow<AppThemeMode> = dataStore.data.map { prefs ->
         val stored = prefs[KEY_THEME_MODE]
         AppThemeMode.entries.firstOrNull { it.name == stored } ?: AppThemeMode.ORANGE_DARK
-    }
+    }.distinctUntilChanged()
 
     val sortModesByBrowseMode: Flow<Map<LibraryBrowseMode, LibrarySortMode>> = dataStore.data.map { prefs ->
         val entries = prefs[KEY_SORT_MODES_BY_BROWSE].orEmpty()
@@ -109,7 +115,7 @@ class LibraryPreferences(
                 }
             }
         }
-    }
+    }.distinctUntilChanged()
 
     val equalizerConfig: Flow<EqualizerConfig> = dataStore.data.map { prefs ->
         val enabled = prefs[KEY_EQ_ENABLED] ?: false
@@ -141,42 +147,38 @@ class LibraryPreferences(
             parametricPreampDb = parametricPreamp,
             parametricBands = parametricBands,
         )
-    }
+    }.distinctUntilChanged()
 
     val customEqualizerPresets: Flow<List<EqualizerPreset>> = dataStore.data.map { prefs ->
         prefs[KEY_EQ_CUSTOM_PRESETS].orEmpty()
             .mapNotNull(::decodeCustomPreset)
             .sortedBy { it.name.lowercase() }
-    }
+    }.distinctUntilChanged()
 
     val excludedFolders: Flow<Set<String>> = dataStore.data.map { prefs ->
         prefs[KEY_EXCLUDED_FOLDERS].orEmpty()
-    }
+    }.distinctUntilChanged()
 
     val mediaStoreSyncStamp: Flow<MediaStoreSyncStamp> = dataStore.data.map { prefs ->
         MediaStoreSyncStamp(
             version = prefs[KEY_MS_VERSION].orEmpty(),
             generation = prefs[KEY_MS_GENERATION] ?: -1L,
         )
-    }
+    }.distinctUntilChanged()
 
     val metadataSchemaVersion: Flow<Int> = dataStore.data.map { prefs ->
         prefs[KEY_METADATA_SCHEMA_VERSION] ?: 1
-    }
+    }.distinctUntilChanged()
 
-    val lastPlaybackSnapshot: Flow<LastPlaybackSnapshot> = dataStore.data.map { prefs ->
-        val ids = prefs[KEY_LAST_QUEUE_IDS]
-            ?.split(',')
-            ?.mapNotNull { it.toLongOrNull() }
-            .orEmpty()
-        LastPlaybackSnapshot(
-            queueTrackIds = ids,
-            currentIndex = prefs[KEY_LAST_QUEUE_INDEX] ?: 0,
-            positionMs = prefs[KEY_LAST_POSITION_MS] ?: 0L,
-            shuffleEnabled = prefs[KEY_SHUFFLE] ?: false,
-            repeatMode = prefs[KEY_REPEAT_MODE] ?: 0,
-        )
-    }
+    val lastPlaybackSnapshot: Flow<LastPlaybackSnapshot> = playbackStore.data.map { prefs ->
+        val source = if (prefs.contains(KEY_LAST_QUEUE_IDS)) {
+            prefs
+        } else {
+            // One-time fallback read from legacy nichee_prefs so upgrades keep active session
+            dataStore.data.first()
+        }
+        decodePlaybackSnapshot(source)
+    }.distinctUntilChanged()
 
     suspend fun setRootFolderPath(path: String) {
         dataStore.edit { it[KEY_ROOT_FOLDER] = path }
@@ -233,14 +235,7 @@ class LibraryPreferences(
 
     suspend fun setEqualizerConfig(config: EqualizerConfig) {
         dataStore.edit { prefs ->
-            prefs[KEY_EQ_ENABLED] = config.enabled
-            prefs[KEY_EQ_MODE] = config.mode.name
-            prefs[KEY_EQ_PREAMP_X10] = (config.preampDb * 10f).toInt()
-            prefs[KEY_EQ_BANDS] = config.bandGainsDb.joinToString(",") { String.format(java.util.Locale.US, "%.1f", it) }
-            prefs[KEY_EQ_PRESET_ID] = config.activePresetId
-            prefs[KEY_EQ_PARAMETRIC_NAME] = config.parametricProfileName
-            prefs[KEY_EQ_PARAMETRIC_PREAMP_X10] = (config.parametricPreampDb * 10f).toInt()
-            prefs[KEY_EQ_PARAMETRIC_BANDS] = encodeParametricBands(config.parametricBands)
+            writeEqualizerConfig(prefs, config)
         }
     }
 
@@ -277,16 +272,27 @@ class LibraryPreferences(
     ) {
         prefs[KEY_EQ_ENABLED] = config.enabled
         prefs[KEY_EQ_MODE] = config.mode.name
-        prefs[KEY_EQ_PREAMP_X10] = (config.preampDb * 10f).toInt()
+        prefs[KEY_EQ_PREAMP_X10] = (config.preampDb * 10f).roundToInt()
         prefs[KEY_EQ_BANDS] = config.bandGainsDb.joinToString(",") { String.format(java.util.Locale.US, "%.1f", it) }
         prefs[KEY_EQ_PRESET_ID] = config.activePresetId
         prefs[KEY_EQ_PARAMETRIC_NAME] = config.parametricProfileName
-        prefs[KEY_EQ_PARAMETRIC_PREAMP_X10] = (config.parametricPreampDb * 10f).toInt()
+        prefs[KEY_EQ_PARAMETRIC_PREAMP_X10] = (config.parametricPreampDb * 10f).roundToInt()
         prefs[KEY_EQ_PARAMETRIC_BANDS] = encodeParametricBands(config.parametricBands)
     }
 
     suspend fun setExcludedFolders(paths: Set<String>) {
         dataStore.edit { it[KEY_EXCLUDED_FOLDERS] = paths }
+    }
+
+    suspend fun addExcludedFolder(normPath: String) {
+        if (normPath.isEmpty()) return
+        dataStore.edit { prefs ->
+            val updated = prefs[KEY_EXCLUDED_FOLDERS].orEmpty()
+                .filterNot { PathNormalizer.isUnderRoot(it, normPath) }
+                .toMutableSet()
+                .apply { add(normPath) }
+            prefs[KEY_EXCLUDED_FOLDERS] = updated
+        }
     }
 
     suspend fun saveMediaStoreSyncStamp(stamp: MediaStoreSyncStamp) {
@@ -301,13 +307,27 @@ class LibraryPreferences(
     }
 
     suspend fun savePlaybackSnapshot(snapshot: LastPlaybackSnapshot) {
-        dataStore.edit { prefs ->
+        playbackStore.edit { prefs ->
             prefs[KEY_LAST_QUEUE_IDS] = snapshot.queueTrackIds.joinToString(",")
             prefs[KEY_LAST_QUEUE_INDEX] = snapshot.currentIndex
             prefs[KEY_LAST_POSITION_MS] = snapshot.positionMs
             prefs[KEY_SHUFFLE] = snapshot.shuffleEnabled
             prefs[KEY_REPEAT_MODE] = snapshot.repeatMode
         }
+    }
+
+    private fun decodePlaybackSnapshot(prefs: Preferences): LastPlaybackSnapshot {
+        val ids = prefs[KEY_LAST_QUEUE_IDS]
+            ?.split(',')
+            ?.mapNotNull { it.toLongOrNull() }
+            .orEmpty()
+        return LastPlaybackSnapshot(
+            queueTrackIds = ids,
+            currentIndex = prefs[KEY_LAST_QUEUE_INDEX] ?: 0,
+            positionMs = prefs[KEY_LAST_POSITION_MS] ?: 0L,
+            shuffleEnabled = prefs[KEY_SHUFFLE] ?: false,
+            repeatMode = prefs[KEY_REPEAT_MODE] ?: 0,
+        )
     }
 
     companion object {

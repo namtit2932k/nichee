@@ -10,6 +10,7 @@ import com.namnh.nichee.domain.EqualizerConfig
 import com.namnh.nichee.domain.EqualizerDspBank
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
 /**
@@ -21,40 +22,57 @@ class EqualizerSinkController {
         val config: EqualizerConfig = EqualizerConfig(),
         val bypassedByBitPerfect: Boolean = false,
         val version: Long = 0L,
+        val isEffectivelyFlat: Boolean = config.isEffectivelyFlat(),
     )
 
-    @Volatile
-    var snapshot: Snapshot = Snapshot()
-        private set
+    private val snapshotRef = AtomicReference(Snapshot())
+
+    val snapshot: Snapshot
+        get() = snapshotRef.get()
 
     fun update(config: EqualizerConfig, bypassedByBitPerfect: Boolean) {
-        val prev = snapshot
-        if (prev.config == config && prev.bypassedByBitPerfect == bypassedByBitPerfect) return
-        snapshot = Snapshot(
-            config = config,
-            bypassedByBitPerfect = bypassedByBitPerfect,
-            version = prev.version + 1L,
-        )
+        snapshotRef.updateAndGet { prev ->
+            if (prev.config == config && prev.bypassedByBitPerfect == bypassedByBitPerfect) {
+                prev
+            } else {
+                Snapshot(
+                    config = config,
+                    bypassedByBitPerfect = bypassedByBitPerfect,
+                    version = prev.version + 1L,
+                    isEffectivelyFlat = config.isEffectivelyFlat(),
+                )
+            }
+        }
     }
 
     fun updateConfig(config: EqualizerConfig) {
-        val prev = snapshot
-        if (prev.config == config) return
-        snapshot = Snapshot(
-            config = config,
-            bypassedByBitPerfect = prev.bypassedByBitPerfect,
-            version = prev.version + 1L,
-        )
+        snapshotRef.updateAndGet { prev ->
+            if (prev.config == config) {
+                prev
+            } else {
+                Snapshot(
+                    config = config,
+                    bypassedByBitPerfect = prev.bypassedByBitPerfect,
+                    version = prev.version + 1L,
+                    isEffectivelyFlat = config.isEffectivelyFlat(),
+                )
+            }
+        }
     }
 
     fun updateBitPerfectBypass(bypassedByBitPerfect: Boolean) {
-        val prev = snapshot
-        if (prev.bypassedByBitPerfect == bypassedByBitPerfect) return
-        snapshot = Snapshot(
-            config = prev.config,
-            bypassedByBitPerfect = bypassedByBitPerfect,
-            version = prev.version + 1L,
-        )
+        snapshotRef.updateAndGet { prev ->
+            if (prev.bypassedByBitPerfect == bypassedByBitPerfect) {
+                prev
+            } else {
+                Snapshot(
+                    config = prev.config,
+                    bypassedByBitPerfect = bypassedByBitPerfect,
+                    version = prev.version + 1L,
+                    isEffectivelyFlat = prev.isEffectivelyFlat,
+                )
+            }
+        }
     }
 }
 
@@ -113,7 +131,7 @@ class EqualizerAudioSink(
 
         val snap = controller.snapshot
         if (snap.bypassedByBitPerfect ||
-            snap.config.isEffectivelyFlat() ||
+            snap.isEffectivelyFlat ||
             !isSupportedPcmEncoding(pcmEncoding)
         ) {
             if (!wasBypassed || appliedVersion != snap.version) {

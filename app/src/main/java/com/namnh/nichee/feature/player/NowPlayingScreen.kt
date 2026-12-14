@@ -54,8 +54,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,7 +67,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -79,7 +81,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Track
@@ -182,6 +183,7 @@ fun NowPlayingScreen(
     var lyricsDoc by remember(track.id) { mutableStateOf<LyricsDocument?>(null) }
     var lyricsLoading by remember(track.id) { mutableStateOf(false) }
     var lyricsReloadNonce by remember(track.id) { mutableIntStateOf(0) }
+    var handledReloadNonce by remember(track.id) { mutableIntStateOf(0) }
 
     // Ephemeral Shuffle/Repeat status shown in the top bar (0dp extra vertical cost, never clipped!)
     var modeFeedbackRes by remember { mutableStateOf<Int?>(null) }
@@ -200,13 +202,16 @@ fun NowPlayingScreen(
     val scope = rememberCoroutineScope()
     val sheetState = rememberDismissibleOverlaySheetState(onDismiss = onDismiss)
 
-    // Delayed background prefetch: waits 700ms until the 580ms cover slide & waveform morph finish
+    // Delayed background prefetch: waits 1100ms until cover glide & waveform morph fully settle
     // so track switches stay 100% 120fps silky smooth; if user opens Lyrics earlier, loads immediately.
     LaunchedEffect(track.id, showLyrics, lyricsReloadNonce) {
-        val force = lyricsReloadNonce > 0
+        val force = lyricsReloadNonce > handledReloadNonce
         if (lyricsDoc == null || force) {
             if (!showLyrics && !force) {
-                delay(700L)
+                delay(1100L)
+            }
+            if (force) {
+                handledReloadNonce = lyricsReloadNonce
             }
             if (showLyrics || force) {
                 lyricsLoading = true
@@ -244,19 +249,24 @@ fun NowPlayingScreen(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .drawBehind {
-                        if (ambientGlow != Color.Transparent) {
-                            drawRect(
-                                brush = Brush.radialGradient(
-                                    colorStops = arrayOf(
-                                        0.0f to ambientGlow.copy(alpha = 0.72f),
-                                        0.48f to topGlow.copy(alpha = 0.28f),
-                                        1.0f to Color.Transparent,
-                                    ),
-                                    center = Offset(size.width * 0.5f, size.height * 0.30f),
-                                    radius = size.maxDimension * 0.62f,
+                    .drawWithCache {
+                        val radialBrush = if (ambientGlow != Color.Transparent) {
+                            Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0.0f to ambientGlow.copy(alpha = 0.72f),
+                                    0.48f to topGlow.copy(alpha = 0.28f),
+                                    1.0f to Color.Transparent,
                                 ),
+                                center = Offset(size.width * 0.5f, size.height * 0.30f),
+                                radius = size.maxDimension * 0.62f,
                             )
+                        } else {
+                            null
+                        }
+                        onDrawBehind {
+                            if (radialBrush != null) {
+                                drawRect(brush = radialBrush)
+                            }
                         }
                     },
             ) {
@@ -358,6 +368,7 @@ fun NowPlayingScreen(
                                     if (isCompactHeight) {
                                         LyricsBounceHint(
                                             onClick = { showLyrics = true },
+                                            animate = !showLyrics,
                                             compact = true,
                                             modifier = Modifier.padding(top = 2.dp),
                                         )
@@ -367,6 +378,7 @@ fun NowPlayingScreen(
                                     track = track,
                                     playbackState = playbackState,
                                     positionStateFlow = positionStateFlow,
+                                    waveformActive = !showLyrics,
                                     compact = metrics.compactControls,
                                     onTogglePlayPause = onTogglePlayPause,
                                     onSkipNext = onSkipNext,
@@ -409,6 +421,7 @@ fun NowPlayingScreen(
                                     track = track,
                                     playbackState = playbackState,
                                     positionStateFlow = positionStateFlow,
+                                    waveformActive = !showLyrics,
                                     compact = metrics.compactControls,
                                     onTogglePlayPause = onTogglePlayPause,
                                     onSkipNext = onSkipNext,
@@ -429,6 +442,7 @@ fun NowPlayingScreen(
                     if (!isCompactHeight) {
                         LyricsBounceHint(
                             onClick = { showLyrics = true },
+                            animate = !showLyrics,
                             compact = false,
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
@@ -502,6 +516,8 @@ private fun CoverArtCarousel(
     )
     var userInitiatedSwipe by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
+    var pendingSwipeTarget by remember { mutableIntStateOf(-1) }
+    var lastSyncedTrackId by remember { mutableLongStateOf(fallbackTrack.id) }
 
     // Track real finger drag gestures so programmatic Next/Prev animations NEVER echo back onSelectIndex.
     LaunchedEffect(pagerState.interactionSource) {
@@ -525,36 +541,58 @@ private fun CoverArtCarousel(
     }
 
     // Sync external track changes (Next/Prev buttons or auto-advance) with a calm decelerating glide.
-    // Skip interrupting an in-progress user swipe that is already gliding smoothly to safeIndex.
-    LaunchedEffect(safeIndex, pages.size) {
+    // Jump immediately when skipping > 1 page (Shuffle/Queue jump) or when track stayed identical,
+    // and never interrupt an active user drag.
+    LaunchedEffect(safeIndex, pages.size, fallbackTrack.id) {
+        val trackChanged = fallbackTrack.id != lastSyncedTrackId
+        lastSyncedTrackId = fallbackTrack.id
+        if (pendingSwipeTarget == safeIndex) {
+            pendingSwipeTarget = -1
+        }
+        if (isDragging) return@LaunchedEffect
         userInitiatedSwipe = false
         val alreadyGlidingToTarget = pagerState.isScrollInProgress && pagerState.targetPage == safeIndex
         if (!alreadyGlidingToTarget && pagerState.currentPage != safeIndex) {
-            pagerState.animateScrollToPage(
-                page = safeIndex,
-                animationSpec = NicheeMotion.CoverGlideSpec,
-            )
+            val distance = (safeIndex - pagerState.currentPage).absoluteValue
+            if (distance > 1 || !trackChanged) {
+                pagerState.scrollToPage(safeIndex)
+            } else {
+                pagerState.animateScrollToPage(
+                    page = safeIndex,
+                    animationSpec = NicheeMotion.CoverGlideSpec,
+                )
+            }
         }
     }
 
-    // Switch tracks quickly once a user swipe commits past the halfway mark (after finger lift)
-    // and settles past the peak fling frames so both cover glide and waveform morph stay silky 120fps.
+    // Commit user-swiped track cleanly as the crisp fling lands (< 8% remaining) so ExoPlayer's
+    // track transition + recomposition never fights the mid-flight deceleration frames.
     LaunchedEffect(pagerState) {
         snapshotFlow {
-            Triple(isDragging, pagerState.currentPage, pagerState.isScrollInProgress)
+            Triple(
+                isDragging,
+                pagerState.currentPage,
+                pagerState.currentPageOffsetFraction.absoluteValue < 0.08f || !pagerState.isScrollInProgress,
+            )
         }
             .distinctUntilChanged()
-            .collect { (dragging, page, scrolling) ->
-                if (!dragging && userInitiatedSwipe) {
+            .collect { (dragging, page, nearSettled) ->
+                if (!dragging && userInitiatedSwipe && nearSettled) {
                     if (page != latestSafeIndex && page in pages.indices) {
                         userInitiatedSwipe = false
+                        pendingSwipeTarget = page
                         latestOnSelectIndex(page)
-                    } else if (!scrolling) {
+                    } else if (!pagerState.isScrollInProgress) {
                         userInitiatedSwipe = false
                     }
                 }
             }
     }
+
+    val flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapAnimationSpec = NicheeMotion.CoverFlingSnapSpring,
+    )
 
     HorizontalPager(
         state = pagerState,
@@ -562,6 +600,7 @@ private fun CoverArtCarousel(
         contentPadding = PaddingValues(horizontal = contentHorizontalPadding),
         pageSpacing = 12.dp,
         beyondViewportPageCount = 1,
+        flingBehavior = flingBehavior,
         modifier = modifier,
     ) { page ->
         val item = pages[page]
@@ -600,6 +639,7 @@ private fun PlayerControlsColumn(
     track: Track,
     playbackState: PlaybackUiState,
     positionStateFlow: StateFlow<PlaybackPositionState>,
+    waveformActive: Boolean,
     compact: Boolean,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -616,16 +656,22 @@ private fun PlayerControlsColumn(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        // Stationary in-place crossfade (0px horizontal shift to keep text steady during track switches)
+        // Strictly fixed-height stationary crossfade so title/subtitle/badge height NEVER shifts
+        // vertically across tracks with different scripts, symbols, or missing technical metadata.
+        val metadataBlockHeight = if (compact) 76.dp else 104.dp
+        val techBadgeHeight = if (compact) 24.dp else 28.dp
         Crossfade(
             targetState = track,
             animationSpec = NicheeMotion.MetadataCrossfadeSpec,
             label = "now_playing_metadata",
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(metadataBlockHeight),
         ) { displayedTrack ->
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(
                     text = displayedTrack.title,
@@ -656,26 +702,33 @@ private fun PlayerControlsColumn(
                 )
                 Spacer(modifier = Modifier.height(if (compact) 5.dp else 8.dp))
 
-                // Technical format pill (e.g. "FLAC · 24 bit · 96 kHz · 2840 kbps")
+                // Fixed-height slot for technical format pill (e.g. "FLAC · 24 bit · 96 kHz · 2840 kbps")
                 val techLine = AudioTextFormatter.formatTechnicalLine(displayedTrack)
-                if (techLine.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onOpenAudioOutputInfo),
-                    ) {
-                        Text(
-                            text = techLine,
-                            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-                            color = LocalNicheeThemeTokens.current.sectionTitleColor
-                                ?: MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(
-                                horizontal = if (compact) 12.dp else 14.dp,
-                                vertical = if (compact) 3.dp else 5.dp,
-                            ),
-                        )
+                Box(
+                    modifier = Modifier.height(techBadgeHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (techLine.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable(onClick = onOpenAudioOutputInfo),
+                        ) {
+                            Text(
+                                text = techLine,
+                                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                                color = LocalNicheeThemeTokens.current.sectionTitleColor
+                                    ?: MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(
+                                    horizontal = if (compact) 12.dp else 14.dp,
+                                    vertical = if (compact) 3.dp else 4.dp,
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -683,12 +736,11 @@ private fun PlayerControlsColumn(
 
         Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
 
-        // Display-refresh scrolling & morphing waveform seek bar
-        // Isolated position observer so 250ms ticks only touch the waveform leaf, never parent controls/pager.
+        // Display-refresh scrolling & morphing waveform seek bar (pauses vsync loop when Lyrics covers it)
         LiveWaveformHost(
             trackId = track.id,
             fallbackDurationMs = playbackState.durationMs,
-            isPlaying = playbackState.isPlaying,
+            isPlaying = playbackState.isPlaying && waveformActive,
             positionStateFlow = positionStateFlow,
             onSeekTo = onSeekTo,
             compact = compact,
@@ -822,26 +874,33 @@ private fun TransportModeButton(
 
 /**
  * Playful, subtle bouncing "Lyrics" cue with no full-width grey ripple bar on touch.
+ * Suspends its infinite transition when covered by the Lyrics sheet and reads animated values
+ * strictly inside graphicsLayer (0 recompositions per frame).
  */
 @Composable
 private fun LyricsBounceHint(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    animate: Boolean = true,
     compact: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val infiniteTransition = rememberInfiniteTransition(label = "lyrics_hint_bounce")
-    val idleFloatPx by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (compact) -3f else -4.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "lyrics_hint_float",
-    )
-    val pressLiftDp by animateFloatAsState(
+    val idleFloatState: State<Float>? = if (animate) {
+        val infiniteTransition = rememberInfiniteTransition(label = "lyrics_hint_bounce")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = if (compact) -3f else -4.5f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "lyrics_hint_float",
+        )
+    } else {
+        null
+    }
+    val pressLiftState = animateFloatAsState(
         targetValue = if (isPressed) -5f else 0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -849,7 +908,7 @@ private fun LyricsBounceHint(
         ),
         label = "lyrics_hint_press_lift",
     )
-    val pressScale by animateFloatAsState(
+    val pressScaleState = animateFloatAsState(
         targetValue = if (isPressed) 1.08f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -871,9 +930,11 @@ private fun LyricsBounceHint(
                 vertical = if (compact) 2.dp else 6.dp,
             )
             .graphicsLayer {
-                translationY = with(density) { (idleFloatPx + pressLiftDp).dp.toPx() }
-                scaleX = pressScale
-                scaleY = pressScale
+                val idleDp = idleFloatState?.value ?: 0f
+                translationY = with(density) { (idleDp + pressLiftState.value).dp.toPx() }
+                val s = pressScaleState.value
+                scaleX = s
+                scaleY = s
             },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -908,13 +969,10 @@ private fun LiveWaveformHost(
     onSeekTo: (Long) -> Unit,
     compact: Boolean,
 ) {
-    val pos by positionStateFlow.collectAsStateWithLifecycle()
-    val duration = fallbackDurationMs.takeIf { it > 0L } ?: pos.durationMs
     ScrollingWaveformSeekBar(
         trackId = trackId,
-        positionMs = pos.positionMs,
-        positionUpdatedAtElapsedMs = pos.updatedAtElapsedMs,
-        durationMs = duration,
+        positionStateFlow = positionStateFlow,
+        fallbackDurationMs = fallbackDurationMs,
         isPlaying = isPlaying,
         onSeekTo = onSeekTo,
         barHeight = if (compact) 48.dp else 72.dp,

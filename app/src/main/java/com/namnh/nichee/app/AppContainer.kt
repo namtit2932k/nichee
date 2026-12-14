@@ -10,7 +10,9 @@ import com.namnh.nichee.data.scanner.MediaStoreScanner
 import com.namnh.nichee.playback.EqualizerSinkController
 import com.namnh.nichee.playback.PlaybackController
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Manual dependency container for the application.
@@ -23,6 +25,8 @@ class AppContainer(
 ) {
     private val context: Context
         get() = checkNotNull(appContext) { "AppContainer requires an Application Context." }
+
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + defaultDispatcher)
 
     val equalizerSinkController: EqualizerSinkController = EqualizerSinkController()
 
@@ -47,6 +51,8 @@ class AppContainer(
             metadataOverrideDao = database.metadataOverrideDao(),
             scanner = mediaStoreScanner,
             preferences = libraryPreferences,
+            repoScope = appScope,
+            defaultDispatcher = defaultDispatcher,
         )
     }
 
@@ -60,6 +66,9 @@ class AppContainer(
     }
 
     val playbackController: PlaybackController by lazy {
-        PlaybackController(context = context)
+        PlaybackController(
+            context = context,
+            defaultDispatcher = defaultDispatcher,
+        )
     }
 }

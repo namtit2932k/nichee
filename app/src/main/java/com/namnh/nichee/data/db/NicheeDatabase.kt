@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FolderAliasEntity::class,
         TrackOverrideEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class NicheeDatabase : RoomDatabase() {
@@ -71,13 +71,27 @@ abstract class NicheeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP INDEX IF EXISTS index_tracks_title")
+                db.execSQL("DROP INDEX IF EXISTS index_tracks_relativeFolderPath")
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS
+                        index_tracks_relativeFolderPath_discNumber_trackNumber_fileName
+                    ON tracks(relativeFolderPath, discNumber, trackNumber, fileName)
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun create(context: Context): NicheeDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 NicheeDatabase::class.java,
                 DATABASE_NAME,
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

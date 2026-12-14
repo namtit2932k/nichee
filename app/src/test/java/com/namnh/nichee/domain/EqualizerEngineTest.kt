@@ -116,4 +116,17 @@ class EqualizerEngineTest {
         assertEquals(null, EqualizerDefaults.parseGainInput("-15"))
         assertEquals(null, EqualizerDefaults.parseGainInput("NaN"))
     }
+
+    @Test
+    fun `parametric preamp allows AutoEQ negative headroom down to -20 dB without clamping to -12 dB`() {
+        val config = EqualizerConfig(
+            enabled = true,
+            mode = EqualizerMode.PARAMETRIC,
+            parametricPreampDb = -16.5f,
+            parametricBands = listOf(EqualizerBand(frequencyHz = 100.0, gainDb = 8.0f, q = 1.0)),
+        )
+        assertEquals(-16.5f, config.activePreampDb, 0.001f)
+        assertEquals(-16.5f, EqualizerDefaults.parseGainInput("-16.5", minDb = EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB)!!, 0.001f)
+        assertEquals(null, EqualizerDefaults.parseGainInput("-20.5", minDb = EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB))
+    }
 }

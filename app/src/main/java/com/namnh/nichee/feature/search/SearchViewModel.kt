@@ -8,43 +8,65 @@ import com.namnh.nichee.domain.LibrarySearchEngine
 import com.namnh.nichee.domain.LibrarySearchResult
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class SearchViewModel(
     private val libraryRepository: LibraryRepository,
-    private val looseTracksLabel: String = FolderAlbumGrouper.DEFAULT_LOOSE_TRACKS_LABEL,
+    initialLooseTracksLabel: String = FolderAlbumGrouper.DEFAULT_LOOSE_TRACKS_LABEL,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
+    private val looseTracksLabelFlow = MutableStateFlow(initialLooseTracksLabel)
+
     private val _uiState = MutableStateFlow(LibrarySearchResult())
     val uiState: StateFlow<LibrarySearchResult> = _uiState.asStateFlow()
 
     init {
         viewModelScope.launch {
-            combine(
-                _query,
+            val searchIndexFlow = combine(
                 libraryRepository.rootFolderFlow,
                 libraryRepository.libraryTracksFlow,
-            ) { q, rootFolder, tracks ->
-                LibrarySearchEngine.search(
-                    query = q,
+                libraryRepository.overriddenTrackIdsFlow,
+                looseTracksLabelFlow,
+            ) { rootFolder, tracks, overriddenIds, looseLabel ->
+                LibrarySearchEngine.buildIndex(
                     rootFolder = rootFolder,
                     tracks = tracks,
-                    looseTracksLabel = looseTracksLabel,
+                    looseTracksLabel = looseLabel,
+                    overriddenTrackIds = overriddenIds,
                 )
             }
+
+            val debouncedQuery = _query
+                .debounce { q -> if (q.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
+                .distinctUntilChanged()
+
+            combine(debouncedQuery, searchIndexFlow) { q, index -> q to index }
+                .mapLatest { (q, index) -> LibrarySearchEngine.searchIndex(query = q, index = index) }
                 .flowOn(defaultDispatcher)
                 .collect { result ->
                     _uiState.value = result
                 }
+        }
+    }
+
+    fun updateLooseTracksLabel(label: String) {
+        if (looseTracksLabelFlow.value != label) {
+            looseTracksLabelFlow.value = label
         }
     }
 
@@ -54,5 +76,9 @@ class SearchViewModel(
 
     fun clearQuery() {
         _query.value = ""
+    }
+
+    companion object {
+        private const val SEARCH_DEBOUNCE_MS = 120L
     }
 }

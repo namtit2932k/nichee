@@ -9,11 +9,18 @@ import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.domain.FolderExclusionHelper
 import com.namnh.nichee.domain.FolderFilterNode
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 data class SettingsUiState(
     val rootFolder: String = LibraryPreferences.DEFAULT_ROOT_FOLDER,
@@ -33,10 +40,12 @@ data class SettingsUiState(
 class SettingsViewModel(
     private val libraryRepository: LibraryRepository,
     private val libraryPreferences: LibraryPreferences,
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+    private val folderToggleMutex = Mutex()
 
     init {
         viewModelScope.launch {
@@ -83,9 +92,11 @@ class SettingsViewModel(
                     folderFilterNodes = uiPrefs.folderNodes,
                     excludedFolders = uiPrefs.excludedFolders,
                 )
-            }.collect { state ->
-                _uiState.value = state
             }
+                .flowOn(defaultDispatcher)
+                .collect { state ->
+                    _uiState.value = state
+                }
         }
     }
 
@@ -122,17 +133,28 @@ class SettingsViewModel(
     }
 
     fun toggleFolderIncluded(folderPath: String) {
-        val current = _uiState.value
-        val nextExcluded = FolderExclusionHelper.toggleFolder(
-            targetPath = folderPath,
-            allNodes = current.folderFilterNodes,
-            currentExcluded = current.excludedFolders,
-        )
-        viewModelScope.launch { libraryRepository.setExcludedFolders(nextExcluded) }
+        viewModelScope.launch {
+            folderToggleMutex.withLock {
+                val nodes = _uiState.value.folderFilterNodes
+                val latestExcluded = libraryRepository.excludedFoldersFlow.first()
+                val nextExcluded = withContext(defaultDispatcher) {
+                    FolderExclusionHelper.toggleFolder(
+                        targetPath = folderPath,
+                        allNodes = nodes,
+                        currentExcluded = latestExcluded,
+                    )
+                }
+                libraryRepository.setExcludedFolders(nextExcluded)
+            }
+        }
     }
 
     fun clearExcludedFolders() {
-        viewModelScope.launch { libraryRepository.setExcludedFolders(emptySet()) }
+        viewModelScope.launch {
+            folderToggleMutex.withLock {
+                libraryRepository.setExcludedFolders(emptySet())
+            }
+        }
     }
 
     private data class UiPrefsBundle(

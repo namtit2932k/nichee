@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,12 +35,15 @@ import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,14 +70,19 @@ fun PlayPauseCircleButton(
 ) {
     val tokens = LocalNicheeThemeTokens.current
     val useGradient = containerColor == MaterialTheme.colorScheme.primary && tokens.playButtonGradient.size >= 2
-    val bgModifier = if (useGradient) {
-        Modifier.background(
+    val cachedGradient = remember(useGradient, tokens.playButtonGradient) {
+        if (useGradient) {
             Brush.linearGradient(
                 colors = tokens.playButtonGradient,
                 start = Offset.Zero,
                 end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
-            ),
-        )
+            )
+        } else {
+            null
+        }
+    }
+    val bgModifier = if (cachedGradient != null) {
+        Modifier.background(cachedGradient)
     } else {
         Modifier.background(containerColor)
     }
@@ -147,15 +156,20 @@ fun NicheeCircleIconButton(
 ) {
     val tokens = LocalNicheeThemeTokens.current
     val cs = MaterialTheme.colorScheme
-    val bgModifier = when {
-        accentFilled && tokens.playButtonGradient.size >= 2 -> Modifier.background(
+    val useGradient = accentFilled && tokens.playButtonGradient.size >= 2
+    val cachedGradient = remember(useGradient, tokens.playButtonGradient) {
+        if (useGradient) {
             Brush.linearGradient(
                 colors = tokens.playButtonGradient,
                 start = Offset.Zero,
                 end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
-            ),
-        )
-
+            )
+        } else {
+            null
+        }
+    }
+    val bgModifier = when {
+        cachedGradient != null -> Modifier.background(cachedGradient)
         accentFilled -> Modifier.background(cs.primary)
         highlighted -> Modifier.background(cs.primaryContainer)
         else -> Modifier.background(cs.surfaceVariant.copy(alpha = 0.85f))
@@ -207,26 +221,27 @@ fun nicheeFilterChipBorder(selected: Boolean): BorderStroke {
 }
 
 /**
- * Draw-phase subtle top ambient glow used by signature themes (zero recompositions, transparent on OLED/Light).
+ * Draw-phase subtle top ambient glow used by signature themes (cached brush, zero recompositions, transparent on OLED/Light).
  */
 @Composable
 fun Modifier.nicheeAmbientBackdrop(glowHeightDp: Dp = 260.dp): Modifier {
     val glow = LocalNicheeThemeTokens.current.screenTopGlow
     if (glow == Color.Transparent) return this
-    return this.drawBehind {
+    return this.drawWithCache {
         val h = glowHeightDp.toPx().coerceAtMost(size.height)
-        drawRect(
-            brush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to glow.copy(alpha = 0.65f),
-                    0.48f to glow.copy(alpha = 0.22f),
-                    1.0f to Color.Transparent,
-                ),
-                startY = 0f,
-                endY = h,
+        val brush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to glow.copy(alpha = 0.65f),
+                0.48f to glow.copy(alpha = 0.22f),
+                1.0f to Color.Transparent,
             ),
-            size = size.copy(height = h),
+            startY = 0f,
+            endY = h,
         )
+        val rectSize = size.copy(height = h)
+        onDrawBehind {
+            drawRect(brush = brush, size = rectSize)
+        }
     }
 }
 
@@ -295,6 +310,7 @@ fun EmptyStateMessage(
 
 /**
  * Live 3-bar equalizer pulse shown on the currently active track row across Library, Search, and Queue.
+ * Reads animated heights strictly inside Canvas draw scope (0 recompositions, 0 layout passes at 120Hz).
  */
 @Composable
 fun PlayingEqualizerBars(
@@ -302,12 +318,12 @@ fun PlayingEqualizerBars(
     modifier: Modifier = Modifier,
 ) {
     val barColor = MaterialTheme.colorScheme.primary
-    val h1: Float
-    val h2: Float
-    val h3: Float
+    val s1: State<Float>?
+    val s2: State<Float>?
+    val s3: State<Float>?
     if (isPlaying) {
         val transition = rememberInfiniteTransition(label = "eq_bars")
-        val a1 by transition.animateFloat(
+        s1 = transition.animateFloat(
             initialValue = 0.28f,
             targetValue = 1.0f,
             animationSpec = infiniteRepeatable(
@@ -316,7 +332,7 @@ fun PlayingEqualizerBars(
             ),
             label = "eq_bar_1",
         )
-        val a2 by transition.animateFloat(
+        s2 = transition.animateFloat(
             initialValue = 0.95f,
             targetValue = 0.22f,
             animationSpec = infiniteRepeatable(
@@ -325,7 +341,7 @@ fun PlayingEqualizerBars(
             ),
             label = "eq_bar_2",
         )
-        val a3 by transition.animateFloat(
+        s3 = transition.animateFloat(
             initialValue = 0.35f,
             targetValue = 0.88f,
             animationSpec = infiniteRepeatable(
@@ -334,28 +350,42 @@ fun PlayingEqualizerBars(
             ),
             label = "eq_bar_3",
         )
-        h1 = a1
-        h2 = a2
-        h3 = a3
     } else {
-        h1 = 0.42f
-        h2 = 0.72f
-        h3 = 0.35f
+        s1 = null
+        s2 = null
+        s3 = null
     }
 
-    Row(
-        modifier = modifier.height(18.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        listOf(h1, h2, h3).forEach { frac ->
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height((18f * frac).dp)
-                    .clip(CircleShape)
-                    .background(barColor),
-            )
-        }
+    Canvas(modifier = modifier.size(width = 14.dp, height = 18.dp)) {
+        val barWidth = 3.dp.toPx()
+        val gap = 2.5.dp.toPx()
+        val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+        val totalHeight = size.height
+
+        val f1 = s1?.value ?: 0.42f
+        val f2 = s2?.value ?: 0.72f
+        val f3 = s3?.value ?: 0.35f
+
+        val h1 = totalHeight * f1
+        drawRoundRect(
+            color = barColor,
+            topLeft = Offset(0f, totalHeight - h1),
+            size = Size(barWidth, h1),
+            cornerRadius = radius,
+        )
+        val h2 = totalHeight * f2
+        drawRoundRect(
+            color = barColor,
+            topLeft = Offset(barWidth + gap, totalHeight - h2),
+            size = Size(barWidth, h2),
+            cornerRadius = radius,
+        )
+        val h3 = totalHeight * f3
+        drawRoundRect(
+            color = barColor,
+            topLeft = Offset((barWidth + gap) * 2f, totalHeight - h3),
+            size = Size(barWidth, h3),
+            cornerRadius = radius,
+        )
     }
 }

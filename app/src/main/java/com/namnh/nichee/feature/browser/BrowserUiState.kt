@@ -30,6 +30,7 @@ data class BrowserUiState(
     val canToggleViewMode: Boolean = false,
     val currentFolderViewMode: FolderViewMode = FolderViewMode.GROUPED_ALBUMS,
     val headerCoverUri: String? = null,
+    val headerCoverCacheKey: String? = null,
     val trackCount: Int = 0,
     val totalDurationMs: Long = 0L,
     val treeContent: FolderTreeContent? = null,
@@ -44,4 +45,5 @@ data class BrowserUiState(
     val folderAliases: Map<String, String> = emptyMap(),
     val overriddenTrackIds: Set<Long> = emptySet(),
     val sortMode: LibrarySortMode = LibrarySortMode.DEFAULT,
+    val sortGeneration: Int = 0,
 )

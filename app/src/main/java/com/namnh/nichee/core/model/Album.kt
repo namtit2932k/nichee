@@ -11,6 +11,6 @@ data class Album(
     val year: Int = 0,
 ) {
     val trackCount: Int get() = tracks.size
-    val totalDurationMs: Long get() = tracks.sumOf { it.durationMs }
+    val totalDurationMs: Long by lazy(LazyThreadSafetyMode.NONE) { tracks.sumOf { it.durationMs } }
     val coverTrackUri: String? get() = tracks.firstOrNull()?.contentUri
 }

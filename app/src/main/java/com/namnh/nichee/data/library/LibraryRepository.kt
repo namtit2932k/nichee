@@ -13,13 +13,21 @@ import com.namnh.nichee.domain.FolderFilterNode
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibrarySortMode
 import com.namnh.nichee.domain.MetadataOverrideApplier
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -28,22 +36,29 @@ class LibraryRepository(
     private val metadataOverrideDao: MetadataOverrideDao,
     private val scanner: MediaStoreScanner,
     private val preferences: LibraryPreferences,
+    private val repoScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val scanMutex = Mutex()
     private val _scanProgress = MutableStateFlow(ScanProgress())
     val scanProgress: StateFlow<ScanProgress> = _scanProgress.asStateFlow()
 
     val folderAliasesFlow: Flow<Map<String, String>> =
-        metadataOverrideDao.observeFolderAliases().map { list ->
-            list.associate { it.folderPath to it.displayName }
-        }
+        metadataOverrideDao.observeFolderAliases()
+            .map { list -> list.associate { it.folderPath to it.displayName } }
+            .distinctUntilChanged()
+            .flowOn(defaultDispatcher)
+            .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
 
     private val trackOverridesMapFlow: Flow<Map<Long, TrackOverrideEntity>> =
-        metadataOverrideDao.observeTrackOverrides().map { list ->
-            list.associateBy { it.trackId }
-        }
+        metadataOverrideDao.observeTrackOverrides()
+            .map { list -> list.associateBy { it.trackId } }
+            .distinctUntilChanged()
+            .flowOn(defaultDispatcher)
+            .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
 
-    val overriddenTrackIdsFlow: Flow<Set<Long>> = trackOverridesMapFlow.map { it.keys }
+    val overriddenTrackIdsFlow: Flow<Set<Long>> =
+        trackOverridesMapFlow.map { it.keys }.distinctUntilChanged()
 
     val allTracksFlow: Flow<List<Track>> = combine(
         trackDao.observeAll(),
@@ -52,6 +67,8 @@ class LibraryRepository(
         val baseTracks = entities.map { it.toDomain() }
         MetadataOverrideApplier.applyTrackOverrides(baseTracks, overrides)
     }
+        .flowOn(defaultDispatcher)
+        .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
 
     val rootFolderFlow: Flow<String> = preferences.rootFolderPath
     val folderViewModesFlow: Flow<Map<String, FolderViewMode>> = preferences.folderViewModes
@@ -73,6 +90,8 @@ class LibraryRepository(
             excludedPaths = excludedFolders,
         )
     }
+        .flowOn(defaultDispatcher)
+        .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
 
     /**
      * Full navigable subfolder tree under the selected root folder (including currently excluded folders)
@@ -86,7 +105,7 @@ class LibraryRepository(
             tracksInRoot = allTracks,
             rootFolder = rootFolder,
         )
-    }
+    }.flowOn(defaultDispatcher)
 
     /**
      * Distinct top-level folders present in MediaStore so the user can switch the root folder cleanly.
@@ -98,7 +117,7 @@ class LibraryRepository(
             if (top.isNotBlank()) roots.add(top)
         }
         roots.toList()
-    }
+    }.distinctUntilChanged().flowOn(defaultDispatcher)
 
     /**
      * Checks MediaStore generation/version first on Android 11+ and skips scanning completely
@@ -139,6 +158,7 @@ class LibraryRepository(
 
     companion object {
         private const val CURRENT_METADATA_SCHEMA_VERSION = 2
+        private const val SQLITE_BIND_CHUNK = 500
     }
 
     suspend fun setRootFolder(path: String) {
@@ -160,12 +180,7 @@ class LibraryRepository(
     suspend fun excludeFolder(folderPath: String) {
         val norm = PathNormalizer.normalizeRelativePath(folderPath)
         if (norm.isEmpty()) return
-        val current = preferences.excludedFolders.first()
-        val updated = current
-            .filterNot { PathNormalizer.isUnderRoot(it, norm) }
-            .toMutableSet()
-            .apply { add(norm) }
-        preferences.setExcludedFolders(updated)
+        preferences.addExcludedFolder(norm)
     }
 
     suspend fun renameFolder(folderPath: String, newName: String) {
@@ -202,13 +217,21 @@ class LibraryRepository(
         trackNumber: Int,
     ) {
         val existing = metadataOverrideDao.findTrackOverrides(listOf(trackId)).firstOrNull()
+        val cleanArtist = artist.trim()
+        // Keep a distinct album-level albumArtist if set; otherwise sync albumArtist with the edited artist
+        // so repeated edits of a track's artist always reflect immediately in Track.effectiveArtist.
+        val resolvedAlbumArtist = when {
+            existing == null -> cleanArtist
+            existing.albumArtist.isNullOrBlank() || existing.albumArtist == existing.artist -> cleanArtist
+            else -> existing.albumArtist
+        }
         metadataOverrideDao.upsertTrackOverride(
             TrackOverrideEntity(
                 trackId = trackId,
                 title = title.trim().ifBlank { null },
-                artist = artist.trim(),
+                artist = cleanArtist,
                 album = album.trim(),
-                albumArtist = existing?.albumArtist ?: artist.trim(),
+                albumArtist = resolvedAlbumArtist,
                 genre = genre.trim(),
                 year = year.coerceAtLeast(0),
                 trackNumber = trackNumber.coerceAtLeast(0),
@@ -230,7 +253,11 @@ class LibraryRepository(
     ) {
         if (trackIds.isEmpty()) return
         val now = System.currentTimeMillis()
-        val existingById = metadataOverrideDao.findTrackOverrides(trackIds).associateBy { it.trackId }
+        val existingById = buildMap<Long, TrackOverrideEntity> {
+            trackIds.chunked(SQLITE_BIND_CHUNK).forEach { chunk ->
+                metadataOverrideDao.findTrackOverrides(chunk).forEach { put(it.trackId, it) }
+            }
+        }
         val cleanAlbum = albumTitle.trim()
         val cleanArtist = albumArtist.trim()
         val cleanGenre = genre.trim()
@@ -250,12 +277,16 @@ class LibraryRepository(
                 updatedAtMs = now,
             )
         }
-        metadataOverrideDao.upsertTrackOverrides(updates)
+        updates.chunked(SQLITE_BIND_CHUNK).forEach { chunk ->
+            metadataOverrideDao.upsertTrackOverrides(chunk)
+        }
     }
 
     suspend fun resetAlbumMetadata(trackIds: List<Long>) {
         if (trackIds.isEmpty()) return
-        metadataOverrideDao.deleteTrackOverrides(trackIds)
+        trackIds.chunked(SQLITE_BIND_CHUNK).forEach { chunk ->
+            metadataOverrideDao.deleteTrackOverrides(chunk)
+        }
     }
 
     suspend fun setBrowseSortMode(browseMode: LibraryBrowseMode, sortMode: LibrarySortMode) {

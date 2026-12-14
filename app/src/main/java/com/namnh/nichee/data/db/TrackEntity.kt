@@ -8,8 +8,7 @@ import com.namnh.nichee.core.model.Track
 @Entity(
     tableName = "tracks",
     indices = [
-        Index(value = ["relativeFolderPath"]),
-        Index(value = ["title"]),
+        Index(value = ["relativeFolderPath", "discNumber", "trackNumber", "fileName"]),
     ],
 )
 data class TrackEntity(

@@ -28,6 +28,7 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
+import coil3.disk.DiskCache
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
@@ -38,11 +39,12 @@ import coil3.request.Options
 import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Size as CoilSize
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import okio.Buffer
 import okio.FileSystem
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 data class AudioCoverArt(
@@ -69,36 +71,97 @@ class AudioCoverArtKeyer : Keyer<AudioCoverArt> {
 }
 
 /**
- * Coil 3 read-only Fetcher that extracts embedded cover art from an audio file URI.
- * Never requests external image permissions; caches misses in memory so cover-less tracks
- * never repeatedly open MediaMetadataRetriever while scrolling at 120fps.
+ * Coil 3 read-only Fetcher that extracts embedded cover art from an audio file URI and persists
+ * extracted bytes into Coil's [DiskCache] so subsequent launches and scrolls decode from fast disk
+ * cache without re-opening native [MediaMetadataRetriever].
  */
 class EmbeddedCoverArtFetcher(
     private val context: Context,
     private val data: AudioCoverArt,
+    private val options: Options,
+    private val diskCache: DiskCache?,
 ) : Fetcher {
 
-    override suspend fun fetch(): FetchResult? = withContext(Dispatchers.IO) {
-        val missKey = data.cacheKey?.takeIf { it.isNotBlank() } ?: data.trackUri
-        if (noArtworkCache.containsKey(missKey)) return@withContext null
+    override suspend fun fetch(): FetchResult? = withContext(retrieverDispatcher) {
+        val diskKey = "embedded_art:${data.cacheKey?.takeIf { it.isNotBlank() } ?: data.trackUri}"
+
+        // 1. Check Coil disk cache first when reading from disk cache is enabled.
+        if (options.diskCachePolicy.readEnabled && diskCache != null) {
+            val snapshot = runCatching { diskCache.openSnapshot(diskKey) }.getOrNull()
+            if (snapshot != null) {
+                return@withContext SourceFetchResult(
+                    source = ImageSource(
+                        file = snapshot.data,
+                        fileSystem = diskCache.fileSystem,
+                        diskCacheKey = diskKey,
+                        closeable = snapshot,
+                    ),
+                    mimeType = null,
+                    dataSource = DataSource.DISK,
+                )
+            }
+        }
+
+        // 2. Skip tracks already known to contain no embedded picture (keyed strictly by trackUri).
+        if (hasKnownMiss(data.trackUri)) return@withContext null
 
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, Uri.parse(data.trackUri))
             val bytes = retriever.embeddedPicture
             if (bytes == null || bytes.isEmpty()) {
-                noArtworkCache[missKey] = true
+                recordMiss(data.trackUri)
                 return@withContext null
             }
+
+            // 3. Persist extracted bytes into Coil's disk cache so future reads skip MediaMetadataRetriever.
+            if (options.diskCachePolicy.writeEnabled && diskCache != null) {
+                val editor = runCatching { diskCache.openEditor(diskKey) }.getOrNull()
+                if (editor != null) {
+                    try {
+                        diskCache.fileSystem.write(editor.data) {
+                            write(bytes)
+                        }
+                        val committed = editor.commitAndOpenSnapshot()
+                        if (committed != null) {
+                            return@withContext SourceFetchResult(
+                                source = ImageSource(
+                                    file = committed.data,
+                                    fileSystem = diskCache.fileSystem,
+                                    diskCacheKey = diskKey,
+                                    closeable = committed,
+                                ),
+                                mimeType = null,
+                                dataSource = DataSource.DISK,
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        try {
+                            editor.abort()
+                        } catch (_: Exception) {
+                            // Ignore abort errors on cancellation
+                        }
+                        throw e
+                    } catch (_: Exception) {
+                        try {
+                            editor.abort()
+                        } catch (_: Exception) {
+                            // Ignore abort errors
+                        }
+                    }
+                }
+            }
+
             val buffer = Buffer().write(bytes)
             SourceFetchResult(
                 source = ImageSource(source = buffer, fileSystem = FileSystem.SYSTEM),
                 mimeType = null,
                 dataSource = DataSource.DISK,
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.d(TAG, "No embedded artwork for ${data.trackUri}: ${e.message}")
-            noArtworkCache[missKey] = true
             null
         } finally {
             try {
@@ -116,12 +179,35 @@ class EmbeddedCoverArtFetcher(
             data: AudioCoverArt,
             options: Options,
             imageLoader: ImageLoader,
-        ): Fetcher = EmbeddedCoverArtFetcher(context = context.applicationContext, data = data)
+        ): Fetcher = EmbeddedCoverArtFetcher(
+            context = context.applicationContext,
+            data = data,
+            options = options,
+            diskCache = imageLoader.diskCache,
+        )
     }
 
     companion object {
         private const val TAG = "EmbeddedCoverArtFetcher"
-        private val noArtworkCache = ConcurrentHashMap<String, Boolean>()
+        private const val MAX_MISS_CACHE_SIZE = 1024
+
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val retrieverDispatcher = Dispatchers.IO.limitedParallelism(3)
+
+        private val noArtworkCache = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean =
+                size > MAX_MISS_CACHE_SIZE
+        }
+
+        private fun hasKnownMiss(trackUri: String): Boolean = synchronized(noArtworkCache) {
+            noArtworkCache.containsKey(trackUri)
+        }
+
+        private fun recordMiss(trackUri: String) {
+            synchronized(noArtworkCache) {
+                noArtworkCache[trackUri] = true
+            }
+        }
     }
 }
 
@@ -143,10 +229,10 @@ fun TrackArtwork(
     val sizedModifier = if (size != null) modifier.size(size) else modifier
     val context = LocalContext.current
     val density = LocalDensity.current
-    val decodePx = if (size != null) {
-        with(density) { size.toPx().roundToInt().coerceIn(96, 320) }
-    } else {
-        900
+    val decodePx = when {
+        size == null -> 900
+        size <= 80.dp -> 256
+        else -> with(density) { size.toPx().roundToInt().coerceIn(96, 360) }
     }
 
     Box(
