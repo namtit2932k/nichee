@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -239,6 +240,148 @@ class EqualizerAudioSinkTest {
         assertEquals(-12.0, 20.0 * log10(onAgainRms / inRms), 0.15)
     }
 
+    @Test
+    fun `bypass partial write retry succeeds when EQ is enabled mid-retry and applies EQ on next buffer`() {
+        val fakeSink = RecordingAudioSink()
+        val controller = EqualizerSinkController()
+        val eqSink = EqualizerAudioSink(fakeSink, controller)
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = 48_000)
+
+        controller.update(
+            config = EqualizerConfig(enabled = false, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
+            bypassedByBitPerfect = false,
+        )
+        val firstBuf = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 2048, amplitude = 0.4)
+        val firstExpected = firstBuf.toByteArrayCopy()
+
+        // Partial write during bypass: DefaultAudioSink retains firstBuf as its pending inputBuffer
+        fakeSink.maxBytesPerWrite = firstExpected.size / 2
+        assertFalse(eqSink.handleBuffer(firstBuf, 0L, 1))
+
+        // User enables EQ before the next retry of firstBuf
+        controller.update(
+            config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
+            bypassedByBitPerfect = false,
+        )
+        fakeSink.maxBytesPerWrite = Int.MAX_VALUE
+        assertTrue(eqSink.handleBuffer(firstBuf, 0L, 1))
+        assertArrayEquals(firstExpected, fakeSink.lastWrittenBytes)
+
+        // Next fresh buffer must now receive the new -6 dB EQ setting
+        val secondBuf = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 2048, amplitude = 0.4)
+        val inRms = measureStereoRms(secondBuf.duplicate(), C.ENCODING_PCM_FLOAT, skipFrames = 300)
+        assertTrue(eqSink.handleBuffer(secondBuf, 50_000L, 1))
+        val outRms = measureStereoRms(
+            ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+            C.ENCODING_PCM_FLOAT,
+            skipFrames = 300,
+        )
+        assertEquals(-6.0, 20.0 * log10(outRms / inRms), 0.15)
+    }
+
+    @Test
+    fun `bypass partial write retry succeeds when original quality bypass turns off mid-retry`() {
+        val fakeSink = RecordingAudioSink()
+        val controller = EqualizerSinkController()
+        val eqSink = EqualizerAudioSink(fakeSink, controller)
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = 48_000)
+
+        controller.update(
+            config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
+            bypassedByBitPerfect = true,
+        )
+        val src = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 1024, amplitude = 0.4)
+        val expected = src.toByteArrayCopy()
+
+        fakeSink.rejectNextWrite = true
+        assertFalse(eqSink.handleBuffer(src, 0L, 1))
+
+        // Original quality bypass turns off while src is still pending in delegate sink
+        controller.updateBitPerfectBypass(false)
+        fakeSink.rejectNextWrite = false
+        assertTrue(eqSink.handleBuffer(src, 0L, 1))
+        assertArrayEquals(expected, fakeSink.lastWrittenBytes)
+    }
+
+    @Test
+    fun `EQ active partial write finishes draining cleanly without double filtering when EQ turns off mid-retry`() {
+        val fakeSink = RecordingAudioSink()
+        val controller = EqualizerSinkController()
+        val eqSink = EqualizerAudioSink(fakeSink, controller)
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = 48_000)
+
+        controller.update(
+            config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
+            bypassedByBitPerfect = false,
+        )
+        val src = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 2048, amplitude = 0.4)
+        val inRms = measureStereoRms(src.duplicate(), C.ENCODING_PCM_FLOAT, skipFrames = 300)
+
+        // Delegate accepts half of processed scratchBuffer, retains scratchBuffer as pending
+        fakeSink.maxBytesPerWrite = src.remaining() / 2
+        assertFalse(eqSink.handleBuffer(src, 0L, 1))
+
+        // User disables EQ before retry
+        controller.update(
+            config = EqualizerConfig(enabled = false, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
+            bypassedByBitPerfect = false,
+        )
+        fakeSink.maxBytesPerWrite = Int.MAX_VALUE
+        assertTrue(eqSink.handleBuffer(src, 0L, 1))
+
+        val outRms = measureStereoRms(
+            ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+            C.ENCODING_PCM_FLOAT,
+            skipFrames = 300,
+        )
+        assertEquals(-6.0, 20.0 * log10(outRms / inRms), 0.15)
+    }
+
+    @Test
+    fun `discontinuity between partial write retries preserves pending delegate buffer identity`() {
+        val fakeSink = RecordingAudioSink()
+        val controller = EqualizerSinkController()
+        val eqSink = EqualizerAudioSink(fakeSink, controller)
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = 48_000)
+
+        // Case A: EQ active partial write -> handleDiscontinuity -> retry
+        controller.update(
+            config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
+            bypassedByBitPerfect = false,
+        )
+        val srcActive = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 1024, amplitude = 0.4)
+        val inRms = measureStereoRms(srcActive.duplicate(), C.ENCODING_PCM_FLOAT, skipFrames = 200)
+        fakeSink.maxBytesPerWrite = srcActive.remaining() / 2
+        assertFalse(eqSink.handleBuffer(srcActive, 0L, 1))
+        eqSink.handleDiscontinuity()
+        fakeSink.maxBytesPerWrite = Int.MAX_VALUE
+        assertTrue(eqSink.handleBuffer(srcActive, 0L, 1))
+        val outRms = measureStereoRms(
+            ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+            C.ENCODING_PCM_FLOAT,
+            skipFrames = 200,
+        )
+        assertEquals(-6.0, 20.0 * log10(outRms / inRms), 0.15)
+
+        // Case B: Bypass partial write -> handleDiscontinuity -> EQ enabled -> retry
+        controller.update(
+            config = EqualizerConfig(enabled = false, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
+            bypassedByBitPerfect = false,
+        )
+        val srcBypass = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 1024, amplitude = 0.4)
+        val expectedBypass = srcBypass.toByteArrayCopy()
+        fakeSink.maxBytesPerWrite = expectedBypass.size / 2
+        assertFalse(eqSink.handleBuffer(srcBypass, 50_000L, 1))
+        eqSink.handleDiscontinuity()
+        controller.update(
+            config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
+            bypassedByBitPerfect = false,
+        )
+        fakeSink.maxBytesPerWrite = Int.MAX_VALUE
+        assertTrue(eqSink.handleBuffer(srcBypass, 50_000L, 1))
+        assertArrayEquals(expectedBypass, fakeSink.lastWrittenBytes)
+    }
+
     @Suppress("DEPRECATION")
     private fun configureSink(sink: EqualizerAudioSink, pcmEncoding: Int, sampleRate: Int) {
         val format = Format.Builder()
@@ -327,29 +470,63 @@ class EqualizerAudioSinkTest {
         return arr
     }
 
+    /**
+     * Simulates Media3 DefaultAudioSink's buffer identity contract:
+     * - retains [pendingInputBuffer] whenever a call returns false (0-byte reject or partial write)
+     * - throws [IllegalArgumentException] if retried with a different ByteBuffer instance
+     * - clears [pendingInputBuffer] on full drain, configure(), flush(), and reset() — NOT handleDiscontinuity().
+     */
     private class RecordingAudioSink : AudioSink {
         var rejectNextWrite = false
+        var maxBytesPerWrite: Int = Int.MAX_VALUE
         var lastWrittenBytes: ByteArray = ByteArray(0)
+
+        private var pendingInputBuffer: ByteBuffer? = null
+        private val inFlightBytes = ByteArrayOutputStream()
 
         override fun setListener(listener: AudioSink.Listener) {}
         override fun supportsFormat(format: Format): Boolean = true
         override fun getFormatSupport(format: Format): Int = AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
         override fun getCurrentPositionUs(sourceEnded: Boolean): Long = 0L
         @Suppress("OVERRIDE_DEPRECATION")
-        override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {}
+        override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+            pendingInputBuffer = null
+            inFlightBytes.reset()
+        }
+
         override fun play() {}
-        override fun handleDiscontinuity() {}
+        override fun handleDiscontinuity() {
+            // DefaultAudioSink.handleDiscontinuity() does NOT clear inputBuffer.
+        }
+
         override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+            require(pendingInputBuffer == null || buffer === pendingInputBuffer) {
+                "DefaultAudioSink contract violation: retried with a different ByteBuffer instance"
+            }
+            if (pendingInputBuffer == null) {
+                pendingInputBuffer = buffer
+                inFlightBytes.reset()
+            }
             if (rejectNextWrite) return false
-            val arr = ByteArray(buffer.remaining())
-            buffer.get(arr)
-            lastWrittenBytes = arr
+
+            val toRead = minOf(buffer.remaining(), maxBytesPerWrite)
+            if (toRead > 0) {
+                val chunk = ByteArray(toRead)
+                buffer.get(chunk)
+                inFlightBytes.write(chunk)
+            }
+            if (buffer.hasRemaining()) {
+                return false
+            }
+            lastWrittenBytes = inFlightBytes.toByteArray()
+            pendingInputBuffer = null
+            inFlightBytes.reset()
             return true
         }
 
         override fun playToEndOfStream() {}
         override fun isEnded(): Boolean = false
-        override fun hasPendingData(): Boolean = false
+        override fun hasPendingData(): Boolean = pendingInputBuffer != null
         override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {}
         override fun getPlaybackParameters(): PlaybackParameters = PlaybackParameters.DEFAULT
         override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) {}
@@ -362,8 +539,16 @@ class EqualizerAudioSinkTest {
         override fun disableTunneling() {}
         override fun setVolume(volume: Float) {}
         override fun pause() {}
-        override fun flush() {}
-        override fun reset() {}
+        override fun flush() {
+            pendingInputBuffer = null
+            inFlightBytes.reset()
+        }
+
+        override fun reset() {
+            pendingInputBuffer = null
+            inFlightBytes.reset()
+        }
+
         override fun getAudioCapabilities(): AudioCapabilities? = null
         override fun getAudioTrackBufferSizeUs(): Long = 0L
     }

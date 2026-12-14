@@ -99,7 +99,7 @@ class EqualizerAudioSink(
 
     private var scratchBuffer: ByteBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.LITTLE_ENDIAN)
     private var pendingSourceBuffer: ByteBuffer? = null
-    private var pendingProcessedBuffer: ByteBuffer? = null
+    private var pendingDelegateBuffer: ByteBuffer? = null
 
     override fun configure(config: AudioSink.AudioSinkConfig) {
         clearPendingBuffer()
@@ -118,11 +118,13 @@ class EqualizerAudioSink(
         presentationTimeUs: Long,
         encodedAccessUnitCount: Int,
     ): Boolean {
-        val pending = pendingProcessedBuffer
-        if (pending != null && pendingSourceBuffer === buffer) {
-            val handled = super.handleBuffer(pending, presentationTimeUs, encodedAccessUnitCount)
+        val pendingDelegate = pendingDelegateBuffer
+        if (pendingDelegate != null && pendingSourceBuffer === buffer) {
+            val handled = super.handleBuffer(pendingDelegate, presentationTimeUs, encodedAccessUnitCount)
             if (handled) {
-                buffer.position(buffer.limit())
+                if (pendingDelegate !== buffer) {
+                    buffer.position(buffer.limit())
+                }
                 clearPendingBuffer()
             }
             return handled
@@ -149,7 +151,12 @@ class EqualizerAudioSink(
                     // Unit test JVM without Android Log stub
                 }
             }
-            return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+            val handled = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+            if (!handled) {
+                pendingSourceBuffer = buffer
+                pendingDelegateBuffer = buffer
+            }
+            return handled
         }
 
         if (wasBypassed || appliedVersion != snap.version) {
@@ -174,7 +181,12 @@ class EqualizerAudioSink(
 
         val remaining = buffer.remaining()
         if (remaining <= 0) {
-            return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+            val handled = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+            if (!handled) {
+                pendingSourceBuffer = buffer
+                pendingDelegateBuffer = buffer
+            }
+            return handled
         }
 
         val out = ensureScratchBuffer(remaining)
@@ -191,13 +203,13 @@ class EqualizerAudioSink(
             buffer.position(buffer.limit())
         } else {
             pendingSourceBuffer = buffer
-            pendingProcessedBuffer = out
+            pendingDelegateBuffer = out
         }
         return handled
     }
 
     override fun handleDiscontinuity() {
-        clearPendingBuffer()
+        // Do NOT clear pending buffers: Media3 DefaultAudioSink.handleDiscontinuity() retains inputBuffer.
         dspBank.resetState()
         super.handleDiscontinuity()
     }
@@ -216,7 +228,7 @@ class EqualizerAudioSink(
 
     private fun clearPendingBuffer() {
         pendingSourceBuffer = null
-        pendingProcessedBuffer = null
+        pendingDelegateBuffer = null
     }
 
     private fun ensureScratchBuffer(requiredBytes: Int): ByteBuffer {
