@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -135,7 +136,7 @@ internal fun computeNowPlayingLayoutMetrics(
         )
     }
     val compact = contentHeightDp < 580f
-    val controlsReserveDp = if (compact) 236f else 284f
+    val controlsReserveDp = if (compact) 244f else 296f
     val isPortraitTablet = contentWidthDp >= 600f
     val maxArtWidth = if (isPortraitTablet) minOf(contentWidthDp - 96f, 520f) else contentWidthDp
     val maxArtHeight = if (isPortraitTablet) {
@@ -171,7 +172,8 @@ fun NowPlayingScreen(
     onSelectQueueIndex: (Int) -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveQueueIndex: (Int) -> Unit,
-    onOpenAudioOutputInfo: () -> Unit,
+    onOpenArtist: (Track) -> Unit = {},
+    onOpenAlbum: (Track) -> Unit = {},
     onLoadLyrics: suspend (Track, Boolean) -> LyricsDocument? = { _, _ -> null },
     onSearchLyrics: suspend (String) -> List<LyricsCandidate> = { emptyList() },
     onSelectLyricsCandidate: suspend (Long, LyricsCandidate) -> LyricsDocument? = { _, _ -> null },
@@ -387,7 +389,8 @@ fun NowPlayingScreen(
                                     onToggleShuffle = onToggleShuffle,
                                     onCycleRepeat = onCycleRepeat,
                                     onModeFeedback = triggerModeFeedback,
-                                    onOpenAudioOutputInfo = onOpenAudioOutputInfo,
+                                    onOpenArtist = onOpenArtist,
+                                    onOpenAlbum = onOpenAlbum,
                                     modifier = Modifier
                                         .weight(1f)
                                         .widthIn(max = 520.dp),
@@ -430,7 +433,8 @@ fun NowPlayingScreen(
                                     onToggleShuffle = onToggleShuffle,
                                     onCycleRepeat = onCycleRepeat,
                                     onModeFeedback = triggerModeFeedback,
-                                    onOpenAudioOutputInfo = onOpenAudioOutputInfo,
+                                    onOpenArtist = onOpenArtist,
+                                    onOpenAlbum = onOpenAlbum,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .widthIn(max = if (isPortraitTablet) 560.dp else 520.dp),
@@ -648,7 +652,8 @@ private fun PlayerControlsColumn(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onModeFeedback: (Int) -> Unit,
-    onOpenAudioOutputInfo: () -> Unit,
+    onOpenArtist: (Track) -> Unit,
+    onOpenAlbum: (Track) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -658,7 +663,7 @@ private fun PlayerControlsColumn(
     ) {
         // Strictly fixed-height stationary crossfade so title/subtitle/badge height NEVER shifts
         // vertically across tracks with different scripts, symbols, or missing technical metadata.
-        val metadataBlockHeight = if (compact) 76.dp else 104.dp
+        val metadataBlockHeight = if (compact) 84.dp else 114.dp
         val techBadgeHeight = if (compact) 24.dp else 28.dp
         Crossfade(
             targetState = track,
@@ -686,23 +691,19 @@ private fun PlayerControlsColumn(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = if (compact) 12.dp else 20.dp),
                 )
-                Spacer(modifier = Modifier.height(if (compact) 2.dp else 3.dp))
-                Text(
-                    text = AudioTextFormatter.formatTrackSubtitle(
-                        track = displayedTrack,
-                        unknownArtist = stringResource(R.string.unknown_artist),
-                        separator = " — ",
-                    ),
-                    style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = if (compact) 12.dp else 20.dp),
+                Spacer(modifier = Modifier.height(if (compact) 2.dp else 4.dp))
+                ArtistAlbumLinkRow(
+                    track = displayedTrack,
+                    compact = compact,
+                    onOpenArtist = onOpenArtist,
+                    onOpenAlbum = onOpenAlbum,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = if (compact) 10.dp else 16.dp),
                 )
                 Spacer(modifier = Modifier.height(if (compact) 5.dp else 8.dp))
 
-                // Fixed-height slot for technical format pill (e.g. "FLAC · 24 bit · 96 kHz · 2840 kbps")
+                // Fixed-height display-only technical format pill (e.g. "FLAC · 24 bit · 96 kHz · 2840 kbps")
                 val techLine = AudioTextFormatter.formatTechnicalLine(displayedTrack)
                 Box(
                     modifier = Modifier.height(techBadgeHeight),
@@ -712,9 +713,6 @@ private fun PlayerControlsColumn(
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable(onClick = onOpenAudioOutputInfo),
                         ) {
                             Text(
                                 text = techLine,
@@ -734,7 +732,7 @@ private fun PlayerControlsColumn(
             }
         }
 
-        Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
+        Spacer(modifier = Modifier.height(if (compact) 4.dp else 6.dp))
 
         // Display-refresh scrolling & morphing waveform seek bar (pauses vsync loop when Lyrics covers it)
         LiveWaveformHost(
@@ -746,7 +744,7 @@ private fun PlayerControlsColumn(
             compact = compact,
         )
 
-        Spacer(modifier = Modifier.height(if (compact) 6.dp else 14.dp))
+        Spacer(modifier = Modifier.height(if (compact) 6.dp else 12.dp))
 
         // Transport controls (strictly circular, never squished in compact or small screens)
         val playButtonSize = if (compact) 52.dp else 66.dp
@@ -815,6 +813,118 @@ private fun PlayerControlsColumn(
                     onModeFeedback(nextFeedback)
                     onCycleRepeat()
                 },
+            )
+        }
+    }
+}
+
+/**
+ * Responsive centered row exposing separate, generously padded tap targets for Artist and Album.
+ * Gives the shorter side its full natural width before ellipsizing the longer side, or splits
+ * 50/50 when both are long so neither target is ever squeezed off-screen.
+ */
+@Composable
+private fun ArtistAlbumLinkRow(
+    track: Track,
+    compact: Boolean,
+    onOpenArtist: (Track) -> Unit,
+    onOpenAlbum: (Track) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val artistLabel = track.effectiveArtist.ifBlank { stringResource(R.string.unknown_artist) }
+    val albumLabel = track.album.trim()
+    val linkStyle = if (compact) {
+        MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+    } else {
+        MaterialTheme.typography.bodyMedium.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+    }
+    val linkColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val sepColor = linkColor.copy(alpha = 0.55f)
+    val hPad = if (compact) 5.dp else 7.dp
+    val vPad = if (compact) 3.dp else 5.dp
+    val linkShape = RoundedCornerShape(8.dp)
+
+    if (albumLabel.isEmpty()) {
+        Box(
+            modifier = modifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = artistLabel,
+                style = linkStyle,
+                color = linkColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .clip(linkShape)
+                    .clickable { onOpenArtist(track) }
+                    .padding(horizontal = hPad, vertical = vPad),
+            )
+        }
+        return
+    }
+
+    Layout(
+        modifier = modifier,
+        content = {
+            Text(
+                text = artistLabel,
+                style = linkStyle,
+                color = linkColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .clip(linkShape)
+                    .clickable { onOpenArtist(track) }
+                    .padding(horizontal = hPad, vertical = vPad),
+            )
+            Text(
+                text = "—",
+                style = linkStyle,
+                color = sepColor,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+            Text(
+                text = albumLabel,
+                style = linkStyle,
+                color = linkColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .clip(linkShape)
+                    .clickable { onOpenAlbum(track) }
+                    .padding(horizontal = hPad, vertical = vPad),
+            )
+        },
+    ) { measurables, constraints ->
+        val maxW = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val sepPlaceable = measurables[1].measure(loose)
+        val availForLinks = (maxW - sepPlaceable.width).coerceAtLeast(0)
+        val artistIntrinsic = measurables[0].maxIntrinsicWidth(constraints.maxHeight)
+        val albumIntrinsic = measurables[2].maxIntrinsicWidth(constraints.maxHeight)
+        val halfAvail = availForLinks / 2
+
+        val (artistMaxW, albumMaxW) = when {
+            artistIntrinsic + albumIntrinsic <= availForLinks -> artistIntrinsic to albumIntrinsic
+            artistIntrinsic <= halfAvail -> artistIntrinsic to (availForLinks - artistIntrinsic)
+            albumIntrinsic <= halfAvail -> (availForLinks - albumIntrinsic) to albumIntrinsic
+            else -> halfAvail to (availForLinks - halfAvail)
+        }
+
+        val artistPlaceable = measurables[0].measure(loose.copy(maxWidth = artistMaxW.coerceAtLeast(0)))
+        val albumPlaceable = measurables[2].measure(loose.copy(maxWidth = albumMaxW.coerceAtLeast(0)))
+        val totalW = artistPlaceable.width + sepPlaceable.width + albumPlaceable.width
+        val height = maxOf(artistPlaceable.height, sepPlaceable.height, albumPlaceable.height)
+        val startX = ((maxW - totalW) / 2).coerceAtLeast(0)
+
+        layout(maxW, height) {
+            artistPlaceable.placeRelative(startX, (height - artistPlaceable.height) / 2)
+            sepPlaceable.placeRelative(startX + artistPlaceable.width, (height - sepPlaceable.height) / 2)
+            albumPlaceable.placeRelative(
+                startX + artistPlaceable.width + sepPlaceable.width,
+                (height - albumPlaceable.height) / 2,
             )
         }
     }
@@ -1017,7 +1127,6 @@ private fun NowPlayingScreenPreview() {
             onSelectQueueIndex = {},
             onMoveQueueItem = { _, _ -> },
             onRemoveQueueIndex = {},
-            onOpenAudioOutputInfo = {},
         )
     }
 }

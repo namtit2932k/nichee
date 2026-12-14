@@ -67,6 +67,12 @@ object LibraryCategoryBuilder {
         )
     }
 
+    fun artistGroupIdFor(track: Track): String {
+        val raw = track.effectiveArtist.trim()
+        val key = if (raw.isEmpty()) UNKNOWN_KEY else raw.lowercase()
+        return "artist:$key"
+    }
+
     fun buildArtists(
         tracks: List<Track>,
         unknownLabel: String = "Chưa rõ nghệ sĩ",

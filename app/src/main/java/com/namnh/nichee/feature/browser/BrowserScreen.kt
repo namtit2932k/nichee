@@ -45,6 +45,7 @@ import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -74,6 +75,7 @@ import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.LibrarySortMode
 import com.namnh.nichee.domain.ScrollAnchor
+import kotlinx.coroutines.launch
 
 @Composable
 fun BrowserScreen(
@@ -123,6 +125,7 @@ fun BrowserScreen(
     var editAlbumTarget by remember { mutableStateOf<Album?>(null) }
     var editTrackTarget by remember { mutableStateOf<Track?>(null) }
     var showSortDialog by remember { mutableStateOf(false) }
+    var scrollToTopNonce by remember { mutableIntStateOf(0) }
 
     // Freshly opening an album starts cleanly at top with expanded header,
     // while every other destination keeps its exact independent LazyListState & header offset.
@@ -206,6 +209,35 @@ fun BrowserScreen(
                 }
             }
         }
+
+        // Smooth scroll-to-top + header expand when user re-taps / double-taps the active browse mode chip.
+        var handledScrollToTopNonce by remember(pageState.destinationKey) { mutableIntStateOf(scrollToTopNonce) }
+        LaunchedEffect(pageState.destinationKey, scrollToTopNonce) {
+            if (scrollToTopNonce == handledScrollToTopNonce) return@LaunchedEffect
+            handledScrollToTopNonce = scrollToTopNonce
+            if (pageState.destinationKey != latestDestinationKey) return@LaunchedEffect
+            val list = activeListStateHolder.value
+            val needsListScroll = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0
+            val needsHeaderExpand = pageHeaderOffsetState.floatValue != 0f
+            if (!needsListScroll && !needsHeaderExpand) return@LaunchedEffect
+            if (needsHeaderExpand) {
+                launch {
+                    androidx.compose.animation.core.animate(
+                        initialValue = pageHeaderOffsetState.floatValue,
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    ) { value, _ ->
+                        pageHeaderOffsetState.floatValue = value
+                    }
+                }
+            }
+            if (needsListScroll) {
+                if (list.firstVisibleItemIndex > SCROLL_TO_TOP_PREJUMP_INDEX) {
+                    list.scrollToItem(SCROLL_TO_TOP_PREJUMP_INDEX)
+                }
+                list.animateScrollToItem(0)
+            }
+        }
         val pageNestedScroll = remember(activeListStateHolder, pageHeaderOffsetState, collapsibleRangePx) {
             object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -283,6 +315,7 @@ fun BrowserScreen(
                     selectedMode = pageState.browseMode,
                     listState = browseModeStripState,
                     onSelectMode = onSelectBrowseMode,
+                    onRetapSelectedMode = { scrollToTopNonce++ },
                     compact = isCompactHeight,
                 )
             }
@@ -715,6 +748,7 @@ private fun LibraryBrowseModeStrip(
     selectedMode: LibraryBrowseMode,
     listState: LazyListState,
     onSelectMode: (LibraryBrowseMode) -> Unit,
+    onRetapSelectedMode: () -> Unit = {},
     compact: Boolean = false,
 ) {
     val items = BROWSE_MODE_STRIP_ITEMS
@@ -730,7 +764,13 @@ private fun LibraryBrowseModeStrip(
             val isSelected = selectedMode == mode
             FilterChip(
                 selected = isSelected,
-                onClick = { onSelectMode(mode) },
+                onClick = {
+                    if (isSelected) {
+                        onRetapSelectedMode()
+                    } else {
+                        onSelectMode(mode)
+                    }
+                },
                 label = {
                     Text(
                         text = stringResource(labelRes),
@@ -743,6 +783,8 @@ private fun LibraryBrowseModeStrip(
         }
     }
 }
+
+private const val SCROLL_TO_TOP_PREJUMP_INDEX = 18
 
 private val BROWSE_MODE_STRIP_ITEMS = listOf(
     LibraryBrowseMode.FOLDERS to R.string.browse_mode_folders,

@@ -416,9 +416,15 @@ private fun NicheeMainContent(
                 onSelectQueueIndex = container.playbackController::playQueueIndex,
                 onMoveQueueItem = container.playbackController::moveQueueItem,
                 onRemoveQueueIndex = container.playbackController::removeFromQueue,
-                onOpenAudioOutputInfo = {
+                onOpenArtist = { track ->
                     isNowPlayingOpen = false
-                    selectedTab = MainTab.MENU
+                    browserViewModel.openArtistForTrack(track)
+                    selectedTab = MainTab.LIBRARY
+                },
+                onOpenAlbum = { track ->
+                    isNowPlayingOpen = false
+                    browserViewModel.openAlbumForTrack(track)
+                    selectedTab = MainTab.LIBRARY
                 },
                 onLoadLyrics = onLoadLyrics,
                 onSearchLyrics = onSearchLyrics,

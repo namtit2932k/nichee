@@ -246,6 +246,45 @@ class BrowserViewModel(
         }
     }
 
+    /**
+     * Jumps from Now Playing directly to the Artist category page for [track].
+     */
+    fun openArtistForTrack(track: Track) {
+        val artistGroupId = LibraryCategoryBuilder.artistGroupIdFor(track)
+        clearSelection()
+        navStateFlow.update { state ->
+            state.copy(
+                browseMode = LibraryBrowseMode.ARTISTS,
+                activeCategoryGroupId = artistGroupId,
+                activeCategoryAlbumId = null,
+            )
+        }
+    }
+
+    /**
+     * Jumps from Now Playing directly to the Album detail page containing [track].
+     */
+    fun openAlbumForTrack(track: Track) {
+        val tracks = cachedTracks
+        if (tracks.isEmpty()) return
+        val nav = navStateFlow.value
+        val grouped = FolderAlbumGrouper.groupAlbums(
+            currentFolder = nav.rootFolder,
+            tracks = tracks,
+            looseTracksLabel = labelsFlow.value.looseTracks,
+            overriddenTrackIds = _uiState.value.overriddenTrackIds,
+        )
+        val matched = grouped.firstOrNull { album -> album.tracks.any { it.id == track.id } } ?: return
+        clearSelection()
+        navStateFlow.update { state ->
+            state.copy(
+                browseMode = LibraryBrowseMode.ALBUMS,
+                activeCategoryGroupId = null,
+                activeCategoryAlbumId = matched.id,
+            )
+        }
+    }
+
     fun navigateUp(currentScroll: ScrollAnchor): Boolean {
         val snapshot = navStateFlow.value
         if (snapshot.browseMode != LibraryBrowseMode.FOLDERS) {
