@@ -1,4 +1,10 @@
 # Changelog
+## v1.6.6 (2026-12-14)
+- **Hoàn thiện thanh sóng âm khi kéo tua (`WaveformSeekBar`):**
+  - Sửa lỗi thời gian hiện tại bị đứng yên trong lúc kéo bằng cách truyền trực tiếp `scrubFractionState: State<Float>` vào `WaveformTimeRow` (cập nhật liên tục từng giây theo ngón tay ở 60/120fps, 0 recompose lên `Canvas`).
+  - Bỏ viền cam quanh pill thời gian đang kéo, giữ nền tối tinh gọn cùng số trắng thẳng hàng (`tnum`).
+  - **Kiểm chứng:** 112/112 unit test đạt, `lintDebug` & `lintVitalRelease` sạch lỗi, xác minh thực tế qua ảnh chụp liên tiếp ngay giữa thao tác kéo trên máy thật (`0:57 → 1:11 → 1:48`).
+
 ## v1.6.5 (2026-12-14)
 - **Tinh gọn Browser Header, tách riêng Sort trong Album & nâng cấp tương tác:**
   - Bỏ nút menu 3 chấm (`⋮`), bỏ `Rescan library` và bỏ nút kính lúp tìm kiếm trên `BrowserHeader`, thay bằng nhãn chữ hướng sắp xếp nhỏ gọn không khung (`Default`, `Name ↓`, `Year ↑`, `Duration ↓`, `Tracks ↓`...) ngay cạnh `Select` để bấm mở bộ chọn Sort nhanh hơn.

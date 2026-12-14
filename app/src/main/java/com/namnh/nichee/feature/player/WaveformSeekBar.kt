@@ -41,7 +41,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -241,7 +240,7 @@ fun ScrollingWaveformSeekBar(
     val incomingBars = remember(trackId) { generateMusicalWaveform(trackId, BAR_COUNT) }
 
     var isScrubbing by remember { mutableStateOf(false) }
-    var scrubFraction by remember { mutableFloatStateOf(0f) }
+    val scrubFractionState = remember { mutableFloatStateOf(0f) }
     val scrubFocusState = animateFloatAsState(
         targetValue = if (isScrubbing) 1f else 0f,
         animationSpec = tween(
@@ -359,17 +358,17 @@ fun ScrollingWaveformSeekBar(
                         onDragStart = {
                             isScrubbing = true
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            scrubFraction = (smoothPosState.doubleValue / latestDuration.toDouble())
+                            scrubFractionState.floatValue = (smoothPosState.doubleValue / latestDuration.toDouble())
                                 .toFloat()
                                 .coerceIn(0f, 1f)
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
                             val deltaFraction = -dragAmount / totalWaveWidthPx
-                            scrubFraction = (scrubFraction + deltaFraction).coerceIn(0f, 1f)
+                            scrubFractionState.floatValue = (scrubFractionState.floatValue + deltaFraction).coerceIn(0f, 1f)
                         },
                         onDragEnd = {
-                            val targetMs = (scrubFraction * latestDuration).toLong().coerceIn(0L, latestDuration)
+                            val targetMs = (scrubFractionState.floatValue * latestDuration).toLong().coerceIn(0L, latestDuration)
                             clock.commitSeek(targetMs)
                             latestOnSeekTo(targetMs)
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -410,9 +409,9 @@ fun ScrollingWaveformSeekBar(
                 val upcomingAlphaBase = 0.90f + focus * 0.10f
                 val corner = CornerRadius(barWidthPx / 2f, barWidthPx / 2f)
 
-                // Read smoothPosState & barMorph ONLY in the draw phase -> zero per-frame recomposition
+                // Read smoothPosState, scrubFractionState & barMorph ONLY in the draw phase -> zero per-frame recomposition
                 val displayFraction = if (isScrubbing) {
-                    scrubFraction
+                    scrubFractionState.floatValue
                 } else {
                     (smoothPosState.doubleValue / activeDuration.toDouble()).toFloat().coerceIn(0f, 1f)
                 }
@@ -533,11 +532,11 @@ fun ScrollingWaveformSeekBar(
             }
         }
 
-        // Isolated 1Hz leaf so elapsed-second ticks never recompose the waveform Canvas or gesture modifiers.
+        // Isolated leaf so elapsed-second ticks & continuous drag scrubbing update without recomposing the waveform Canvas.
         WaveformTimeRow(
             smoothPosState = smoothPosState,
             isScrubbing = isScrubbing,
-            scrubFraction = scrubFraction,
+            scrubFractionState = scrubFractionState,
             scrubFocusState = scrubFocusState,
             renderedDurationMs = renderedDuration,
             totalDurationMs = fallbackDurationMs.takeIf { it > 0L } ?: renderedDuration,
@@ -551,18 +550,18 @@ fun ScrollingWaveformSeekBar(
 private fun WaveformTimeRow(
     smoothPosState: State<Double>,
     isScrubbing: Boolean,
-    scrubFraction: Float,
+    scrubFractionState: State<Float>,
     scrubFocusState: State<Float>,
     renderedDurationMs: Long,
     totalDurationMs: Long,
     timeColor: Color,
     horizontalPadding: Dp,
 ) {
-    val displaySecond by remember(renderedDurationMs, isScrubbing) {
+    val displaySecond by remember(renderedDurationMs, isScrubbing, scrubFractionState, smoothPosState) {
         derivedStateOf {
             val dur = renderedDurationMs.coerceAtLeast(1L)
             val ms = if (isScrubbing) {
-                (scrubFraction * dur).toLong().coerceIn(0L, dur)
+                (scrubFractionState.value * dur).toLong().coerceIn(0L, dur)
             } else {
                 smoothPosState.value.toLong().coerceIn(0L, dur)
             }
@@ -570,7 +569,6 @@ private fun WaveformTimeRow(
         }
     }
     val pillSurface = MaterialTheme.colorScheme.surfaceVariant
-    val pillBorder = MaterialTheme.colorScheme.primary
     val activeTextColor = MaterialTheme.colorScheme.onBackground
     val timeStyle = MaterialTheme.typography.labelMedium.copy(
         fontWeight = if (isScrubbing) FontWeight.Bold else FontWeight.SemiBold,
@@ -598,13 +596,8 @@ private fun WaveformTimeRow(
                     if (f > 0.01f) {
                         val r = size.height / 2f
                         drawRoundRect(
-                            color = pillSurface.copy(alpha = f * 0.94f),
+                            color = pillSurface.copy(alpha = f * 0.90f),
                             cornerRadius = CornerRadius(r, r),
-                        )
-                        drawRoundRect(
-                            color = pillBorder.copy(alpha = f * 0.42f),
-                            cornerRadius = CornerRadius(r, r),
-                            style = Stroke(width = 1.dp.toPx()),
                         )
                     }
                 }
