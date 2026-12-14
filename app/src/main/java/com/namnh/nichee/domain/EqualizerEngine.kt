@@ -326,8 +326,9 @@ class EqualizerDspBank {
     ) {
         val safeRate = sampleRateHz.coerceAtLeast(8_000)
         val safeChannels = channelCount.coerceIn(1, 8)
+        // Keep every band pinned to its fixed slot index (0 dB -> IDENTITY) so dragging a slider
+        // across 0 dB never changes filter count, shifts slot indices, or resets active z1/z2 states.
         val filters = config.activeBands()
-            .filter { abs(it.gainDb) >= 0.05f }
             .map { BiquadCoefficients.design(it, safeRate) }
             .toTypedArray()
 

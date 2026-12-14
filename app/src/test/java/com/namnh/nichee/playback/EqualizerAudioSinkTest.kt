@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -224,9 +225,11 @@ class EqualizerAudioSinkTest {
         )
         assertEquals(-12.0, 20.0 * log10(onRms / inRms), 0.15)
 
-        // 2. Toggle OFF mid-stream -> output is IMMEDIATELY 100% bit-exact untouched original PCM
+        // 2. Toggle OFF mid-stream -> first buffer completes short ~5ms fade-out ramp,
+        //    then subsequent buffers are 100% bit-exact untouched original PCM
         controller.updateConfig(heavyConfig.copy(enabled = false))
         assertTrue(eqSink.handleBuffer(src.duplicate(), 100_000L, 1))
+        assertTrue(eqSink.handleBuffer(src.duplicate(), 185_000L, 1))
         assertArrayEquals(originalBytes, fakeSink.lastWrittenBytes)
 
         // 3. Toggle back ON mid-stream -> cleanly resumes -12 dB attenuation with reset filter state
@@ -380,6 +383,131 @@ class EqualizerAudioSinkTest {
         fakeSink.maxBytesPerWrite = Int.MAX_VALUE
         assertTrue(eqSink.handleBuffer(srcBypass, 50_000L, 1))
         assertArrayEquals(expectedBypass, fakeSink.lastWrittenBytes)
+    }
+
+    @Test
+    fun `toggling EQ off and on or pulling last band to 0 dB has no boundary click even near full scale`() {
+        val sampleRate = 48_000
+        val freqHz = 100.0
+        val framesPerBuf = 1020 // Lands near a sine peak (1020/480 = 2.125 cycles -> sin(2.125*2pi) = +0.707)
+
+        // Scenario 1: Toggle EQ OFF (-9 dB preamp -> bypass) & back ON at normal level
+        run {
+            val fakeSink = RecordingAudioSink()
+            val controller = EqualizerSinkController()
+            val eqSink = EqualizerAudioSink(fakeSink, controller)
+            configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate)
+
+            val cfg = EqualizerConfig(enabled = true, preampDb = -9.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS)
+            controller.update(cfg, bypassedByOriginalQuality = false)
+
+            val b0 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = 0, frames = framesPerBuf, amplitude = 0.65)
+            assertTrue(eqSink.handleBuffer(b0, 0L, 1))
+            val last0 = lastLeftFloat(fakeSink.lastWrittenBytes)
+
+            // Disable EQ mid-stream -> smooth ramp to dry, then subsequent buffer is 100% bit-exact
+            controller.update(cfg.copy(enabled = false), bypassedByOriginalQuality = false)
+            val b1 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = framesPerBuf, frames = framesPerBuf, amplitude = 0.65)
+            assertTrue(eqSink.handleBuffer(b1, 21_250L, 1))
+            val jumpOff = maxBoundaryJumpLeft(last0, fakeSink.lastWrittenBytes)
+            assertTrue(
+                "Click on EQ OFF transition: boundary jump=$jumpOff exceeds 0.03",
+                jumpOff <= 0.03,
+            )
+
+            // After ramp finishes, next buffer must be 100% bit-exact passthrough
+            val b2 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = framesPerBuf * 2, frames = framesPerBuf, amplitude = 0.65)
+            val b2Expected = b2.toByteArrayCopy()
+            assertTrue(eqSink.handleBuffer(b2, 42_500L, 1))
+            assertArrayEquals(b2Expected, fakeSink.lastWrittenBytes)
+            val last2 = lastLeftFloat(fakeSink.lastWrittenBytes)
+
+            // Re-enable EQ mid-stream -> smooth ramp back into wet
+            controller.update(cfg.copy(enabled = true), bypassedByOriginalQuality = false)
+            val b3 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = framesPerBuf * 3, frames = framesPerBuf, amplitude = 0.65)
+            assertTrue(eqSink.handleBuffer(b3, 63_750L, 1))
+            val jumpOn = maxBoundaryJumpLeft(last2, fakeSink.lastWrittenBytes)
+            assertTrue(
+                "Click on EQ ON transition: boundary jump=$jumpOn exceeds 0.03",
+                jumpOn <= 0.03,
+            )
+        }
+
+        // Scenario 2: Near-full-scale (0.998) where soft-knee limiter runs when DSP is active,
+        // pulling the last band from +1.5 dB to 0.0 dB (entering isEffectivelyFlat bypass) & back up
+        run {
+            val fakeSink = RecordingAudioSink()
+            val controller = EqualizerSinkController()
+            val eqSink = EqualizerAudioSink(fakeSink, controller)
+            configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate)
+
+            val oneBandBoost = EqualizerDefaults.FLAT_BANDS.toMutableList().apply { this[1] = 1.5f }
+            controller.update(
+                EqualizerConfig(enabled = true, preampDb = 0f, bandGainsDb = oneBandBoost),
+                bypassedByOriginalQuality = false,
+            )
+
+            // 120 frames = 0.25 cycle of 100 Hz -> ends right at +0.998 peak!
+            val peakFrames = 1_080 // 2.25 cycles -> sin = +1.0
+            val b0 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = 0, frames = peakFrames, amplitude = 0.998)
+            assertTrue(eqSink.handleBuffer(b0, 0L, 1))
+            val last0 = lastLeftFloat(fakeSink.lastWrittenBytes)
+
+            // Pull last band to 0 dB -> enters isEffectivelyFlat passthrough
+            controller.update(
+                EqualizerConfig(enabled = true, preampDb = 0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
+                bypassedByOriginalQuality = false,
+            )
+            val b1 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = peakFrames, frames = peakFrames, amplitude = 0.998)
+            assertTrue(eqSink.handleBuffer(b1, 22_500L, 1))
+            val jumpToFlat = maxBoundaryJumpLeft(last0, fakeSink.lastWrittenBytes)
+            assertTrue(
+                "Click when last band pulled to 0 dB near full scale: jump=$jumpToFlat exceeds 0.03",
+                jumpToFlat <= 0.03,
+            )
+
+            // Next buffer after ramp completes must be 100% bit-exact passthrough
+            val b2 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = peakFrames * 2, frames = peakFrames, amplitude = 0.998)
+            val b2Expected = b2.toByteArrayCopy()
+            assertTrue(eqSink.handleBuffer(b2, 45_000L, 1))
+            assertArrayEquals(b2Expected, fakeSink.lastWrittenBytes)
+        }
+    }
+
+    private fun encodeStereoSinePhase(
+        freqHz: Double,
+        sampleRate: Int,
+        startFrame: Int,
+        frames: Int,
+        amplitude: Double,
+    ): ByteBuffer {
+        val buf = ByteBuffer.allocateDirect(frames * 2 * 4).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until frames) {
+            val s = (amplitude * sin(2.0 * PI * freqHz * (startFrame + i) / sampleRate.toDouble())).toFloat()
+            buf.putFloat(s)
+            buf.putFloat(s)
+        }
+        buf.flip()
+        return buf
+    }
+
+    private fun lastLeftFloat(bytes: ByteArray): Double {
+        val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val lastFrameOffset = bytes.size - 8
+        return bb.getFloat(lastFrameOffset).toDouble()
+    }
+
+    private fun maxBoundaryJumpLeft(prevLastSample: Double, nextBytes: ByteArray): Double {
+        val bb = ByteBuffer.wrap(nextBytes).order(ByteOrder.LITTLE_ENDIAN)
+        var prev = prevLastSample
+        var maxJump = 0.0
+        val framesToInspect = minOf(nextBytes.size / 8, 256)
+        for (f in 0 until framesToInspect) {
+            val cur = bb.getFloat(f * 8).toDouble()
+            maxJump = maxOf(maxJump, abs(cur - prev))
+            prev = cur
+        }
+        return maxJump
     }
 
     @Suppress("DEPRECATION")

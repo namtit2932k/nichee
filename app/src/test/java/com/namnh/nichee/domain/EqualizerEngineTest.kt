@@ -129,4 +129,67 @@ class EqualizerEngineTest {
         assertEquals(-16.5f, EqualizerDefaults.parseGainInput("-16.5", minDb = EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB)!!, 0.001f)
         assertEquals(null, EqualizerDefaults.parseGainInput("-20.5", minDb = EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB))
     }
+
+    @Test
+    fun `crossing 0 dB on one band while another band is active produces no click jump`() {
+        val sampleRate = 48_000
+        val freqHz = 100.0
+        val amplitude = 0.30
+        val bank = EqualizerDspBank()
+
+        // Band 1 (62 Hz) holds +6 dB (large filter state), band 5 (1 kHz) starts at +0.5 dB
+        val beforeBands = EqualizerDefaults.FLAT_BANDS.toMutableList().apply {
+            this[1] = 6.0f
+            this[5] = 0.5f
+        }
+        val afterBands = EqualizerDefaults.FLAT_BANDS.toMutableList().apply {
+            this[1] = 6.0f
+            this[5] = 0.0f // Crosses 0 dB
+        }
+
+        bank.configure(
+            sampleRateHz = sampleRate,
+            channelCount = 2,
+            config = EqualizerConfig(enabled = true, bandGainsDb = beforeBands),
+            resetStates = true,
+        )
+
+        var prevOutL = 0.0
+        var maxNormalJump = 0.0
+        val preFrames = 2_400 // 50ms -> lands cleanly at steady-state non-zero wave phase
+        for (i in 0 until preFrames) {
+            val s = amplitude * sin(2.0 * PI * freqHz * i / sampleRate.toDouble())
+            val outL = bank.processSample(s, 0)
+            bank.processSample(s, 1)
+            if (i > 600) {
+                maxNormalJump = maxOf(maxNormalJump, abs(outL - prevOutL))
+            }
+            prevOutL = outL
+        }
+
+        // Now cross band 5 to 0.0 dB mid-stream without resetting active filter states
+        bank.configure(
+            sampleRateHz = sampleRate,
+            channelCount = 2,
+            config = EqualizerConfig(enabled = true, bandGainsDb = afterBands),
+            resetStates = false,
+        )
+
+        var maxTransitionJump = 0.0
+        for (i in preFrames until preFrames + 256) {
+            val s = amplitude * sin(2.0 * PI * freqHz * i / sampleRate.toDouble())
+            val outL = bank.processSample(s, 0)
+            bank.processSample(s, 1)
+            maxTransitionJump = maxOf(maxTransitionJump, abs(outL - prevOutL))
+            prevOutL = outL
+        }
+
+        // Threshold: 3x normal 100 Hz steady-state sample step (~0.008 -> limit 0.025).
+        // Dropping band 5 and resetting z1/z2 creates a > 0.15 step discontinuity.
+        val maxAllowedJump = maxOf(maxNormalJump * 3.0, 0.025)
+        assertTrue(
+            "Click detected when crossing 0 dB: maxTransitionJump=$maxTransitionJump > allowed=$maxAllowedJump (normal=$maxNormalJump)",
+            maxTransitionJump <= maxAllowedJump,
+        )
+    }
 }

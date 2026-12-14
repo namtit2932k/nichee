@@ -96,6 +96,10 @@ class EqualizerAudioSink(
     private var pcmEncoding: Int = C.ENCODING_INVALID
     private var appliedVersion: Long = -1L
     private var wasBypassed: Boolean = true
+    private var hasProcessedAnyBuffer: Boolean = false
+    private var rampFramesTotal: Int = 0
+    private var rampFramesRemaining: Int = 0
+    private var rampingToBypass: Boolean = false
 
     private var scratchBuffer: ByteBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.LITTLE_ENDIAN)
     private var pendingSourceBuffer: ByteBuffer? = null
@@ -109,6 +113,8 @@ class EqualizerAudioSink(
         pcmEncoding = format.pcmEncoding
         appliedVersion = -1L
         wasBypassed = true
+        hasProcessedAnyBuffer = false
+        clearRampState()
         dspBank.resetState()
         super.configure(config)
     }
@@ -132,50 +138,65 @@ class EqualizerAudioSink(
         clearPendingBuffer()
 
         val snap = controller.snapshot
-        if (snap.bypassedByOriginalQuality ||
+        val encodingSupported = isSupportedPcmEncoding(pcmEncoding)
+        val wantBypass = snap.bypassedByOriginalQuality ||
             snap.isEffectivelyFlat ||
-            !isSupportedPcmEncoding(pcmEncoding)
-        ) {
-            if (!wasBypassed || appliedVersion != snap.version) {
+            !encodingSupported
+
+        if (wantBypass) {
+            val needRampOut = encodingSupported && hasProcessedAnyBuffer &&
+                (!wasBypassed || (rampFramesRemaining > 0 && !rampingToBypass))
+            if (needRampOut) {
+                // Smoothly fade active DSP -> dry PCM over ~5 ms before entering bit-exact passthrough
+                startRamp(toBypass = true)
                 wasBypassed = true
                 appliedVersion = snap.version
-                dspBank.resetState()
-                try {
-                    val reason = when {
-                        snap.bypassedByOriginalQuality -> "usb_original_quality"
-                        !snap.config.enabled -> "disabled"
-                        else -> "flat"
-                    }
-                    Log.i(TAG, "EQ DSP bypassed ($reason) -> 100% bit-exact original PCM")
-                } catch (_: RuntimeException) {
-                    // Unit test JVM without Android Log stub
+                logBypassTransition(snap)
+            } else if (!wasBypassed || appliedVersion != snap.version) {
+                wasBypassed = true
+                appliedVersion = snap.version
+                if (rampFramesRemaining == 0) {
+                    dspBank.resetState()
                 }
+                logBypassTransition(snap)
             }
-            val handled = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
-            if (!handled) {
-                pendingSourceBuffer = buffer
-                pendingDelegateBuffer = buffer
-            }
-            return handled
-        }
 
-        if (wasBypassed || appliedVersion != snap.version) {
-            dspBank.configure(
-                sampleRateHz = sampleRateHz,
-                channelCount = channelCount,
-                config = snap.config,
-                resetStates = wasBypassed,
-            )
-            wasBypassed = false
-            appliedVersion = snap.version
-            try {
-                Log.i(
-                    TAG,
-                    "EQ DSP active: mode=${snap.config.mode} preamp=${snap.config.activePreampDb}dB " +
-                        "encoding=$pcmEncoding rate=${sampleRateHz}Hz ch=$channelCount",
+            // Once any fade-out ramp has finished, pass the caller's ByteBuffer straight through bit-exact.
+            if (rampFramesRemaining == 0) {
+                hasProcessedAnyBuffer = true
+                val handled = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+                if (!handled) {
+                    pendingSourceBuffer = buffer
+                    pendingDelegateBuffer = buffer
+                }
+                return handled
+            }
+        } else {
+            if (wasBypassed) {
+                val shouldRampIn = hasProcessedAnyBuffer
+                dspBank.configure(
+                    sampleRateHz = sampleRateHz,
+                    channelCount = channelCount,
+                    config = snap.config,
+                    resetStates = true,
                 )
-            } catch (_: RuntimeException) {
-                // Unit test JVM without Android Log stub
+                if (shouldRampIn) {
+                    startRamp(toBypass = false)
+                } else {
+                    clearRampState()
+                }
+                wasBypassed = false
+                appliedVersion = snap.version
+                logActiveTransition(snap)
+            } else if (appliedVersion != snap.version) {
+                dspBank.configure(
+                    sampleRateHz = sampleRateHz,
+                    channelCount = channelCount,
+                    config = snap.config,
+                    resetStates = false,
+                )
+                appliedVersion = snap.version
+                logActiveTransition(snap)
             }
         }
 
@@ -196,6 +217,10 @@ class EqualizerAudioSink(
             encoding = pcmEncoding,
             channels = channelCount,
         )
+        if (wasBypassed && rampFramesRemaining == 0) {
+            dspBank.resetState()
+        }
+        hasProcessedAnyBuffer = true
         out.flip()
 
         val handled = super.handleBuffer(out, presentationTimeUs, encodedAccessUnitCount)
@@ -210,20 +235,64 @@ class EqualizerAudioSink(
 
     override fun handleDiscontinuity() {
         // Do NOT clear pending buffers: Media3 DefaultAudioSink.handleDiscontinuity() retains inputBuffer.
+        clearRampState()
+        hasProcessedAnyBuffer = false
         dspBank.resetState()
         super.handleDiscontinuity()
     }
 
     override fun flush() {
         clearPendingBuffer()
+        clearRampState()
+        hasProcessedAnyBuffer = false
         dspBank.resetState()
         super.flush()
     }
 
     override fun reset() {
         clearPendingBuffer()
+        clearRampState()
+        hasProcessedAnyBuffer = false
         dspBank.resetState()
         super.reset()
+    }
+
+    private fun startRamp(toBypass: Boolean) {
+        val frames = (sampleRateHz / RAMP_DURATION_DIVISOR).coerceIn(MIN_RAMP_FRAMES, MAX_RAMP_FRAMES)
+        rampFramesTotal = frames
+        rampFramesRemaining = frames
+        rampingToBypass = toBypass
+    }
+
+    private fun clearRampState() {
+        rampFramesTotal = 0
+        rampFramesRemaining = 0
+        rampingToBypass = false
+    }
+
+    private fun logBypassTransition(snap: EqualizerSinkController.Snapshot) {
+        try {
+            val reason = when {
+                snap.bypassedByOriginalQuality -> "usb_original_quality"
+                !snap.config.enabled -> "disabled"
+                else -> "flat"
+            }
+            Log.i(TAG, "EQ DSP bypassed ($reason) -> 100% bit-exact original PCM")
+        } catch (_: RuntimeException) {
+            // Unit test JVM without Android Log stub
+        }
+    }
+
+    private fun logActiveTransition(snap: EqualizerSinkController.Snapshot) {
+        try {
+            Log.i(
+                TAG,
+                "EQ DSP active: mode=${snap.config.mode} preamp=${snap.config.activePreampDb}dB " +
+                    "encoding=$pcmEncoding rate=${sampleRateHz}Hz ch=$channelCount",
+            )
+        } catch (_: RuntimeException) {
+            // Unit test JVM without Android Log stub
+        }
     }
 
     private fun clearPendingBuffer() {
@@ -264,62 +333,95 @@ class EqualizerAudioSink(
         val limit = leSrc.limit()
         var pos = start
         var ch = 0
+        var frameWetMix = currentFrameWetMix()
 
         when (encoding) {
             C.ENCODING_PCM_FLOAT -> {
                 while (pos + 4 <= limit) {
-                    val sample = leSrc.getFloat(pos).toDouble()
-                    val filtered = dspBank.processSample(sample, ch)
-                    dst.putFloat(filtered.toFloat())
+                    if (ch == 0) frameWetMix = currentFrameWetMix()
+                    val dry = leSrc.getFloat(pos).toDouble()
+                    val outSample = applyDspWithMix(dry, ch, frameWetMix)
+                    dst.putFloat(outSample.toFloat())
                     pos += 4
                     ch++
-                    if (ch >= channels) ch = 0
+                    if (ch >= channels) {
+                        ch = 0
+                        advanceRampFrame()
+                    }
                 }
             }
 
             C.ENCODING_PCM_16BIT -> {
                 while (pos + 2 <= limit) {
+                    if (ch == 0) frameWetMix = currentFrameWetMix()
                     val raw = leSrc.getShort(pos).toInt()
-                    val normalized = raw / INT16_SCALE
-                    val filtered = dspBank.processSample(normalized, ch)
-                    val outInt = (filtered * INT16_MAX).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                    dst.putShort(outInt.toShort())
+                    val outShort = if (frameWetMix <= 0.0) {
+                        raw.toShort()
+                    } else {
+                        val dry = raw / INT16_SCALE
+                        val outSample = applyDspWithMix(dry, ch, frameWetMix)
+                        (outSample * INT16_MAX).roundToInt()
+                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                            .toShort()
+                    }
+                    dst.putShort(outShort)
                     pos += 2
                     ch++
-                    if (ch >= channels) ch = 0
+                    if (ch >= channels) {
+                        ch = 0
+                        advanceRampFrame()
+                    }
                 }
             }
 
             C.ENCODING_PCM_24BIT -> {
                 while (pos + 3 <= limit) {
+                    if (ch == 0) frameWetMix = currentFrameWetMix()
                     val b0 = leSrc.get(pos).toInt() and 0xFF
                     val b1 = leSrc.get(pos + 1).toInt() and 0xFF
                     val b2 = leSrc.get(pos + 2).toInt() // sign-extended MSB
-                    val raw = (b2 shl 16) or (b1 shl 8) or b0
-                    val normalized = raw / INT24_SCALE
-                    val filtered = dspBank.processSample(normalized, ch)
-                    val outInt = (filtered * INT24_MAX).roundToInt().coerceIn(-8_388_608, 8_388_607)
-                    dst.put((outInt and 0xFF).toByte())
-                    dst.put(((outInt ushr 8) and 0xFF).toByte())
-                    dst.put(((outInt ushr 16) and 0xFF).toByte())
+                    if (frameWetMix <= 0.0) {
+                        dst.put(b0.toByte())
+                        dst.put(b1.toByte())
+                        dst.put(b2.toByte())
+                    } else {
+                        val raw = (b2 shl 16) or (b1 shl 8) or b0
+                        val dry = raw / INT24_SCALE
+                        val outSample = applyDspWithMix(dry, ch, frameWetMix)
+                        val outInt = (outSample * INT24_MAX).roundToInt().coerceIn(-8_388_608, 8_388_607)
+                        dst.put((outInt and 0xFF).toByte())
+                        dst.put(((outInt ushr 8) and 0xFF).toByte())
+                        dst.put(((outInt ushr 16) and 0xFF).toByte())
+                    }
                     pos += 3
                     ch++
-                    if (ch >= channels) ch = 0
+                    if (ch >= channels) {
+                        ch = 0
+                        advanceRampFrame()
+                    }
                 }
             }
 
             C.ENCODING_PCM_32BIT -> {
                 while (pos + 4 <= limit) {
+                    if (ch == 0) frameWetMix = currentFrameWetMix()
                     val raw = leSrc.getInt(pos)
-                    val normalized = raw / INT32_SCALE
-                    val filtered = dspBank.processSample(normalized, ch)
-                    val outInt = (filtered * INT32_MAX).toLong()
-                        .coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())
-                        .toInt()
+                    val outInt = if (frameWetMix <= 0.0) {
+                        raw
+                    } else {
+                        val dry = raw / INT32_SCALE
+                        val outSample = applyDspWithMix(dry, ch, frameWetMix)
+                        (outSample * INT32_MAX).toLong()
+                            .coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())
+                            .toInt()
+                    }
                     dst.putInt(outInt)
                     pos += 4
                     ch++
-                    if (ch >= channels) ch = 0
+                    if (ch >= channels) {
+                        ch = 0
+                        advanceRampFrame()
+                    }
                 }
             }
         }
@@ -330,8 +432,31 @@ class EqualizerAudioSink(
         }
     }
 
+    private fun currentFrameWetMix(): Double {
+        val rem = rampFramesRemaining
+        if (rem <= 0) return if (wasBypassed) 0.0 else 1.0
+        val total = rampFramesTotal.coerceAtLeast(1)
+        val progress = (total - rem + 1).toDouble() / total.toDouble()
+        return if (rampingToBypass) (1.0 - progress) else progress
+    }
+
+    private fun advanceRampFrame() {
+        if (rampFramesRemaining > 0) {
+            rampFramesRemaining--
+        }
+    }
+
+    private fun applyDspWithMix(dry: Double, channel: Int, wetMix: Double): Double {
+        if (wetMix <= 0.0) return dry
+        val wet = dspBank.processSample(dry, channel)
+        return if (wetMix >= 1.0) wet else dry + (wet - dry) * wetMix
+    }
+
     companion object {
         private const val TAG = "EqualizerAudioSink"
+        private const val RAMP_DURATION_DIVISOR = 200 // ~5 ms crossfade at any sample rate
+        private const val MIN_RAMP_FRAMES = 64
+        private const val MAX_RAMP_FRAMES = 512
         private const val INT16_SCALE = 32_768.0
         private const val INT16_MAX = 32_767.0
         private const val INT24_SCALE = 8_388_608.0
