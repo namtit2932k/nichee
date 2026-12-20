@@ -8,7 +8,7 @@
   - Chuyển đổi `English ↔ Tiếng Việt` phản hồi tức thì không cần tái tạo Activity, không nháy màn hình và giữ nguyên toàn bộ `ActivityResultRegistryOwner`.
 - **Sửa lỗi gộp album nhiều đĩa nằm trực tiếp dưới thư mục thể loại:**
   - Hạ ngưỡng độ sâu đường dẫn tương đối trong `FolderAlbumGrouper.mergeSameAlbumTagSiblings()` từ `>= 3` xuống `>= 2` tầng con, giúp các bộ album nhiều đĩa (như `Genre/Album Box/Disc 1` & `Disc 2` có cùng thẻ Album) được gộp gọn thành 1 album duy nhất thay vì tách làm 2 khi duyệt trong thư mục cha.
-- **Kiểm chứng:** 114/114 unit test đạt (thêm `FolderAlbumGrouperTest` và `AppLocaleManagerTest`), `lintDebug` & `lintVitalRelease` sạch lỗi, xác minh trực tiếp cả 3 bản sửa lỗi (rung thực tế từ `vibrator_manager`, chuyển đổi `Tiếng Việt ↔ English` tức thì, gộp đủ 1 album nhiều đĩa) trên máy tính bảng thật.
+- **Kiểm chứng:** 114/114 unit test đạt (thêm `FolderAlbumGrouperTest` và `AppLocaleManagerTest`), `lintDebug` & `lintVitalRelease` sạch lỗi, xác minh trực tiếp cả 3 bản sửa lỗi (rung thực tế từ `vibrator_manager`, chuyển đổi `Tiếng Việt ↔ English` tức thì, gộp đủ 1 album nhiều đĩa) trên thiết bị Android thật.
 
 ## v1.6.7 (2026-12-14)
 - **Bổ sung mục `Misc` (`Khác`) ở dưới cùng trong Cài đặt:**

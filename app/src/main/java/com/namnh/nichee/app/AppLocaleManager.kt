@@ -18,8 +18,8 @@ enum class AppLanguage(val tag: String) {
 }
 
 /**
- * Per-app locale manager supporting API 24-37 across both standard Android ROMs and regional
- * OEM ROMs (such as China-region tablet builds) that rewrite Activity/Resources locales away from
+ * Per-app locale manager supporting API 24-37 across both standard Android ROMs and OEM ROMs
+ * that restrict available system locales and rewrite Activity/Resources locales away from
  * non-whitelisted languages like Vietnamese.
  *
  * - First attempts native `createConfigurationContext(config)`.
@@ -79,7 +79,7 @@ object AppLocaleManager {
 
     /**
      * Returns localized [Resources] guaranteed to resolve [language] strings even on OEM ROMs
-     * where `createConfigurationContext` clamps non-system locales (e.g. `vi` -> `zh_CN`).
+     * where `createConfigurationContext` clamps non-whitelisted locales back to the ROM default.
      */
     fun createLocalizedResources(base: Context, language: AppLanguage): Resources {
         val nativeRes = createLocalizedContext(base, language).resources
