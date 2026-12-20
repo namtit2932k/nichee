@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -96,7 +97,6 @@ import com.namnh.nichee.core.ui.DismissibleOverlaySheet
 import com.namnh.nichee.core.ui.NicheeMotion
 import com.namnh.nichee.core.ui.OverlaySheetVisibility
 import com.namnh.nichee.core.ui.PlayPauseCircleButton
-import com.namnh.nichee.core.ui.SheetDragHandle
 import com.namnh.nichee.core.ui.SleepTimerSheet
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.core.ui.albumCoverCacheKey
@@ -146,7 +146,7 @@ internal fun computeNowPlayingLayoutMetrics(
         )
     }
     val compact = contentHeightDp < 580f
-    val controlsReserveDp = if (compact) 244f else 296f
+    val controlsReserveDp = if (compact) 254f else 318f
     val isPortraitTablet = contentWidthDp >= 600f
     val maxArtWidth = if (isPortraitTablet) minOf(contentWidthDp - 96f, 520f) else contentWidthDp
     val maxArtHeight = if (isPortraitTablet) {
@@ -305,12 +305,8 @@ fun NowPlayingScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .safeDrawingPadding()
-                        .padding(vertical = if (isCompactHeight) 0.dp else 4.dp),
+                        .padding(top = 0.dp, bottom = if (isCompactHeight) 0.dp else 4.dp),
                 ) {
-                    if (!isCompactHeight) {
-                        SheetDragHandle()
-                    }
-
                     // Top bar crossfades in-place with locked full-width centering (0px horizontal shift)
                     Box(
                         modifier = Modifier
@@ -453,9 +449,12 @@ fun NowPlayingScreen(
                                 verticalArrangement = if (isPortraitTablet) {
                                     Arrangement.spacedBy(28.dp, Alignment.CenterVertically)
                                 } else {
-                                    Arrangement.SpaceEvenly
+                                    Arrangement.Top
                                 },
                             ) {
+                                if (!isPortraitTablet) {
+                                    Spacer(modifier = Modifier.height(if (metrics.compactControls) 4.dp else 8.dp))
+                                }
                                 CoverArtCarousel(
                                     queue = playbackState.queue,
                                     currentIndex = playbackState.currentIndex,
@@ -473,6 +472,13 @@ fun NowPlayingScreen(
                                             scaleY = s
                                         },
                                 )
+                                if (!isPortraitTablet) {
+                                    Spacer(
+                                        modifier = Modifier
+                                            .weight(0.6f)
+                                            .heightIn(min = if (metrics.compactControls) 8.dp else 14.dp),
+                                    )
+                                }
                                 PlayerControlsColumn(
                                     track = track,
                                     playbackState = playbackState,
@@ -494,6 +500,13 @@ fun NowPlayingScreen(
                                         .fillMaxWidth()
                                         .widthIn(max = if (isPortraitTablet) 560.dp else 520.dp),
                                 )
+                                if (!isPortraitTablet) {
+                                    Spacer(
+                                        modifier = Modifier
+                                            .weight(1.0f)
+                                            .heightIn(min = if (metrics.compactControls) 12.dp else 22.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -505,7 +518,7 @@ fun NowPlayingScreen(
                             compact = false,
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
-                                .padding(top = 2.dp, bottom = 6.dp)
+                                .padding(top = 4.dp, bottom = 8.dp)
                                 .graphicsLayer { alpha = 1f - scrubDimState.value * 0.65f },
                         )
                     }
@@ -903,7 +916,7 @@ private fun PlayerControlsColumn(
             compact = compact,
         )
 
-        Spacer(modifier = Modifier.height(if (compact) 6.dp else 12.dp))
+        Spacer(modifier = Modifier.height(if (compact) 8.dp else 16.dp))
 
         // Transport controls (strictly circular, never squished in compact or small screens)
         val playButtonSize = if (compact) 52.dp else 66.dp
@@ -1194,45 +1207,71 @@ private fun LyricsBounceHint(
     )
     val density = LocalDensity.current
 
-    Row(
-        modifier = modifier
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+        alpha = if (isPressed) 1f else 0.72f,
+    )
+    val cueModifier = modifier
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick,
+        )
+        .padding(
+            horizontal = if (compact) 14.dp else 28.dp,
+            vertical = if (compact) 2.dp else 4.dp,
+        )
+        .graphicsLayer {
+            val idleDp = idleFloatState?.value ?: 0f
+            translationY = with(density) { (idleDp + pressLiftState.value).dp.toPx() }
+            val s = pressScaleState.value
+            scaleX = s
+            scaleY = s
+        }
+
+    if (compact) {
+        Row(
+            modifier = cueModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowUp,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(18.dp),
             )
-            .padding(
-                horizontal = if (compact) 14.dp else 24.dp,
-                vertical = if (compact) 2.dp else 6.dp,
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(
+                text = stringResource(R.string.lyrics_swipe_up_hint),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = tint,
             )
-            .graphicsLayer {
-                val idleDp = idleFloatState?.value ?: 0f
-                translationY = with(density) { (idleDp + pressLiftState.value).dp.toPx() }
-                val s = pressScaleState.value
-                scaleX = s
-                scaleY = s
-            },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        val tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-            alpha = if (isPressed) 1f else 0.72f,
-        )
-        Icon(
-            imageVector = Icons.Rounded.KeyboardArrowUp,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(if (compact) 18.dp else 20.dp),
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = stringResource(R.string.lyrics_swipe_up_hint),
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = if (compact) 13.sp else 14.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-            color = tint,
-        )
+        }
+    } else {
+        // Vertically stacked chevron + label aligns symmetrically on the exact Play button centerline.
+        Column(
+            modifier = cueModifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowUp,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.lyrics_swipe_up_hint),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = tint,
+            )
+        }
     }
 }
 

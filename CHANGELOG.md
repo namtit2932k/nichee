@@ -1,4 +1,13 @@
 # Changelog
+## v1.7.6 (2026-12-20)
+- **Chuẩn hoá bố cục `Custom` Sleep Timer ở cả màn hình dọc và xoay ngang:**
+  - Sửa thứ tự modifier `widthIn(max).fillMaxWidth()` để hộp thoại không bao giờ phình tràn ngang khi xoay màn hình; tự động chuyển bánh xe sang **3 dòng (`44dp`/dòng)** ở màn hình thấp/xoay ngang giúp `00 : 20 : 00` luôn căn giữa chuẩn 0px lệch trong khung chọn.
+  - Tăng chiều cao và khoảng thở giữa tiêu đề `Custom` và khu vực bánh xe 5 dòng (`50dp`/dòng) ở màn hình dọc cho bố cục thoáng và sang hơn.
+- **Cân đối lại màn hình Đang phát (`Now Playing`) & căn tâm chuẩn nút `Lyrics`:**
+  - Gỡ bỏ vạch kéo ngang trên cùng của màn hình Đang phát để đẩy toàn bộ bố cục lên thoáng hơn, bổ sung khoảng trống cân đối giữa nút Phát và cụm `Lyrics` ở đáy.
+  - Xếp dọc mũi tên `^` ngay phía trên chữ `Lyrics` giúp cả cụm đối xứng thẳng hàng tuyệt đối theo trục giữa của nút Phát.
+- **Kiểm chứng:** 144/144 unit test đạt, `lintDebug` & `lintVitalRelease` 0 lỗi, chụp xác minh trực tiếp cả 3 trạng thái (Now Playing dọc, Custom dọc và Custom xoay ngang) trên thiết bị thật, 0 lỗi `AndroidRuntime`, APK release `3.31 MB`.
+
 ## v1.7.5 (2026-12-20)
 - **Tối giản nút đếm ngược Hẹn giờ trên màn hình Đang phát (`Now Playing`):** bỏ nền viên thuốc màu cam quanh đồng hồ đếm ngược, giữ biểu tượng mặt trăng và thời gian đếm ngược trượt mượt trên nền trong suốt gọn sạch đồng điệu với thanh tiêu đề.
 - **Kiểm chứng:** 144/144 unit test đạt, `lintDebug` & `lintVitalRelease` 0 lỗi, đã cài đặt bản release `3.31 MB` lên thiết bị thật.

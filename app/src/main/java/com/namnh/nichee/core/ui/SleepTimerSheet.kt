@@ -54,10 +54,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -299,8 +301,6 @@ fun SleepTimerSheet(
 }
 
 private const val DEFAULT_CUSTOM_SECONDS = 20 * 60
-private val WHEEL_ITEM_HEIGHT = 48.dp
-private const val WHEEL_VISIBLE_COUNT = 5
 private const val WHEEL_LOOP_MULTIPLIER = 400
 
 @Composable
@@ -318,237 +318,260 @@ private fun CustomSleepTimerWheelDialog(
     val totalSeconds = SleepTimerEngine.toTotalSeconds(hours, minutes, seconds)
     val canConfirm = totalSeconds >= SleepTimerEngine.MIN_DURATION_SECONDS
 
-    // Deep, clean surface without muddy tonal tint; matches both Dark/Orange and Light themes cleanly
+    // Adapt wheel row count and vertical breathing room to portrait vs short landscape screens
+    // so numbers NEVER compress or drift away from the center selection band on rotation.
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val isCompactHeight = screenHeightDp < 520
+    val visibleCount = if (isCompactHeight) 3 else 5
+    val itemHeight = if (isCompactHeight) 44.dp else 50.dp
+    val wheelHeight = itemHeight * visibleCount
+    val fadeHeight = if (isCompactHeight) 34.dp else 56.dp
+
     val dialogContainer = MaterialTheme.colorScheme.surfaceContainerLow
-    val wheelHeight = WHEEL_ITEM_HEIGHT * WHEEL_VISIBLE_COUNT
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = dialogContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-            shadowElevation = 12.dp,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 360.dp)
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = dialogContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                shadowElevation = 12.dp,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .widthIn(max = if (isCompactHeight) 352.dp else 368.dp)
+                    .fillMaxWidth(),
             ) {
-                // Header: Close (left), "Custom" + live duration subtitle (center), Check pill (right)
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.action_cancel),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(horizontal = 48.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sleep_timer_custom),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 18.sp,
-                            ),
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (canConfirm) {
-                                stringResource(
-                                    R.string.sleep_timer_stops_in,
-                                    SleepTimerEngine.formatDurationLabel(totalSeconds),
-                                )
-                            } else {
-                                stringResource(R.string.sleep_timer_off)
-                            },
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = if (canConfirm) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                            },
-                        )
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = if (canConfirm) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                        } else {
-                            Color.Transparent
-                        },
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .size(40.dp),
-                    ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = if (isCompactHeight) 14.dp else 24.dp,
+                            bottom = if (isCompactHeight) 16.dp else 26.dp,
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // Header: Close (left), "Custom" + live duration subtitle (center), Check pill (right)
+                    Box(modifier = Modifier.fillMaxWidth()) {
                         IconButton(
-                            onClick = { if (canConfirm) onConfirmSeconds(totalSeconds) },
-                            enabled = canConfirm,
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .size(40.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = stringResource(R.string.action_set),
-                                tint = if (canConfirm) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                                },
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.action_cancel),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(horizontal = 48.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sleep_timer_custom),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = if (isCompactHeight) 17.sp else 19.sp,
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (canConfirm) {
+                                    stringResource(
+                                        R.string.sleep_timer_stops_in,
+                                        SleepTimerEngine.formatDurationLabel(totalSeconds),
+                                    )
+                                } else {
+                                    stringResource(R.string.sleep_timer_off)
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = if (canConfirm) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                },
+                            )
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = if (canConfirm) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            } else {
+                                Color.Transparent
+                            },
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .size(40.dp),
+                        ) {
+                            IconButton(
+                                onClick = { if (canConfirm) onConfirmSeconds(totalSeconds) },
+                                enabled = canConfirm,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = stringResource(R.string.action_set),
+                                    tint = if (canConfirm) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                                    },
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(if (isCompactHeight) 12.dp else 30.dp))
 
-                // Crisp column labels aligned directly over the 3 wheels
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.sleep_timer_unit_hours),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 12.sp,
-                            letterSpacing = 0.4.sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.sleep_timer_unit_minutes),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 12.sp,
-                            letterSpacing = 0.4.sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.sleep_timer_unit_seconds),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 12.sp,
-                            letterSpacing = 0.4.sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // 3-column haptic snapping wheel picker with glass focus pill, colons, & soft edge fades
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(wheelHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Subtle elevated focus band highlighting the active HH : MM : SS row
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.055f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(WHEEL_ITEM_HEIGHT),
-                    ) {}
-
+                    // Crisp column labels aligned directly over the 3 wheels
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        HapticWheelColumn(
-                            count = 24,
-                            initialValue = initH,
-                            onValueChanged = { hours = it },
+                        Text(
+                            text = stringResource(R.string.sleep_timer_unit_hours),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 12.sp,
+                                letterSpacing = 0.4.sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            textAlign = TextAlign.Center,
                             modifier = Modifier.weight(1f),
                         )
+                        Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = ":",
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                            text = stringResource(R.string.sleep_timer_unit_minutes),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 12.sp,
+                                letterSpacing = 0.4.sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.width(12.dp),
-                        )
-                        HapticWheelColumn(
-                            count = 60,
-                            initialValue = initM,
-                            onValueChanged = { minutes = it },
                             modifier = Modifier.weight(1f),
                         )
+                        Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = ":",
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                            text = stringResource(R.string.sleep_timer_unit_seconds),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 12.sp,
+                                letterSpacing = 0.4.sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.width(12.dp),
-                        )
-                        HapticWheelColumn(
-                            count = 60,
-                            initialValue = initS,
-                            onValueChanged = { seconds = it },
                             modifier = Modifier.weight(1f),
                         )
                     }
 
-                    // Smooth top and bottom fade masks so numbers melt organically into the card
+                    Spacer(modifier = Modifier.height(if (isCompactHeight) 6.dp else 12.dp))
+
+                    // 3-column haptic snapping wheel picker with glass focus pill, colons, & soft edge fades
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(52.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(dialogContainer, dialogContainer.copy(alpha = 0f)),
+                            .height(wheelHeight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.055f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(itemHeight),
+                        ) {}
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            HapticWheelColumn(
+                                count = 24,
+                                initialValue = hours,
+                                visibleCount = visibleCount,
+                                itemHeight = itemHeight,
+                                onValueChanged = { hours = it },
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = ":",
+                                fontSize = if (isCompactHeight) 22.sp else 24.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.width(12.dp),
+                            )
+                            HapticWheelColumn(
+                                count = 60,
+                                initialValue = minutes,
+                                visibleCount = visibleCount,
+                                itemHeight = itemHeight,
+                                onValueChanged = { minutes = it },
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = ":",
+                                fontSize = if (isCompactHeight) 22.sp else 24.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.width(12.dp),
+                            )
+                            HapticWheelColumn(
+                                count = 60,
+                                initialValue = seconds,
+                                visibleCount = visibleCount,
+                                itemHeight = itemHeight,
+                                onValueChanged = { seconds = it },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
+                        // Smooth top and bottom fade masks so numbers melt organically into the card
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(fadeHeight)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(dialogContainer, dialogContainer.copy(alpha = 0f)),
+                                    ),
                                 ),
-                            ),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(dialogContainer.copy(alpha = 0f), dialogContainer),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(fadeHeight)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(dialogContainer.copy(alpha = 0f), dialogContainer),
+                                    ),
                                 ),
-                            ),
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -559,11 +582,13 @@ private fun CustomSleepTimerWheelDialog(
 private fun HapticWheelColumn(
     count: Int,
     initialValue: Int,
+    visibleCount: Int,
+    itemHeight: Dp,
     onValueChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val totalCount = count * WHEEL_LOOP_MULTIPLIER
-    val startIndex = remember(count, initialValue) {
+    val startIndex = remember(count, visibleCount) {
         val mid = totalCount / 2
         mid - (mid % count) + initialValue.coerceIn(0, count - 1)
     }
@@ -572,6 +597,11 @@ private fun HapticWheelColumn(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val latestOnValueChanged by rememberUpdatedState(onValueChanged)
+
+    // Re-center accurately whenever orientation toggles visibleCount (5 <-> 3)
+    LaunchedEffect(visibleCount) {
+        listState.scrollToItem(startIndex)
+    }
 
     val centeredVirtualIndex by remember(listState) {
         derivedStateOf {
@@ -588,7 +618,7 @@ private fun HapticWheelColumn(
         }
     }
 
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, visibleCount) {
         snapshotFlow { centeredVirtualIndex }
             .distinctUntilChanged()
             .drop(1)
@@ -602,9 +632,9 @@ private fun HapticWheelColumn(
     LazyColumn(
         state = listState,
         flingBehavior = flingBehavior,
-        contentPadding = PaddingValues(vertical = WHEEL_ITEM_HEIGHT * (WHEEL_VISIBLE_COUNT / 2)),
+        contentPadding = PaddingValues(vertical = itemHeight * (visibleCount / 2)),
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.height(WHEEL_ITEM_HEIGHT * WHEEL_VISIBLE_COUNT),
+        modifier = modifier.height(itemHeight * visibleCount),
     ) {
         items(count = totalCount, key = { it }) { virtualIndex ->
             val value = ((virtualIndex % count) + count) % count
@@ -612,7 +642,7 @@ private fun HapticWheelColumn(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(WHEEL_ITEM_HEIGHT)
+                    .height(itemHeight)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -639,7 +669,7 @@ private fun HapticWheelColumn(
                 Text(
                     text = "%02d".format(value),
                     style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 30.sp,
+                        fontSize = if (visibleCount <= 3) 27.sp else 30.sp,
                         fontWeight = if (isCentered) FontWeight.SemiBold else FontWeight.Normal,
                         fontFeatureSettings = "tnum",
                     ),
