@@ -93,7 +93,7 @@ class LibraryPreferences(
     }.distinctUntilChanged()
 
     val neteaseLyricsEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[KEY_NETEASE_LYRICS] ?: true
+        prefs[KEY_NETEASE_LYRICS] ?: false
     }.distinctUntilChanged()
 
     val themeMode: Flow<AppThemeMode> = dataStore.data.map { prefs ->

@@ -59,9 +59,9 @@ Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trê
 - Có sẵn **Tiếng Anh** và **Tiếng Việt** trong Cài đặt.
 
 ### 🎤 Lời bài hát chạy theo nhạc
-- Ưu tiên đọc sẵn tệp `.lrc` cạnh bài hát và lời nhúng trong file nhạc.
-- Tuỳ chọn tự tìm lời trên mạng rồi lưu sẵn vào máy để lần sau nghe không cần Internet.
-- Có thể tắt hoàn toàn tìm lời online trong Cài đặt nếu muốn dùng offline 100%.
+- Ưu tiên đọc sẵn tệp `.lrc` đặt cạnh bài hát và lời nhúng trong file FLAC trước (offline 100%).
+- Tuỳ chọn tự tìm lời trên mạng từ **LRCLIB** (bật mặc định) rồi lưu sẵn vào máy để mỗi bài chỉ cần tìm một lần. Bạn có thể tự bật thêm nguồn **NetEase** trong Cài đặt nếu muốn tăng tỷ lệ có lời sáng từng chữ cho nhạc Nhật, Anime và nhạc game.
+- **Dữ liệu gửi đi khi bật tìm lời online:** Chỉ gửi tên bài hát, nghệ sĩ, tên album và thời lượng của bài chưa có lời sẵn trên máy. Không gửi file nhạc, mã thiết bị hay lịch sử nghe. Tắt **Tự tìm lời bài hát trên mạng** trong Cài đặt bất cứ lúc nào để dùng offline 100%.
 
 ### 🎛️ Equalizer chuẩn Hi-Res & AutoEQ
 - Tuỳ chỉnh chất âm với **Equalizer 10 dải tần**, **Preamp**, đồ thị đáp ứng trực tiếp, thanh kéo khấc `0.1 dB`, chạm trực tiếp vào số để nhập tay và lưu sẵn các cấu hình cá nhân.

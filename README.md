@@ -59,9 +59,9 @@ It opens a 3,500-song library in under a second, plays smoothly at 120Hz, and ne
 - Switch between **English** and **Tiếng Việt** directly in Settings.
 
 ### 🎤 Synced lyrics
-- Reads local `.lrc` files and embedded lyrics first.
-- Optionally finds synced lyrics online and caches them on your phone for offline listening next time.
-- Turn online lyrics off in Settings anytime to keep the app 100% offline.
+- Reads local `.lrc` files next to your songs and embedded FLAC lyrics first (100% offline).
+- Optionally looks up synced lyrics online from **LRCLIB** (on by default) and caches them on your phone so each song is only fetched once. You can also opt in to **NetEase** in Settings for extra word-by-word lyrics on Japanese, Anime, and Game soundtracks.
+- **What gets sent online:** Only the current song's title, artist, album name, and duration when local lyrics are not found. No audio files, device IDs, or listening history ever leave your phone. Turn **Auto-find synced lyrics online** off in Settings anytime to keep the app 100% offline.
 
 ### 🎛️ High-precision Equalizer & AutoEQ
 - Shape your sound with a smooth **10-band equalizer**, **Preamp**, live frequency curve, `0.1 dB` precision faders, tap-to-type exact numbers, and custom saved presets.
