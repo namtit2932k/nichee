@@ -1,6 +1,7 @@
-# Hiệu năng chuẩn & Báo cáo Audit toàn dự án (`M15 / T-48`)
+# Hiệu năng chuẩn & Báo cáo Audit toàn dự án (`M15 / T-48 → T-55`)
 
-- **Mốc đối chiếu (Baseline):** `v1.9.1` (`versionCode = 51`, commit `ffeb967`), Room `v8`, không chỉnh sửa mã nguồn sản phẩm (`app/src/main/**`).
+- **Mốc đối chiếu Trước (Baseline):** `v1.9.1` (`versionCode = 51`, commit `ffeb967`), Room `v8`.
+- **Mốc đối chiếu Sau (Release cuối M15):** `v1.10.0` (`versionCode = 52`), Room `v8`, `194/194` unit test + `8/8` Compose UI Test + `ktlintCheck` + `lintDebug` (`0` `UnusedResources`) + `lintVitalRelease` xanh.
 - **Môi trường đo thiết bị thật:** Thiết bị thật **Android API 37**, màn hình **120 Hz** (ngân sách khung `8.33 ms`), bản phát hành release (`isMinifyEnabled = true`, `isShrinkResources = true`, không debuggable), thư viện thật **3.550 tệp âm thanh**.
 - **Môi trường micro-benchmark tổng hợp:** JVM thuần Kotlin (`PerformanceBaselineBenchmarkTest`, 2 lần warmup + trung vị 5 lần đo) với bộ dữ liệu tổng hợp **3.500 bài** và **20.000 bài** (`500` bản ghi lịch sử nghe, `500` mục `.m3u`).
 
@@ -8,17 +9,18 @@
 
 ## 1. Bảng chỉ số thiết bị thật (Release, API 37 @ 120 Hz, 3.550 bài)
 
-| Chỉ số | Trước (`v1.9.1`) | Sau (`T-55`) | Ngưỡng mục tiêu & Ghi chú |
+| Chỉ số | Trước (`v1.9.1`) | Sau (`v1.10.0 / T-55`) | Ngưỡng mục tiêu & Đánh giá |
 |---|---:|---:|---|
-| Khởi động nguội (`am start -W`, trung vị 10 lần) | **`124.5 ms`** (`min 117`, `max 160`, `WaitTime 127 ms`) | _chờ T-55_ | Đạt rất tốt (< 200 ms TTID). Chưa cần Baseline Profile ở giai đoạn này; sẽ bổ sung `reportFullyDrawn()` ở `T-51` để đo thêm TTFD. |
-| Khởi động ấm (`BACK` → `am start -W`, trung vị 10 lần) | **`42.5 ms`** (`min 38`, `max 49`) | _chờ T-55_ | Giữ ≤ 60 ms. |
-| Cuộn `Folders` 20s (`gfxinfo`, 120 Hz) | **`0.05%` janky** (`1 / 1.820`), legacy `0.66%`; p50 `5 ms`, p90 `7 ms`, p95 `7 ms`, p99 `8 ms`, GPU p99 `5 ms` | _chờ T-55_ | Vượt chuẩn (≤ 2% janky), `0` Missed Vsync, `0` Slow bitmap uploads. |
-| Cuộn `Albums` lần 1 (cache nguội, 20s, 120 Hz) | **`0.04%` janky** (`2 / 4.446`), legacy `0.99%`; p50 `6 ms`, p90 `7 ms`, p95 `8 ms`, p99 `10 ms`, GPU p99 `5 ms` | _chờ T-55_ | Vượt chuẩn (≤ 2% janky), `0` Slow bitmap uploads. |
-| Cuộn `Albums` lần 2 (cache ấm, 20s, 120 Hz) | **`0.03%` janky** (`1 / 3.928`), legacy `1.32%`; p50 `6 ms`, p90 `8 ms`, p95 `8 ms`, p99 `11 ms`, GPU p99 `6 ms` | _chờ T-55_ | Ổn định sau lần cuộn thứ 2. |
-| Cuộn `All tracks` (3.550 bài, 120 Hz) | **`0.00%` janky** (`0 / 1.886`), legacy `1.27%`; p50 `5 ms`, p90 `7 ms`, p95 `8 ms`, p99 `9 ms`, GPU p99 `4 ms` | _chờ T-55_ | Rất mượt ở 120 Hz. |
-| Bộ nhớ sau khởi động (`meminfo` Total PSS) | **`121.2 MB`** (Java `25.1`, Native `20.2`, Graphics `44.0`) | _chờ T-55_ | Theo dõi không tăng không giới hạn. |
-| Bộ nhớ sau cuộn Folders + Albums (đỉnh lần 1 → ổn định lần 2) | **`269.9 MB` → `219.3 MB`** (Java `49.5`, Native `38.0`, Graphics `94.2`) | _chờ T-55_ | Có hồi sau GC; sau cuộn `All tracks`: **`255.7 MB`** (Graphics **`138.8 MB`** — Coil hardware bitmaps + 900px decode ở `PlaylistRow`/`BrowserHeader`). |
-| Kích thước APK release | **`3.39 MB`** (`3.557.744 bytes`) | _chờ T-55_ | Không tăng quá 5% nếu không có lý do chính đáng. |
+| Khởi động nguội (`am start -W`, trung vị 10 lần) | **`124.5 ms`** (`min 117`, `max 160`, `WaitTime 127 ms`) | **`134.5 ms`** (`min 120`, `max 201`, `WaitTime 137 ms`) · **TTFD `134.5 ms`** (`= TTID`) | Đạt rất tốt (< 200 ms); `ReportDrawnWhen` xác nhận vẽ đủ thư viện ngay khung đầu tiên → không cần Baseline Profile. |
+| Khởi động ấm (`BACK` → `am start -W`, trung vị 10 lần) | **`42.5 ms`** (`min 38`, `max 49`) | **`45.0 ms`** (`min 37`, `max 48`) | Đạt chuẩn (≤ 60 ms). |
+| Cuộn `Folders` 20s (`gfxinfo`, 120 Hz) | **`0.05%` janky** (`1 / 1.820`), legacy `0.66%`; p50 `5 ms`, p90 `7 ms`, p95 `7 ms`, p99 `8 ms`, GPU p99 `5 ms` | **`0.10%` janky** (`1 / 1.040`), legacy `0.77%`; p50 `5 ms`, p90 `7 ms`, p95 `7 ms`, p99 `9 ms`, GPU p99 **`4 ms`** | Vượt chuẩn (≤ 2% janky), `0` Missed Vsync, `0` Slow bitmap uploads. |
+| Cuộn `Albums` lần 1 (cache nguội, 20s, 120 Hz) | **`0.04%` janky** (`2 / 4.446`), legacy `0.99%`; p50 `6 ms`, p90 `7 ms`, p95 `8 ms`, p99 `10 ms`, GPU p99 `5 ms` | **`0.02%` janky** (`1 / 4.230`), legacy `1.61%`; p50 `6 ms`, p90 `8 ms`, p95 `8 ms`, p99 `10 ms`, GPU p99 **`4 ms`** | Giảm janky xuống `0.02%`, `0` Missed Vsync, `0` Slow bitmap uploads. |
+| Cuộn `Albums` lần 2 (cache ấm, 20s, 120 Hz) | **`0.03%` janky** (`1 / 3.928`), legacy `1.32%`; p50 `6 ms`, p90 `8 ms`, p95 `8 ms`, p99 `11 ms`, GPU p99 `6 ms` | **`0.00%` janky** (`0 / 3.886`), legacy **`0.57%`**; p50 **`5 ms`**, p90 **`7 ms`**, p95 `8 ms`, p99 **`9 ms`**, GPU p99 **`4 ms`** | **0 khung trễ** trên 3.886 khung, legacy giảm hơn một nửa, GPU p99 giảm `6 → 4 ms`. |
+| Cuộn `All tracks` (3.550 bài, 120 Hz) | **`0.00%` janky** (`0 / 1.886`), legacy `1.27%`; p50 `5 ms`, p90 `7 ms`, p95 `8 ms`, p99 `9 ms`, GPU p99 `4 ms` | **`0.00%` janky** (`0 / 4.252`), legacy **`0.99%`**; p50 `6 ms`, p90 `7 ms`, p95 `8 ms`, p99 `9 ms`, GPU p99 `4 ms` | **0 khung trễ** trên 4.252 khung ở 120 Hz, `0` Missed Vsync. |
+| Bộ nhớ sau khởi động (`meminfo` Total PSS) | **`121.2 MB`** (Java `25.1`, Native `20.2`, Graphics `44.0`) | **`120.1 MB`** (Java `30.7`, Native `21.6`, Graphics **`36.3`**) | Graphics RAM sau khởi động giảm **`-17.5%`** (hạ backdrop về `512 px`). |
+| Bộ nhớ sau cuộn Folders + Albums (đỉnh lần 1 → ổn định lần 2) | **`269.9 MB` → `219.3 MB`** (Java `49.5`, Native `38.0`, Graphics `94.2`) | **`177.3 MB` → `166.8 MB`** (Java **`35.2`**, Native **`28.7`**, Graphics **`64.4`**) | **Giảm đỉnh `-92.6 MB` (`-34.3%`)** và ổn định **`-52.5 MB` (`-23.9%`)**, Graphics giảm **`-31.6%`**. |
+| Bộ nhớ sau cuộn `All tracks` (3.550 bài) | **`255.7 MB`** (Graphics `138.8 MB`) | **`195.6 MB`** (Java `38.5`, Native `29.3`, Graphics **`89.4 MB`**) | **Giảm `-60.1 MB` (`-23.5%`)**, Graphics RAM giảm **`-49.4 MB` (`-35.6%`)**. |
+| Kích thước APK release | **`3.39 MB`** (`3.557.744 bytes`) | **`3.41 MB`** (`3.571.752 bytes`) | Chỉ tăng **`+14.0 KB` (`+0.39%`)**, thấp hơn nhiều ngưỡng `5%` sau toàn bộ audit bảo mật, giao dịch Room và tách service. |
 
 ---
 
@@ -104,4 +106,4 @@ Sổ nợ `shortcut:`/`ponytail:` hiện tại: **`0` mục (sạch)**.
 ### Nhóm Code sạch, Tái sử dụng & Accessibility → Xử lý trong `T-52`–`T-54`
 - **Mã chết đã xác nhận (~350–420 dòng + 18 chuỗi EN/VI thừa):** xóa `BrowserNavigationHistory`, `folderViewModes` / `toggleFolderViewMode` / `rescanLibrary` / `canToggleViewMode` / `currentFolderViewMode`, `SettingsViewModel.toggleFolderIncluded` / `clearExcludedFolders` / `setRootFolder` (và param `onSelectRootFolder`), `Track.toEntity()`, `LyricsDao.deleteByStableKey`, 4 trường không đọc ở `AudioOutputInspector`/`PlayerFactory`/`UsbMixerFormatSelector`, gộp `PlaybackStateStore.kt`, gộp 2 file `FlacHeaderParserTest.kt`, xóa 9 khóa chuỗi thừa trong cả `values/strings.xml` & `values-vi/strings.xml`.
 - **Tái sử dụng (`A-01`–`A-04`) & Accessibility:** đồng bộ ảnh hàng `66 dp` + icon `26 dp`, bỏ `Box` thừa ở `FolderRow`, tạo `NicheeDimens` tinh gọn (~10–15 token cốt lõi), gộp `ActionMenuRow`/`ActionDialogRow`, `ClearListeningHistoryDialog`, `formatDb`/`formatCompactDb`, tái sử dụng helper đọc stream có giới hạn & `FlacHeaderParser` trong `CueSheetParser`; bổ sung `contentDescription` cho nút mở/đóng thư mục trong Settings và nâng vùng chạm tối thiểu `48 dp` cho các nút tương tác nhỏ (`Queue`, `SavedPresetChip`, `History`, `Settings`).
-- **Tách file theo trách nhiệm (`T-54`):** tách `PlaybackService` thành các lớp cộng tác rõ ranh giới (`PlaybackLibraryCallback`, `AudioOutputCoordinator`, `PlaybackSessionPersistence`).
+- **Tách file theo trách nhiệm (`T-54`):** đã tách `PlaybackService` (`1.175 → 597` dòng) thành 3 thành phần độc lập rõ ranh giới (`PlaybackSleepTimerBridge`, `PlaybackHistoryBridge`, `PlaybackLibraryCallback`) kèm 7 unit test coroutine mới.

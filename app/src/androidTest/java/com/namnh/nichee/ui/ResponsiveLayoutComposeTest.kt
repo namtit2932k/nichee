@@ -269,7 +269,7 @@ class ResponsiveLayoutComposeTest {
             }
         }
 
-        val artworks = composeRule.onAllNodesWithTag(MEDIA_ROW_ARTWORK_TAG)
+        val artworks = composeRule.onAllNodesWithTag(MEDIA_ROW_ARTWORK_TAG, useUnmergedTree = true)
         for (i in 0 until 4) {
             artworks[i]
                 .assertWidthIsEqualTo(NicheeDimens.MediaRowArtworkSize)
