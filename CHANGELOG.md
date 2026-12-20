@@ -1,4 +1,16 @@
 # Changelog
+## v1.6.10 (2026-12-20)
+- **Mượt hoá Equalizer khi đổi preset/preamp & chuyển bài gapless (`B-06`):**
+  - Thêm ramp tuyến tính ~5 ms cho mức `Preamp` trong `EqualizerDspBank` khi đổi preset hoặc kéo preamp lúc đang phát nhạc, loại bỏ tiếng click do nhảy bậc biên độ.
+  - Giữ nguyên trạng thái bộ lọc biquad `z1/z2` qua `EqualizerAudioSink.handleDiscontinuity()` để chuyển bài liền mạch (gapless) cùng định dạng khi bật EQ luôn liền pha không bị khựng âm thanh.
+- **Minh bạch quyền riêng tư & tuỳ chọn nguồn Lyrics (`B-05`):**
+  - Chuyển nguồn lời bài hát mở rộng **NetEase** sang trạng thái **tắt mặc định (opt-in)** trên cài đặt mới (vẫn giữ **LRCLIB** bật mặc định và tôn trọng lựa chọn đã lưu của người dùng cũ).
+  - Bổ sung mục mô tả rõ dữ liệu gửi đi khi bật tìm lời online (`tên bài`, `nghệ sĩ`, `album`, `thời lượng`) và cách tắt hoàn toàn để dùng 100% offline trong `README.md` và `README.vi.md`.
+- **Kiểm chứng thực tế `T-45` (`B-02`, `B-07`, `D-12`):**
+  - Xác nhận trực tiếp trên thiết bị Android mới nhất (API 37) rằng chỉ với quyền `READ_MEDIA_AUDIO`, ứng dụng đọc được trực tiếp tệp `.lrc` đặt cạnh tệp nhạc gốc qua `MediaStore.Files` kể cả khi tắt tìm lời online.
+  - Ghi nhận kết quả và phân luồng `B-07` vào spike `T-40` trong `docs/DECISIONS.md` (`D-12`).
+- **Kiểm chứng:** 125/125 unit test đạt (thêm 2 test đo biên độ bước nhảy gapless & preamp ramp trong `EqualizerAudioSinkTest`), `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh nâng cấp thực tế bản release `3.22 MB` trên thiết bị thật.
+
 ## v1.6.9 (2026-12-20)
 - **Tối ưu R8 & giảm mạnh dung lượng APK (`B-04`):**
   - Gỡ rule giữ rộng `-keep class androidx.media3.** { *; }` trong `proguard-rules.pro` để sử dụng trực tiếp consumer ProGuard rules chính thức của Media3 `1.11.1`, giảm kích thước APK release từ **`3.98 MB` xuống `3.22 MB`** (nhẹ hơn **`774.5 KB`** ~19%).

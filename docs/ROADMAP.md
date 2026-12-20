@@ -61,8 +61,8 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 - [x] T-42 DONE **GitHub Actions CI** (`.github/workflows/ci.yml`): tự chạy `testDebugUnitTest`, `lintDebug`, `lintVitalRelease`, `assembleRelease` (kiểm tra R8, không đưa keystore vào CI, cache Gradle, tự cài `platforms;android-37.2` + `build-tools;37.0.0`) mỗi push/PR lên `main`. (Đã xác minh run #1 xanh trên GitHub Actions `5m 50s`, Gradle 9.9.4, 114/114 unit test + lint + R8 release pass.)
 - [ ] T-43 TODO **Khóa bài hát ổn định (Room `v5`)** (`D-11`): thêm cột `stableKey = lowercase(normalizedRelativeFolderPath + "/" + fileName)` (không đưa `fileSize`) trên `tracks`, giữ `tracks.id` cho URI/runtime, chuyển `track_overrides` và `lyrics` sang khóa theo `stableKey` (migration `v4 → v5` không mất dữ liệu); bật `exportSchema = true` và thêm `testImplementation("androidx.room:room-testing")` để test migration tự động. NT: unit test migration pass; giả lập đổi MediaStore ID, override & lyrics vẫn gắn đúng bài.
 - [x] T-44 DONE **Sửa B-01, B-03, B-04** (mỗi bug một commit kèm unit test): phân biệt lỗi mạng vs không tìm thấy lyrics (`B-01`, `3f83017`), chặn vòng lặp recreate player khi integer fallback sang float (`B-03`, `a5c45e9`), gỡ rule `-keep class androidx.media3.**` thừa để dùng consumer rules của Media3 (`B-04`, giảm APK release `3.98 MB → 3.22 MB`, tiết kiệm `774.5 KB`; 120/120 unit test pass, xác minh phát FLAC + MediaSession + phím media trên máy thật).
-- [ ] T-45 TODO **Kiểm thử máy thật B-02, B-06, B-07 & đính chính tài liệu B-08:** thử đọc sidecar `.lrc` cạnh bài trên Android 13+, nghe thử đổi preset/gapless khi bật EQ, kiểm tra DAC chỉ khai báo bit-perfect; ghi kết quả trung tính vào `DECISIONS.md` (không ghi model thiết bị).
-- [ ] T-46 TODO **Chốt quyền riêng tư Lyrics (`B-05`, `D-11`):** chuyển NetEase YRC sang tắt mặc định (opt-in), giữ LRCLIB bật mặc định, cập nhật `README.md` nêu rõ metadata gửi đi và cách tắt hoàn toàn.
+- [x] T-45 DONE **Kiểm thử máy thật B-02, B-06, B-07 & đính chính tài liệu B-08 (`D-12`):** xác nhận thực tế đọc được sidecar `.lrc` qua `MediaStore.Files` trên Android API 37 chỉ với `READ_MEDIA_AUDIO` (`B-02`); sửa triệt để `B-06` bằng ramp preamp 5 ms + giữ trạng thái `z1/z2` qua gapless `handleDiscontinuity()` (+2 test đo biên độ); gom `B-07` vào spike `T-40`; đã đính chính `B-08`.
+- [x] T-46 DONE **Chốt quyền riêng tư Lyrics (`B-05`, `D-11`):** chuyển NetEase YRC sang tắt mặc định (opt-in), giữ LRCLIB bật mặc định, cập nhật minh bạch dữ liệu gửi đi và cách tắt offline 100% trong `README.md` & `README.vi.md`; phát hành **`v1.6.10`** (`125/125` unit test pass).
 - [x] T-47 DONE **Sửa B-09, B-10, B-11** (mỗi bug một commit): thêm điều kiện cùng `albumArtist`/`artist` cho `mergeSameAlbumTagSiblings` + test âm (`B-09`, `b6803bc`), thêm unit test canh gác cú pháp `values-vi/strings.xml` (`B-10`, `b466b06`), trung tính hoá ghi chú thiết bị/vùng ROM trong KDoc & `CHANGELOG.md` (`B-11`, `ca364d9`); phát hành **`v1.6.9`** (`3.22 MB`, `123/123` unit test pass).
 
 ## M12: Tiện ích nghe hàng ngày — Playlist, Hẹn giờ & Widget (v1.7.x)
@@ -92,12 +92,12 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 | ID | Mô tả | Mức | Cần máy thật | Trạng thái |
 |---|---|---|---|---|
 | B-01 | Mất mạng bị lưu vào `negativeLookupIds` như "bài không có lyrics" | P1 | Không | DONE (`T-44`) |
-| B-02 | Sidecar `.lrc` cạnh bài hát có thể không đọc được trên Android 13+ | P1 | Có | TODO (`T-45`) |
+| B-02 | Sidecar `.lrc` cạnh bài hát có thể không đọc được trên Android 13+ | P1 | Có | DONE (`T-45`, `D-12`: đọc được) |
 | B-03 | Tạo player integer lỗi fallback sang float nhưng mixer vẫn giữ `BIT_PERFECT`, có thể lặp recreate | P2 | Không | DONE (`T-44`) |
 | B-04 | `-keep class androidx.media3.** { *; }` làm R8 giảm hiệu quả | P3 | Không | DONE (`T-44`) |
-| B-05 | Lyrics online & NetEase bật mặc định, README chưa nêu rõ dữ liệu gửi đi | P2 | Không | TODO (`T-46`) |
-| B-06 | Đổi preset/preamp khi EQ đang bật chưa có ramp; chuyển bài gapless khi bật EQ reset state | P3 | Có | TODO (`T-45`) |
-| B-07 | DAC chỉ khai báo mixer bit-perfect: nguồn 24-bit về `SYSTEM_DEFAULT` có thể bị resample | P2 | Có | TODO (`T-45`) |
+| B-05 | Lyrics online & NetEase bật mặc định, README chưa nêu rõ dữ liệu gửi đi | P2 | Không | DONE (`T-46`) |
+| B-06 | Đổi preset/preamp khi EQ đang bật chưa có ramp; chuyển bài gapless khi bật EQ reset state | P3 | Có | DONE (`T-45`) |
+| B-07 | DAC chỉ khai báo mixer bit-perfect: nguồn 24-bit về `SYSTEM_DEFAULT` có thể bị resample | P2 | Có | DEFERRED (`T-40`, `D-12`) |
 | B-08 | `ROADMAP`/`HANDOFF`/`DECISIONS` lệch thực tế (`T-14` bit-perfect 24-bit) | P3 | Không | DONE (`D-11`) |
 | B-09 | `mergeSameAlbumTagSiblings` độ sâu 2 chưa kiểm tra cùng nghệ sĩ album (phòng ngừa gộp nhầm tên chung) | P3 | Không | DONE (`T-47`) |
 | B-10 | Parser fallback ngôn ngữ chưa có unit test canh gác cú pháp XML chưa hỗ trợ (`plurals`, `xliff`, `\uXXXX`) | P3 | Không | DONE (`T-47`) |
