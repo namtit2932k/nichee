@@ -1,5 +1,9 @@
 # Changelog
 ## Unreleased (`M15` — Audit hiệu năng, bảo mật & code sạch)
+- **Hoàn tất `M15 / T-53` (Chuẩn hóa Format `.editorconfig` + `ktlint`, Lint `UnusedResources` & CI Gate, `D-16`):**
+  - Thêm `.editorconfig` chuẩn hóa Kotlin/Compose (4 spaces, LF, `max_line_length = 120`, `ktlint_code_style = android_studio`, cho phép trailing comma & tên `@Composable` PascalCase, cấm wildcard import), tích hợp `org.jlleitschuh.gradle.ktlint` (`15.0.1`), bật cảnh báo `UnusedResources` của Android Lint và bổ sung `ktlintCheck` vào GitHub Actions CI (`9c7a1f9`).
+  - Áp dụng **1 commit format thuần** (`97a1ba6`) trên toàn bộ source/test không thay đổi logic, đồng thời sửa lỗi lệch thụt lề tồn đọng trong `BrowserScreen.kt`.
+  - **Kiểm chứng:** `ktlintCheck` xanh 100%, `187/187` unit test pass, `lintDebug` (`0` cảnh báo `UnusedResources`) & `lintVitalRelease` 0 lỗi, `assembleRelease` giữ nguyên **`3,571,752 bytes`** (tăng `0 byte`).
 - **Hoàn tất `M15 / T-52` (Dọn mã chết, `NicheeDimens`, Tái sử dụng `A-01`–`A-04` & Accessibility):**
   - **Dọn mã chết:** xóa **`237` dòng mã chết** đã xác minh (`BrowserNavigationHistory`, `FolderViewMode`/`folderViewModes`/`toggleFolderViewMode`/`canToggleViewMode`/`currentFolderViewMode`, `BrowserViewModel.rescanLibrary`, `SettingsViewModel.toggleFolderIncluded`/`clearExcludedFolders`/`setRootFolder`, `onSelectRootFolder`, `Track.toEntity`, `LyricsDao.deleteByStableKey`, `AudioOutputInfo.bitPerfectActive`) và **9 cặp chuỗi EN/VI không còn dùng**.
   - **Tái sử dụng & Design Tokens (`A-01`–`A-04`):** tạo `NicheeDimens` tinh gọn và component nguồn duy nhất `MediaRowArtwork` đồng bộ ảnh hàng **`66 dp`**, icon dự phòng **`26 dp`**, bo **`10 dp`**, khoảng cách **`14 dp`** cho `AlbumRow`, `FolderRow` (bỏ `Box` bọc thừa), `TrackRow`, `CategoryGroupRow` và `PlaylistRow`; gộp `ActionMenuRow` vào `ActionDialogRow`, dùng chung `ClearListeningHistoryDialog` trong Settings, và gộp `formatDb`/`formatCompactDb`.
