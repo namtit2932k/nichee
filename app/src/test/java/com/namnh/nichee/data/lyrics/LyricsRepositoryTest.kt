@@ -4,11 +4,14 @@ import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.db.LyricsDao
 import com.namnh.nichee.data.db.LyricsEntity
 import com.namnh.nichee.domain.LyricsParser
+import com.namnh.nichee.domain.LyricsSyncTier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LyricsRepositoryTest {
@@ -138,6 +141,42 @@ class LyricsRepositoryTest {
         assertEquals(HttpFetchResult.NetworkError, LyricsRepository.classifyHttpErrorCode(429))
         assertEquals(HttpFetchResult.NetworkError, LyricsRepository.classifyHttpErrorCode(500))
         assertEquals(HttpFetchResult.NetworkError, LyricsRepository.classifyHttpErrorCode(503))
+    }
+
+    @Test
+    fun `netease endpoints use unencrypted search and lyric v1 and upgrade line synced to word synced`() = runTest {
+        val searchUrl = LyricsRepository.buildNetEaseSearchUrl("Bon+Jovi", limit = 5)
+        assertTrue(searchUrl.contains("/api/search/get?"))
+        assertFalse("Encrypted /web endpoint must not be used", searchUrl.contains("/api/search/get/web"))
+
+        val lyricUrl = LyricsRepository.buildNetEaseLyricUrl(3951280L)
+        assertTrue(lyricUrl.startsWith("https://interface.music.163.com/api/song/lyric/v1?"))
+        assertTrue(lyricUrl.contains("yv=0"))
+
+        val dao = FakeLyricsDao()
+        val lrcDoc = LyricsParser.parse("[01:23.52]The weekend comes to this town", "LRCLIB")!!
+        val yrcDoc = LyricsParser.parse(
+            "[83520,2520](83520,210,0)The (83730,660,0)weekend (84390,420,0)comes",
+            "NetEase YRC",
+        )!!
+        assertEquals(LyricsSyncTier.LINE_SYNCED, lrcDoc.tier)
+        assertEquals(LyricsSyncTier.WORD_SYNCED, yrcDoc.tier)
+
+        val repository = LyricsRepository(
+            lyricsDao = dao,
+            readLocalLrc = { null },
+            readEmbeddedFlac = { null },
+            isOnlineEnabled = { true },
+            isNetEaseEnabled = { true },
+            ioDispatcher = Dispatchers.Unconfined,
+            lrcLibLookupOverride = { OnlineLyricsResult.Found(lrcDoc) },
+            netEaseLookupOverride = { OnlineLyricsResult.Found(yrcDoc) },
+        )
+
+        val result = repository.loadLyrics(sampleTrack(id = 200L))
+        assertNotNull(result)
+        assertEquals(LyricsSyncTier.WORD_SYNCED, result?.tier)
+        assertEquals("NetEase YRC", result?.source)
     }
 
     private fun sampleTrack(id: Long): Track = Track(

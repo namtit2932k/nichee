@@ -1251,18 +1251,11 @@ private fun LyricsBounceHint(
             )
         }
     } else {
-        // Vertically stacked chevron + label aligns symmetrically on the exact Play button centerline.
-        Column(
+        // Text-only centered cue on portrait sits cleanly on the exact Play button centerline.
+        Box(
             modifier = cueModifier,
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowUp,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(18.dp),
-            )
             Text(
                 text = stringResource(R.string.lyrics_swipe_up_hint),
                 style = MaterialTheme.typography.labelLarge.copy(
@@ -1270,6 +1263,7 @@ private fun LyricsBounceHint(
                     fontWeight = FontWeight.Medium,
                 ),
                 color = tint,
+                textAlign = TextAlign.Center,
             )
         }
     }

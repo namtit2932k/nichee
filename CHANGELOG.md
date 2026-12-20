@@ -1,4 +1,11 @@
 # Changelog
+## v1.7.7 (2026-12-20)
+- **Khôi phục tìm lời chạy từng chữ (`Word-synced` / `NetEase YRC`):**
+  - Sửa lỗi nguồn tìm lời mở rộng NetEase không trả kết quả: chuyển endpoint tìm kiếm từ `/api/search/get/web` (đã bị mã hoá) sang `https://music.163.com/api/search/get` và endpoint tải lời sang `https://interface.music.163.com/api/song/lyric/v1?...&yv=0` kèm header `User-Agent` chuẩn.
+  - Khi bật tuỳ chọn *Mở rộng tìm lời chạy từng chữ* trong Cài đặt, ứng dụng tự ưu tiên tải lời `Word-synced` (`NetEase YRC`) cho bài mới và hiển thị ngay trên cùng trong hộp thoại Tìm lời thủ công (các bài cũ đã lưu cache `Line-synced` chỉ cần bấm nút tải lại `↻` trong màn Lời bài hát để nâng cấp lên `Word-synced`).
+- **Tối giản nút `Lyrics` trên màn hình dọc:** bỏ biểu tượng mũi tên `^` ở màn hình dọc để chỉ hiện chữ **`Lyrics`** căn giữa tuyệt đối dưới nút Phát; vẫn giữ nguyên `^ Lyrics` trên màn hình xoay ngang.
+- **Kiểm chứng:** 145/145 unit test đạt (thêm test canh gác endpoint NetEase & luồng nâng cấp `Line-synced → Word-synced` trong `LyricsRepositoryTest`), `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh trực tiếp trên thiết bị thật đang cắm USB-C DAC (xác nhận đầu ra `PCM 24-bit @ 48 kHz`, EQ tự động bypass giữ âm thanh nguyên bản, điều khiển widget phát/tạm dừng mượt qua DAC, và tìm thấy thực tế kết quả `Word-synced` trên màn hình Tìm lời, 0 lỗi `AndroidRuntime`, APK release `3.31 MB`).
+
 ## v1.7.6 (2026-12-20)
 - **Chuẩn hoá bố cục `Custom` Sleep Timer ở cả màn hình dọc và xoay ngang:**
   - Sửa thứ tự modifier `widthIn(max).fillMaxWidth()` để hộp thoại không bao giờ phình tràn ngang khi xoay màn hình; tự động chuyển bánh xe sang **3 dòng (`44dp`/dòng)** ở màn hình thấp/xoay ngang giúp `00 : 20 : 00` luôn căn giữa chuẩn 0px lệch trong khung chọn.

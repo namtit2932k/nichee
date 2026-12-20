@@ -306,7 +306,7 @@ class LyricsRepository internal constructor(
         val targetDurationSec = (track.durationMs / 1000L).toInt()
 
         val searchResult = httpGet(
-            "https://music.163.com/api/search/get/web?s=${encode(query)}&type=1&limit=5",
+            buildNetEaseSearchUrl(encode(query), limit = 5),
             NETEASE_HEADERS,
         )
         val searchJson = when (searchResult) {
@@ -348,7 +348,7 @@ class LyricsRepository internal constructor(
 
     private fun searchNetEaseCandidates(query: String): List<LyricsCandidate> {
         val searchJson = httpGetJsonObject(
-            "https://music.163.com/api/search/get/web?s=${encode(query)}&type=1&limit=4",
+            buildNetEaseSearchUrl(encode(query), limit = 4),
             extraHeaders = NETEASE_HEADERS,
         ) ?: return emptyList()
         val songs = searchJson.optJSONObject("result")?.optJSONArray("songs") ?: return emptyList()
@@ -379,7 +379,7 @@ class LyricsRepository internal constructor(
 
     private fun fetchNetEaseLyricsById(songId: Long): OnlineLyricsResult {
         val fetchResult = httpGet(
-            "https://music.163.com/api/song/lyric?os=pc&id=$songId&lv=-1&kv=-1&tv=-1&yv=-1",
+            buildNetEaseLyricUrl(songId),
             NETEASE_HEADERS,
         )
         val json = when (fetchResult) {
@@ -423,7 +423,14 @@ class LyricsRepository internal constructor(
         private const val USER_AGENT = "nichee/1.0.0 (https://github.com/namtit2932k/nichee)"
         private val NETEASE_HEADERS = mapOf(
             "Referer" to "https://music.163.com/",
+            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         )
+
+        internal fun buildNetEaseSearchUrl(encodedQuery: String, limit: Int): String =
+            "https://music.163.com/api/search/get?s=$encodedQuery&type=1&limit=$limit"
+
+        internal fun buildNetEaseLyricUrl(songId: Long): String =
+            "https://interface.music.163.com/api/song/lyric/v1?id=$songId&cp=false&tv=0&lv=0&rv=0&kv=0&yv=0&ytv=0&yrv=0"
 
         internal fun classifyHttpErrorCode(responseCode: Int): HttpFetchResult = when {
             responseCode == 408 || responseCode == 429 || responseCode >= 500 -> HttpFetchResult.NetworkError
