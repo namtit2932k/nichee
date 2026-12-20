@@ -169,11 +169,6 @@ fun MenuAndAudioOutputScreen(
             pendingRestoreUri = uri
         }
     }
-    val sleepTimerSummary = rememberSleepTimerSummary(
-        state = sleepTimerState,
-        remainingMsProvider = sleepTimerRemainingMsProvider,
-    )
-
     val themeLabelRes = when (settingsState.themeMode) {
         AppThemeMode.ORANGE_DARK -> R.string.theme_orange_dark
         AppThemeMode.DARK -> R.string.theme_dark_oled
@@ -455,10 +450,9 @@ fun MenuAndAudioOutputScreen(
 
         // Section 5: Misc (Sleep timer, listening history, folder grouping, and global haptic feedback)
         SectionCard(title = stringResource(R.string.menu_misc_section)) {
-            SettingsPickerRow(
-                icon = Icons.Rounded.Bedtime,
-                title = stringResource(R.string.sleep_timer_title),
-                summary = sleepTimerSummary,
+            SleepTimerSettingsRow(
+                sleepTimerState = sleepTimerState,
+                remainingMsProvider = sleepTimerRemainingMsProvider,
                 onClick = { showSleepTimer = true },
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -1222,6 +1216,24 @@ private fun InfoRow(label: String, value: String) {
             color = MaterialTheme.colorScheme.onBackground,
         )
     }
+}
+
+@Composable
+private fun SleepTimerSettingsRow(
+    sleepTimerState: SleepTimerState,
+    remainingMsProvider: () -> Long,
+    onClick: () -> Unit,
+) {
+    val summary = rememberSleepTimerSummary(
+        state = sleepTimerState,
+        remainingMsProvider = remainingMsProvider,
+    )
+    SettingsPickerRow(
+        icon = Icons.Rounded.Bedtime,
+        title = stringResource(R.string.sleep_timer_title),
+        summary = summary,
+        onClick = onClick,
+    )
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)

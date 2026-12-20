@@ -37,6 +37,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -95,13 +98,15 @@ private sealed interface SleepTimerOption {
 }
 
 @Composable
-fun rememberSleepTimerSummary(
+private fun rememberSleepTimerRemainingMs(
     state: SleepTimerState,
     remainingMsProvider: () -> Long,
-): String {
+): Long {
+    val lifecycleOwner = LocalLifecycleOwner.current
     var remainingMs by remember(state) { mutableLongStateOf(remainingMsProvider()) }
-    LaunchedEffect(state) {
-        if (state.mode == SleepTimerMode.COUNTDOWN) {
+    LaunchedEffect(state, lifecycleOwner) {
+        if (state.mode != SleepTimerMode.COUNTDOWN) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 remainingMs = remainingMsProvider()
                 if (remainingMs <= 0L) break
@@ -109,6 +114,15 @@ fun rememberSleepTimerSummary(
             }
         }
     }
+    return remainingMs
+}
+
+@Composable
+fun rememberSleepTimerSummary(
+    state: SleepTimerState,
+    remainingMsProvider: () -> Long,
+): String {
+    val remainingMs = rememberSleepTimerRemainingMs(state = state, remainingMsProvider = remainingMsProvider)
     return when (state.mode) {
         SleepTimerMode.OFF -> stringResource(R.string.sleep_timer_off)
         SleepTimerMode.COUNTDOWN -> stringResource(
@@ -128,16 +142,7 @@ fun rememberSleepTimerBadgeLabel(
     state: SleepTimerState,
     remainingMsProvider: () -> Long,
 ): String {
-    var remainingMs by remember(state) { mutableLongStateOf(remainingMsProvider()) }
-    LaunchedEffect(state) {
-        if (state.mode == SleepTimerMode.COUNTDOWN) {
-            while (true) {
-                remainingMs = remainingMsProvider()
-                if (remainingMs <= 0L) break
-                delay(1_000L)
-            }
-        }
-    }
+    val remainingMs = rememberSleepTimerRemainingMs(state = state, remainingMsProvider = remainingMsProvider)
     return when (state.mode) {
         SleepTimerMode.OFF -> ""
         SleepTimerMode.COUNTDOWN -> SleepTimerEngine.formatCountdown(remainingMs)
@@ -549,27 +554,29 @@ private fun CustomSleepTimerWheelDialog(
                         }
 
                         // Smooth top and bottom fade masks so numbers melt organically into the card
+                        val topFadeBrush = remember(dialogContainer) {
+                            Brush.verticalGradient(
+                                colors = listOf(dialogContainer, dialogContainer.copy(alpha = 0f)),
+                            )
+                        }
+                        val bottomFadeBrush = remember(dialogContainer) {
+                            Brush.verticalGradient(
+                                colors = listOf(dialogContainer.copy(alpha = 0f), dialogContainer),
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .fillMaxWidth()
                                 .height(fadeHeight)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(dialogContainer, dialogContainer.copy(alpha = 0f)),
-                                    ),
-                                ),
+                                .background(topFadeBrush),
                         )
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .height(fadeHeight)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(dialogContainer.copy(alpha = 0f), dialogContainer),
-                                    ),
-                                ),
+                                .background(bottomFadeBrush),
                         )
                     }
                 }

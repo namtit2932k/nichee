@@ -22,6 +22,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -182,12 +185,15 @@ private fun MiniPlayerProgressBar(
     compact: Boolean,
     active: Boolean,
 ) {
-    // Store latest position in a State read strictly inside onDrawBehind -> 0 recompositions/sec
-    // and automatically unsubscribes while hidden beneath Now Playing.
+    // Store latest position in a State read strictly inside onDrawBehind -> 0 recompositions/sec,
+    // and unsubscribe while hidden beneath Now Playing or when Activity stops (screen-off, H-05).
     val latestPosState = remember { mutableStateOf(PlaybackPositionState(durationMs = fallbackDurationMs)) }
-    LaunchedEffect(active, positionStateFlow) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(active, positionStateFlow, lifecycleOwner) {
         if (!active) return@LaunchedEffect
-        positionStateFlow.collect { latestPosState.value = it }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            positionStateFlow.collect { latestPosState.value = it }
+        }
     }
     val tokens = LocalNicheeThemeTokens.current
     val trackColor = MaterialTheme.colorScheme.outlineVariant

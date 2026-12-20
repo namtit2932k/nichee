@@ -813,11 +813,11 @@ class PlaybackService : MediaLibraryService() {
                     currentSleepFadeMultiplier = multiplier
                     applyCurrentTrackReplayGain()
                 }
-                val nextDelayMs = if (!bypassFade && remaining <= SleepTimerEngine.FADE_OUT_DURATION_MS + 150L) {
-                    80L
-                } else {
-                    val untilFade = (remaining - SleepTimerEngine.FADE_OUT_DURATION_MS).coerceAtLeast(100L)
-                    minOf(untilFade, 1_000L)
+                val nextDelayMs = when {
+                    bypassFade -> remaining.coerceAtLeast(100L)
+                    remaining <= SleepTimerEngine.FADE_OUT_DURATION_MS + 150L -> 80L
+                    // Suspend directly until the 5-second fade window begins (0 periodic wakeups while counting down, H-08).
+                    else -> (remaining - SleepTimerEngine.FADE_OUT_DURATION_MS).coerceAtLeast(100L)
                 }
                 delay(nextDelayMs)
             }

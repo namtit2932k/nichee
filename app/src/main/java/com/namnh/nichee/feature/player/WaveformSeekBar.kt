@@ -20,6 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -158,56 +161,62 @@ internal fun rememberSmoothPlaybackClock(
     }
 
     val latestFallbackDuration by rememberUpdatedState(safeFallbackDuration)
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     // Keep static position synced while paused (e.g. external seek or session restore)
-    // without causing parent recompositions.
-    LaunchedEffect(trackId, isPlaying, isUserScrubbing, pausedSyncEnabled, positionStateFlow) {
+    // without causing parent recompositions; unsubscribes automatically on ON_STOP (screen-off).
+    LaunchedEffect(trackId, isPlaying, isUserScrubbing, pausedSyncEnabled, positionStateFlow, lifecycleOwner) {
         if (isPlaying || isUserScrubbing || !pausedSyncEnabled) return@LaunchedEffect
-        positionStateFlow.collect { pos ->
-            if (SystemClock.elapsedRealtime() >= clock.seekGraceUntilElapsedMs) {
-                val dur = (pos.durationMs.takeIf { it > 0L } ?: latestFallbackDuration).coerceAtLeast(1L)
-                clock.positionMsState.doubleValue = pos.positionMs.coerceIn(0L, dur).toDouble()
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            positionStateFlow.collect { pos ->
+                if (SystemClock.elapsedRealtime() >= clock.seekGraceUntilElapsedMs) {
+                    val dur = (pos.durationMs.takeIf { it > 0L } ?: latestFallbackDuration).coerceAtLeast(1L)
+                    clock.positionMsState.doubleValue = pos.positionMs.coerceIn(0L, dur).toDouble()
+                }
             }
         }
     }
 
     // Long-lived display-refresh loop reading positionStateFlow.value lock-free (0 recompositions/sec).
-    // A no-op collector runs alongside so PlaybackController's upstream 250ms ticker stays active.
-    LaunchedEffect(trackId, isPlaying, isUserScrubbing, positionStateFlow) {
+    // Gated on Lifecycle.State.STARTED so keepAliveJob cancels on screen-off / backgrounding,
+    // letting PlaybackController shut down its 250ms Binder IPC ticker (H-05: 0 wakeups/hr).
+    LaunchedEffect(trackId, isPlaying, isUserScrubbing, positionStateFlow, lifecycleOwner) {
         if (!isPlaying || isUserScrubbing) return@LaunchedEffect
-        val keepAliveJob = launch {
-            positionStateFlow.collect { /* Keeps PlaybackController position ticker active with 0 recompositions */ }
-        }
-        try {
-            var lastFrameNanos = 0L
-            while (isActive) {
-                withFrameNanos { frameNanos ->
-                    val dtMs = if (lastFrameNanos == 0L) {
-                        0.0
-                    } else {
-                        ((frameNanos - lastFrameNanos) / 1_000_000.0).coerceIn(0.0, MAX_FRAME_DELTA_MS)
-                    }
-                    lastFrameNanos = frameNanos
-                    val nowElapsed = SystemClock.elapsedRealtime()
-                    val pos = positionStateFlow.value
-                    val dur = (pos.durationMs.takeIf { it > 0L } ?: latestFallbackDuration).coerceAtLeast(1L)
-                    clock.positionMsState.doubleValue = if (nowElapsed < clock.seekGraceUntilElapsedMs) {
-                        (clock.positionMsState.doubleValue + dtMs).coerceIn(0.0, dur.toDouble())
-                    } else {
-                        advanceSmoothPlaybackPositionMs(
-                            currentPosMs = clock.positionMsState.doubleValue,
-                            dtMs = dtMs,
-                            reportedPosMs = pos.positionMs,
-                            reportedAtElapsedMs = pos.updatedAtElapsedMs,
-                            nowElapsedMs = nowElapsed,
-                            durationMs = dur,
-                            isPlaying = true,
-                        )
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val keepAliveJob = launch {
+                positionStateFlow.collect { /* Keeps PlaybackController position ticker active with 0 recompositions */ }
+            }
+            try {
+                var lastFrameNanos = 0L
+                while (isActive) {
+                    withFrameNanos { frameNanos ->
+                        val dtMs = if (lastFrameNanos == 0L) {
+                            0.0
+                        } else {
+                            ((frameNanos - lastFrameNanos) / 1_000_000.0).coerceIn(0.0, MAX_FRAME_DELTA_MS)
+                        }
+                        lastFrameNanos = frameNanos
+                        val nowElapsed = SystemClock.elapsedRealtime()
+                        val pos = positionStateFlow.value
+                        val dur = (pos.durationMs.takeIf { it > 0L } ?: latestFallbackDuration).coerceAtLeast(1L)
+                        clock.positionMsState.doubleValue = if (nowElapsed < clock.seekGraceUntilElapsedMs) {
+                            (clock.positionMsState.doubleValue + dtMs).coerceIn(0.0, dur.toDouble())
+                        } else {
+                            advanceSmoothPlaybackPositionMs(
+                                currentPosMs = clock.positionMsState.doubleValue,
+                                dtMs = dtMs,
+                                reportedPosMs = pos.positionMs,
+                                reportedAtElapsedMs = pos.updatedAtElapsedMs,
+                                nowElapsedMs = nowElapsed,
+                                durationMs = dur,
+                                isPlaying = true,
+                            )
+                        }
                     }
                 }
+            } finally {
+                keepAliveJob.cancel()
             }
-        } finally {
-            keepAliveJob.cancel()
         }
     }
 

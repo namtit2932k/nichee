@@ -36,6 +36,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawWithCache
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -150,36 +154,7 @@ private fun HistoryStatsRowCard(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(18.dp)
-    val gradientBrush = if (isDark) {
-        // Warm ember-to-obsidian gradient with soft top-center glow matching the reference mood
-        Brush.linearGradient(
-            colors = listOf(
-                Color(0xFF28160F),
-                Color(0xFF1F120D),
-                Color(0xFF140D0B),
-            ),
-            start = Offset(180f, 0f),
-            end = Offset(720f, 260f),
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                primary.copy(alpha = 0.14f),
-                primary.copy(alpha = 0.06f),
-                MaterialTheme.colorScheme.surfaceVariant,
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(720f, 240f),
-        )
-    }
-    val ambientGlowBrush = Brush.radialGradient(
-        colors = listOf(
-            primary.copy(alpha = if (isDark) 0.18f else 0.10f),
-            Color.Transparent,
-        ),
-        center = Offset(340f, 36f),
-        radius = 440f,
-    )
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
     val dividerColor = if (isDark) {
         Color.White.copy(alpha = 0.09f)
     } else {
@@ -190,8 +165,42 @@ private fun HistoryStatsRowCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(gradientBrush)
-            .background(ambientGlowBrush),
+            .drawWithCache {
+                val gradientBrush = if (isDark) {
+                    // Warm ember-to-obsidian gradient with proportional top-center glow across phones & tablets
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF28160F),
+                            Color(0xFF1F120D),
+                            Color(0xFF140D0B),
+                        ),
+                        start = Offset(size.width * 0.22f, 0f),
+                        end = Offset(size.width * 0.88f, size.height),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            primary.copy(alpha = 0.14f),
+                            primary.copy(alpha = 0.06f),
+                            surfaceVariant,
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(size.width * 0.88f, size.height),
+                    )
+                }
+                val ambientGlowBrush = Brush.radialGradient(
+                    colors = listOf(
+                        primary.copy(alpha = if (isDark) 0.18f else 0.10f),
+                        Color.Transparent,
+                    ),
+                    center = Offset(size.width * 0.5f, size.height * 0.15f),
+                    radius = (size.width * 0.55f).coerceAtLeast(1f),
+                )
+                onDrawBehind {
+                    drawRect(brush = gradientBrush)
+                    drawRect(brush = ambientGlowBrush)
+                }
+            },
     ) {
         Row(
             modifier = Modifier
@@ -250,16 +259,26 @@ private fun LiveListeningTimeColumn(
 ) {
     val liveSession by liveListeningSessionFlow.collectAsStateWithLifecycle()
     val inFlightMs by inFlightListeningDeltaFlow.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
     var nowElapsedMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
 
-    LaunchedEffect(liveSession.isPlaying, liveSession.startedAtElapsedMs, persistedListeningMs, inFlightMs) {
+    LaunchedEffect(
+        liveSession.isPlaying,
+        liveSession.startedAtElapsedMs,
+        persistedListeningMs,
+        inFlightMs,
+        lifecycleOwner,
+    ) {
         nowElapsedMs = SystemClock.elapsedRealtime()
         if (!liveSession.isPlaying) return@LaunchedEffect
-        while (true) {
-            val currentTotal = persistedListeningMs + inFlightMs + liveSession.currentUncommittedMs(nowElapsedMs)
-            val delayToNextSec = (1_000L - (currentTotal % 1_000L)).coerceIn(100L, 1_000L)
-            delay(delayToNextSec)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             nowElapsedMs = SystemClock.elapsedRealtime()
+            while (true) {
+                val currentTotal = persistedListeningMs + inFlightMs + liveSession.currentUncommittedMs(nowElapsedMs)
+                val delayToNextSec = (1_000L - (currentTotal % 1_000L)).coerceIn(100L, 1_000L)
+                delay(delayToNextSec)
+                nowElapsedMs = SystemClock.elapsedRealtime()
+            }
         }
     }
 
