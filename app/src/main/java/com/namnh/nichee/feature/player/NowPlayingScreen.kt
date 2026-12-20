@@ -176,7 +176,7 @@ fun NowPlayingScreen(
     onOpenAlbum: (Track) -> Unit = {},
     onLoadLyrics: suspend (Track, Boolean) -> LyricsDocument? = { _, _ -> null },
     onSearchLyrics: suspend (String) -> List<LyricsCandidate> = { emptyList() },
-    onSelectLyricsCandidate: suspend (Long, LyricsCandidate) -> LyricsDocument? = { _, _ -> null },
+    onSelectLyricsCandidate: suspend (Track, LyricsCandidate) -> LyricsDocument? = { _, _ -> null },
     modifier: Modifier = Modifier,
 ) {
     val track = playbackState.currentTrack ?: return
@@ -504,7 +504,7 @@ fun NowPlayingScreen(
                 onSelectCandidate = { candidate ->
                     scope.launch {
                         lyricsLoading = true
-                        lyricsDoc = onSelectLyricsCandidate(track.id, candidate)
+                        lyricsDoc = onSelectLyricsCandidate(track, candidate)
                         lyricsLoading = false
                     }
                 },

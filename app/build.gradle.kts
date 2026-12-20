@@ -40,8 +40,8 @@ android {
         applicationId = "com.namnh.nichee"
         minSdk = 24
         targetSdk = 37
-        versionCode = 35
-        versionName = "1.6.10"
+        versionCode = 36
+        versionName = "1.6.11"
     }
 
     signingConfigs {
@@ -132,6 +132,16 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
     }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// Serialize debug & release KSP tasks so Room's schema export never races writing the same v5.json
+// when debug tests and release builds run in the same Gradle invocation (e.g. CI).
+tasks.matching { it.name == "kspReleaseKotlin" }.configureEach {
+    mustRunAfter(tasks.matching { it.name == "kspDebugKotlin" })
 }
 
 dependencies {

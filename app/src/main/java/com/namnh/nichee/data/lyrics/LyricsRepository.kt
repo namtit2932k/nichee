@@ -85,21 +85,22 @@ class LyricsRepository internal constructor(
         ioDispatcher = ioDispatcher,
     )
 
-    private val negativeLookupIds = Collections.synchronizedSet(HashSet<Long>())
+    private val negativeLookupKeys = Collections.synchronizedSet(HashSet<String>())
 
     suspend fun loadLyrics(
         track: Track,
         forceRefresh: Boolean = false,
     ): LyricsDocument? = withContext(ioDispatcher) {
+        val key = track.stableKey
         if (forceRefresh) {
-            negativeLookupIds.remove(track.id)
-        } else if (track.id in negativeLookupIds) {
+            negativeLookupKeys.remove(key)
+        } else if (key in negativeLookupKeys) {
             return@withContext null
         }
 
-        // 1. Room cache (instant & offline)
+        // 1. Room cache (instant & offline, keyed by stableKey so cache survives MediaStore ID changes)
         if (!forceRefresh) {
-            lyricsDao.getByTrackId(track.id)?.let { cached ->
+            lyricsDao.getByStableKey(key)?.let { cached ->
                 LyricsParser.parse(cached.rawContent, cached.source)?.let { return@withContext it }
             }
         }
@@ -108,7 +109,7 @@ class LyricsRepository internal constructor(
         coroutineContext.ensureActive()
         readLocalLrc(track)?.let { raw ->
             LyricsParser.parse(raw, "Local .lrc")?.let { doc ->
-                saveToCache(track.id, doc)
+                saveToCache(key, doc)
                 return@withContext doc
             }
         }
@@ -117,7 +118,7 @@ class LyricsRepository internal constructor(
         coroutineContext.ensureActive()
         readEmbeddedFlac(track)?.let { raw ->
             LyricsParser.parse(raw, "Tag FLAC")?.let { doc ->
-                saveToCache(track.id, doc)
+                saveToCache(key, doc)
                 return@withContext doc
             }
         }
@@ -154,10 +155,10 @@ class LyricsRepository internal constructor(
 
         coroutineContext.ensureActive()
         if (bestDoc != null) {
-            saveToCache(track.id, bestDoc)
+            saveToCache(key, bestDoc)
         } else if (!hadNetworkError) {
             // Only cache definitive server-side misses; transient network/timeout failures must stay retryable.
-            negativeLookupIds.add(track.id)
+            negativeLookupKeys.add(key)
         }
         bestDoc
     }
@@ -175,18 +176,19 @@ class LyricsRepository internal constructor(
         results.sortedBy { it.tier.ordinal }
     }
 
-    suspend fun applyManualCandidate(trackId: Long, candidate: LyricsCandidate): LyricsDocument? =
+    suspend fun applyManualCandidate(track: Track, candidate: LyricsCandidate): LyricsDocument? =
         withContext(ioDispatcher) {
             val doc = LyricsParser.parse(candidate.rawContent, candidate.source) ?: return@withContext null
-            negativeLookupIds.remove(trackId)
-            saveToCache(trackId, doc)
+            val key = track.stableKey
+            negativeLookupKeys.remove(key)
+            saveToCache(key, doc)
             doc
         }
 
-    private suspend fun saveToCache(trackId: Long, doc: LyricsDocument) {
+    private suspend fun saveToCache(stableKey: String, doc: LyricsDocument) {
         lyricsDao.upsert(
             LyricsEntity(
-                trackId = trackId,
+                stableKey = stableKey,
                 rawContent = doc.rawContent,
                 format = doc.tier.name,
                 source = doc.source,

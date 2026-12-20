@@ -50,21 +50,39 @@ class LibraryRepository(
             .flowOn(defaultDispatcher)
             .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
 
-    private val trackOverridesMapFlow: Flow<Map<Long, TrackOverrideEntity>> =
+    private val trackOverridesMapFlow: Flow<Map<String, TrackOverrideEntity>> =
         metadataOverrideDao.observeTrackOverrides()
-            .map { list -> list.associateBy { it.trackId } }
+            .map { list -> list.associateBy { it.stableKey } }
             .distinctUntilChanged()
             .flowOn(defaultDispatcher)
             .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
 
-    val overriddenTrackIdsFlow: Flow<Set<Long>> =
-        trackOverridesMapFlow.map { it.keys }.distinctUntilChanged()
+    private val rawTracksFlow: Flow<List<Track>> =
+        trackDao.observeAll()
+            .map { entities -> entities.map { it.toDomain() } }
+            .flowOn(defaultDispatcher)
+            .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
+
+    val overriddenTrackIdsFlow: Flow<Set<Long>> = combine(
+        rawTracksFlow,
+        trackOverridesMapFlow,
+    ) { tracks, overrides ->
+        if (overrides.isEmpty()) {
+            emptySet()
+        } else {
+            tracks.mapNotNullTo(HashSet(overrides.size)) { track ->
+                if (track.stableKey in overrides) track.id else null
+            }
+        }
+    }
+        .distinctUntilChanged()
+        .flowOn(defaultDispatcher)
+        .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
 
     val allTracksFlow: Flow<List<Track>> = combine(
-        trackDao.observeAll(),
+        rawTracksFlow,
         trackOverridesMapFlow,
-    ) { entities, overrides ->
-        val baseTracks = entities.map { it.toDomain() }
+    ) { baseTracks, overrides ->
         MetadataOverrideApplier.applyTrackOverrides(baseTracks, overrides)
     }
         .flowOn(defaultDispatcher)
@@ -221,7 +239,8 @@ class LibraryRepository(
         genre: String,
         trackNumber: Int,
     ) {
-        val existing = metadataOverrideDao.findTrackOverrides(listOf(trackId)).firstOrNull()
+        val stableKey = trackDao.getStableKeyById(trackId)?.takeIf { it.isNotBlank() } ?: return
+        val existing = metadataOverrideDao.findTrackOverrides(listOf(stableKey)).firstOrNull()
         val cleanArtist = artist.trim()
         // Keep a distinct album-level albumArtist if set; otherwise sync albumArtist with the edited artist
         // so repeated edits of a track's artist always reflect immediately in Track.effectiveArtist.
@@ -232,7 +251,7 @@ class LibraryRepository(
         }
         metadataOverrideDao.upsertTrackOverride(
             TrackOverrideEntity(
-                trackId = trackId,
+                stableKey = stableKey,
                 title = title.trim().ifBlank { null },
                 artist = cleanArtist,
                 album = album.trim(),
@@ -246,7 +265,8 @@ class LibraryRepository(
     }
 
     suspend fun resetTrackMetadata(trackId: Long) {
-        metadataOverrideDao.deleteTrackOverride(trackId)
+        val stableKey = trackDao.getStableKeyById(trackId)?.takeIf { it.isNotBlank() } ?: return
+        metadataOverrideDao.deleteTrackOverride(stableKey)
     }
 
     suspend fun saveAlbumMetadata(
@@ -257,10 +277,12 @@ class LibraryRepository(
         genre: String,
     ) {
         if (trackIds.isEmpty()) return
+        val stableKeys = resolveStableKeys(trackIds)
+        if (stableKeys.isEmpty()) return
         val now = System.currentTimeMillis()
-        val existingById = buildMap<Long, TrackOverrideEntity> {
-            trackIds.chunked(SQLITE_BIND_CHUNK).forEach { chunk ->
-                metadataOverrideDao.findTrackOverrides(chunk).forEach { put(it.trackId, it) }
+        val existingByKey = buildMap<String, TrackOverrideEntity> {
+            stableKeys.chunked(SQLITE_BIND_CHUNK).forEach { chunk ->
+                metadataOverrideDao.findTrackOverrides(chunk).forEach { put(it.stableKey, it) }
             }
         }
         val cleanAlbum = albumTitle.trim()
@@ -268,10 +290,10 @@ class LibraryRepository(
         val cleanGenre = genre.trim()
         val cleanYear = year.coerceAtLeast(0)
 
-        val updates = trackIds.map { id ->
-            val prev = existingById[id]
+        val updates = stableKeys.map { key ->
+            val prev = existingByKey[key]
             TrackOverrideEntity(
-                trackId = id,
+                stableKey = key,
                 title = prev?.title,
                 artist = cleanArtist.ifBlank { prev?.artist },
                 album = cleanAlbum,
@@ -289,9 +311,21 @@ class LibraryRepository(
 
     suspend fun resetAlbumMetadata(trackIds: List<Long>) {
         if (trackIds.isEmpty()) return
-        trackIds.chunked(SQLITE_BIND_CHUNK).forEach { chunk ->
+        val stableKeys = resolveStableKeys(trackIds)
+        if (stableKeys.isEmpty()) return
+        stableKeys.chunked(SQLITE_BIND_CHUNK).forEach { chunk ->
             metadataOverrideDao.deleteTrackOverrides(chunk)
         }
+    }
+
+    private suspend fun resolveStableKeys(trackIds: List<Long>): List<String> {
+        val result = LinkedHashSet<String>(trackIds.size)
+        trackIds.chunked(SQLITE_BIND_CHUNK).forEach { chunk ->
+            trackDao.getStableKeysByIds(chunk).forEach { row ->
+                if (row.stableKey.isNotBlank()) result.add(row.stableKey)
+            }
+        }
+        return result.toList()
     }
 
     suspend fun setSortMode(scope: LibrarySortScope, sortMode: LibrarySortMode) {

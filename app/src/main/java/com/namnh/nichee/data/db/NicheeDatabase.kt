@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.namnh.nichee.data.scanner.PathNormalizer
 
 @Database(
     entities = [
@@ -14,8 +15,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FolderAliasEntity::class,
         TrackOverrideEntity::class,
     ],
-    version = 4,
-    exportSchema = false,
+    version = 5,
+    exportSchema = true,
 )
 abstract class NicheeDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
@@ -85,13 +86,145 @@ abstract class NicheeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 1. Add stableKey column to tracks and backfill in Kotlin so full Unicode
+                //    lowercasing (e.g. Vietnamese / Japanese / accented characters) matches
+                //    PathNormalizer.buildTrackStableKey() bit-for-bit (SQLite LOWER() is ASCII-only).
+                db.execSQL("ALTER TABLE tracks ADD COLUMN stableKey TEXT NOT NULL DEFAULT ''")
+
+                val idToStableKey = HashMap<Long, String>()
+                db.query("SELECT id, relativeFolderPath, fileName FROM tracks").use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getLong(0)
+                        val relPath = cursor.getString(1).orEmpty()
+                        val fileName = cursor.getString(2).orEmpty()
+                        idToStableKey[id] = PathNormalizer.buildTrackStableKey(relPath, fileName)
+                    }
+                }
+
+                if (idToStableKey.isNotEmpty()) {
+                    val updateTrackStmt = db.compileStatement("UPDATE tracks SET stableKey = ? WHERE id = ?")
+                    try {
+                        for ((id, stableKey) in idToStableKey) {
+                            updateTrackStmt.bindString(1, stableKey)
+                            updateTrackStmt.bindLong(2, id)
+                            updateTrackStmt.executeUpdateDelete()
+                            updateTrackStmt.clearBindings()
+                        }
+                    } finally {
+                        updateTrackStmt.close()
+                    }
+                }
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tracks_stableKey ON tracks(stableKey)")
+
+                // 2. Migrate track_overrides primary key from volatile trackId -> stableKey.
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS track_overrides_new (
+                        stableKey TEXT NOT NULL PRIMARY KEY,
+                        title TEXT,
+                        artist TEXT,
+                        album TEXT,
+                        albumArtist TEXT,
+                        genre TEXT,
+                        year INTEGER,
+                        trackNumber INTEGER,
+                        updatedAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                val insertOverrideStmt = db.compileStatement(
+                    """
+                    INSERT OR REPLACE INTO track_overrides_new (
+                        stableKey, title, artist, album, albumArtist, genre, year, trackNumber, updatedAtMs
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                )
+                try {
+                    db.query(
+                        """
+                        SELECT trackId, title, artist, album, albumArtist, genre, year, trackNumber, updatedAtMs
+                        FROM track_overrides
+                        ORDER BY updatedAtMs ASC
+                        """.trimIndent(),
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            val trackId = cursor.getLong(0)
+                            val stableKey = idToStableKey[trackId] ?: continue
+                            insertOverrideStmt.bindString(1, stableKey)
+                            if (cursor.isNull(1)) insertOverrideStmt.bindNull(2) else insertOverrideStmt.bindString(2, cursor.getString(1))
+                            if (cursor.isNull(2)) insertOverrideStmt.bindNull(3) else insertOverrideStmt.bindString(3, cursor.getString(2))
+                            if (cursor.isNull(3)) insertOverrideStmt.bindNull(4) else insertOverrideStmt.bindString(4, cursor.getString(3))
+                            if (cursor.isNull(4)) insertOverrideStmt.bindNull(5) else insertOverrideStmt.bindString(5, cursor.getString(4))
+                            if (cursor.isNull(5)) insertOverrideStmt.bindNull(6) else insertOverrideStmt.bindString(6, cursor.getString(5))
+                            if (cursor.isNull(6)) insertOverrideStmt.bindNull(7) else insertOverrideStmt.bindLong(7, cursor.getLong(6))
+                            if (cursor.isNull(7)) insertOverrideStmt.bindNull(8) else insertOverrideStmt.bindLong(8, cursor.getLong(7))
+                            insertOverrideStmt.bindLong(9, cursor.getLong(8))
+                            insertOverrideStmt.executeInsert()
+                            insertOverrideStmt.clearBindings()
+                        }
+                    }
+                } finally {
+                    insertOverrideStmt.close()
+                }
+                db.execSQL("DROP TABLE track_overrides")
+                db.execSQL("ALTER TABLE track_overrides_new RENAME TO track_overrides")
+
+                // 3. Migrate lyrics offline cache primary key from volatile trackId -> stableKey.
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS lyrics_new (
+                        stableKey TEXT NOT NULL PRIMARY KEY,
+                        rawContent TEXT NOT NULL,
+                        format TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        fetchedAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                val insertLyricsStmt = db.compileStatement(
+                    """
+                    INSERT OR REPLACE INTO lyrics_new (
+                        stableKey, rawContent, format, source, fetchedAtMs
+                    ) VALUES (?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                )
+                try {
+                    db.query(
+                        """
+                        SELECT trackId, rawContent, format, source, fetchedAtMs
+                        FROM lyrics
+                        ORDER BY fetchedAtMs ASC
+                        """.trimIndent(),
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            val trackId = cursor.getLong(0)
+                            val stableKey = idToStableKey[trackId] ?: continue
+                            insertLyricsStmt.bindString(1, stableKey)
+                            insertLyricsStmt.bindString(2, cursor.getString(1))
+                            insertLyricsStmt.bindString(3, cursor.getString(2))
+                            insertLyricsStmt.bindString(4, cursor.getString(3))
+                            insertLyricsStmt.bindLong(5, cursor.getLong(4))
+                            insertLyricsStmt.executeInsert()
+                            insertLyricsStmt.clearBindings()
+                        }
+                    }
+                } finally {
+                    insertLyricsStmt.close()
+                }
+                db.execSQL("DROP TABLE lyrics")
+                db.execSQL("ALTER TABLE lyrics_new RENAME TO lyrics")
+            }
+        }
+
         fun create(context: Context): NicheeDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 NicheeDatabase::class.java,
                 DATABASE_NAME,
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

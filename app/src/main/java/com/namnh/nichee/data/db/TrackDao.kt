@@ -11,6 +11,11 @@ data class TrackCacheSnapshot(
     val sizeBytes: Long,
 )
 
+data class TrackIdAndStableKey(
+    val id: Long,
+    val stableKey: String,
+)
+
 @Dao
 interface TrackDao {
     @Query("SELECT * FROM tracks ORDER BY relativeFolderPath ASC, discNumber ASC, trackNumber ASC, fileName ASC")
@@ -18,6 +23,12 @@ interface TrackDao {
 
     @Query("SELECT id, dateModifiedSec, sizeBytes FROM tracks")
     suspend fun getAllCacheSnapshots(): List<TrackCacheSnapshot>
+
+    @Query("SELECT stableKey FROM tracks WHERE id = :id LIMIT 1")
+    suspend fun getStableKeyById(id: Long): String?
+
+    @Query("SELECT id, stableKey FROM tracks WHERE id IN (:ids)")
+    suspend fun getStableKeysByIds(ids: List<Long>): List<TrackIdAndStableKey>
 
     @Upsert
     suspend fun upsertAll(tracks: List<TrackEntity>)

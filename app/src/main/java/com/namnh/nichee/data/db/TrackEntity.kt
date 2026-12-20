@@ -4,11 +4,13 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.data.scanner.PathNormalizer
 
 @Entity(
     tableName = "tracks",
     indices = [
         Index(value = ["relativeFolderPath", "discNumber", "trackNumber", "fileName"]),
+        Index(value = ["stableKey"]),
     ],
 )
 data class TrackEntity(
@@ -37,6 +39,7 @@ data class TrackEntity(
     val replayGainAlbumDb: Float?,
     val replayGainTrackPeak: Float?,
     val replayGainAlbumPeak: Float?,
+    val stableKey: String = PathNormalizer.buildTrackStableKey(relativeFolderPath, fileName),
 ) {
     fun toDomain(): Track = Track(
         id = id,
@@ -64,6 +67,7 @@ data class TrackEntity(
         replayGainAlbumDb = replayGainAlbumDb,
         replayGainTrackPeak = replayGainTrackPeak,
         replayGainAlbumPeak = replayGainAlbumPeak,
+        stableKey = stableKey.ifBlank { PathNormalizer.buildTrackStableKey(relativeFolderPath, fileName) },
     )
 }
 
@@ -93,4 +97,5 @@ fun Track.toEntity(): TrackEntity = TrackEntity(
     replayGainAlbumDb = replayGainAlbumDb,
     replayGainTrackPeak = replayGainTrackPeak,
     replayGainAlbumPeak = replayGainAlbumPeak,
+    stableKey = stableKey.ifBlank { PathNormalizer.buildTrackStableKey(relativeFolderPath, fileName) },
 )

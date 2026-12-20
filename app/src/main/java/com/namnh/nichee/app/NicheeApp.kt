@@ -290,8 +290,8 @@ private fun NicheeMainContent(
     val onSearchLyrics: suspend (String) -> List<LyricsCandidate> = remember(container) {
         { query -> container.lyricsRepository.searchManual(query) }
     }
-    val onSelectLyricsCandidate: suspend (Long, LyricsCandidate) -> LyricsDocument? = remember(container) {
-        { trackId, candidate -> container.lyricsRepository.applyManualCandidate(trackId, candidate) }
+    val onSelectLyricsCandidate: suspend (Track, LyricsCandidate) -> LyricsDocument? = remember(container) {
+        { track, candidate -> container.lyricsRepository.applyManualCandidate(track, candidate) }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

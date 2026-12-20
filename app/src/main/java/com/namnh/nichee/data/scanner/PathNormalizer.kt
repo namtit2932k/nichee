@@ -1,6 +1,20 @@
 package com.namnh.nichee.data.scanner
 
+import java.util.Locale
+
 object PathNormalizer {
+
+    /**
+     * Builds a deterministic, filesystem-stable track identity key independent of volatile MediaStore IDs.
+     * Deliberately excludes file size so external tag or cover-art edits never orphan user overrides,
+     * cached lyrics, playlists, or history.
+     */
+    fun buildTrackStableKey(relativeFolderPath: String, fileName: String): String {
+        val normFolder = normalizeRelativePath(relativeFolderPath)
+        val cleanFile = fileName.trim().replace('\\', '/').trim('/')
+        val combined = if (normFolder.isEmpty()) cleanFile else "$normFolder/$cleanFile"
+        return combined.lowercase(Locale.ROOT)
+    }
 
     private val SUPPORTED_EXTENSIONS = setOf(
         "flac", "mp3", "m4a", "mp4", "ogg", "oga", "opus", "wav", "aac", "alac", "wma",

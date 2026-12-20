@@ -1,4 +1,12 @@
 # Changelog
+## v1.6.11 (2026-12-20)
+- **Khóa bài hát ổn định `stableKey` & nâng cấp Room DB `v4 → v5` (`T-43`, `D-11`):**
+  - Bổ sung trường `stableKey = lowercase(normalizedRelativeFolderPath + "/" + fileName)` (không phụ thuộc MediaStore ID dễ thay đổi và không đưa `fileSize` để chỉnh sửa tag/ảnh bìa ngoài app không làm mất liên kết) trên `Track` và bảng `tracks` kèm chỉ mục `index_tracks_stableKey`.
+  - Di trú toàn bộ bảng dữ liệu bền vững (`track_overrides` và cache `lyrics`) từ khóa `trackId` sang khóa chính `stableKey` trong `MIGRATION_4_5` (backfill bằng Kotlin để giữ chính xác chữ thường Unicode đầy đủ như tiếng Việt/tiếng Nhật, an toàn không mất dữ liệu và bỏ qua gọn các dòng mồ côi cũ).
+  - Bật `exportSchema = true` (xuất lược đồ Room `app/schemas/.../5.json`) và tuần tự hoá `kspDebugKotlin → kspReleaseKotlin` để CI không bao giờ tranh ghi file schema khi chạy song song.
+  - Hoàn tất trọn vẹn cột mốc nền tảng **`M11.5`**, sẵn sàng làm nền cho `M12` (Playlist, Sleep Timer, Widget) và `M13` (Lịch sử nghe, Backup/Restore JSON).
+- **Kiểm chứng:** 130/130 unit test đạt (thêm `TrackStableKeyAndMigrationTest` kiểm tra chuẩn hoá Unicode, `MIGRATION_4_5`, schema `5.json` và giả lập đổi MediaStore ID cho cả `MetadataOverrideApplier` lẫn `LyricsRepository`), `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh trực tiếp nâng cấp cài đè Room `v4 → v5` trên thư viện lớn thiết bị thật (0 lỗi SQLite/Room, giữ trọn 3.531 bài).
+
 ## v1.6.10 (2026-12-20)
 - **Mượt hoá Equalizer khi đổi preset/preamp & chuyển bài gapless (`B-06`):**
   - Thêm ramp tuyến tính ~5 ms cho mức `Preamp` trong `EqualizerDspBank` khi đổi preset hoặc kéo preamp lúc đang phát nhạc, loại bỏ tiếng click do nhảy bậc biên độ.

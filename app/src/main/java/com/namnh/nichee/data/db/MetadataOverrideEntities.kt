@@ -20,11 +20,12 @@ data class FolderAliasEntity(
 
 /**
  * Local display-only metadata overrides for a track (never mutates the user's original audio file).
+ * Keyed by [Track.stableKey] so overrides survive MediaStore ID changes across rescans or device moves.
  * Null fields inherit the scanned value from the original file.
  */
 @Entity(tableName = "track_overrides")
 data class TrackOverrideEntity(
-    @PrimaryKey val trackId: Long,
+    @PrimaryKey val stableKey: String,
     val title: String? = null,
     val artist: String? = null,
     val album: String? = null,
@@ -49,8 +50,8 @@ interface MetadataOverrideDao {
     @Query("SELECT * FROM track_overrides")
     fun observeTrackOverrides(): Flow<List<TrackOverrideEntity>>
 
-    @Query("SELECT * FROM track_overrides WHERE trackId IN (:trackIds)")
-    suspend fun findTrackOverrides(trackIds: List<Long>): List<TrackOverrideEntity>
+    @Query("SELECT * FROM track_overrides WHERE stableKey IN (:stableKeys)")
+    suspend fun findTrackOverrides(stableKeys: List<String>): List<TrackOverrideEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTrackOverride(entity: TrackOverrideEntity)
@@ -58,9 +59,9 @@ interface MetadataOverrideDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTrackOverrides(entities: List<TrackOverrideEntity>)
 
-    @Query("DELETE FROM track_overrides WHERE trackId = :trackId")
-    suspend fun deleteTrackOverride(trackId: Long)
+    @Query("DELETE FROM track_overrides WHERE stableKey = :stableKey")
+    suspend fun deleteTrackOverride(stableKey: String)
 
-    @Query("DELETE FROM track_overrides WHERE trackId IN (:trackIds)")
-    suspend fun deleteTrackOverrides(trackIds: List<Long>)
+    @Query("DELETE FROM track_overrides WHERE stableKey IN (:stableKeys)")
+    suspend fun deleteTrackOverrides(stableKeys: List<String>)
 }

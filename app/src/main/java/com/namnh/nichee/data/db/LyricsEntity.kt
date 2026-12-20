@@ -8,7 +8,7 @@ import androidx.room.Upsert
 
 @Entity(tableName = "lyrics")
 data class LyricsEntity(
-    @PrimaryKey val trackId: Long,
+    @PrimaryKey val stableKey: String,
     val rawContent: String,
     val format: String,
     val source: String,
@@ -17,12 +17,12 @@ data class LyricsEntity(
 
 @Dao
 interface LyricsDao {
-    @Query("SELECT * FROM lyrics WHERE trackId = :trackId LIMIT 1")
-    suspend fun getByTrackId(trackId: Long): LyricsEntity?
+    @Query("SELECT * FROM lyrics WHERE stableKey = :stableKey LIMIT 1")
+    suspend fun getByStableKey(stableKey: String): LyricsEntity?
 
     @Upsert
     suspend fun upsert(entity: LyricsEntity)
 
-    @Query("DELETE FROM lyrics WHERE trackId = :trackId")
-    suspend fun deleteByTrackId(trackId: Long)
+    @Query("DELETE FROM lyrics WHERE stableKey = :stableKey")
+    suspend fun deleteByStableKey(stableKey: String)
 }

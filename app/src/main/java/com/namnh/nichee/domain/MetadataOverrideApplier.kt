@@ -11,11 +11,11 @@ object MetadataOverrideApplier {
 
     fun applyTrackOverrides(
         tracks: List<Track>,
-        overrides: Map<Long, TrackOverrideEntity>,
+        overrides: Map<String, TrackOverrideEntity>,
     ): List<Track> {
         if (overrides.isEmpty()) return tracks
         return tracks.map { track ->
-            val ov = overrides[track.id] ?: return@map track
+            val ov = overrides[track.stableKey] ?: return@map track
             track.copy(
                 title = ov.title?.takeIf { it.isNotBlank() } ?: track.title,
                 artist = ov.artist ?: track.artist,

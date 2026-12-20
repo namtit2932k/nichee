@@ -35,13 +35,13 @@ class LyricsRepositoryTest {
         val track = sampleTrack(id = 101L)
         assertNull(repository.loadLyrics(track))
         assertEquals(1, attempts)
-        assertNull(dao.getByTrackId(track.id))
+        assertNull(dao.getByStableKey(track.stableKey))
 
         val recovered = repository.loadLyrics(track)
         assertNotNull(recovered)
         assertEquals(2, attempts)
         assertEquals("LRCLIB", recovered?.source)
-        assertNotNull(dao.getByTrackId(track.id))
+        assertNotNull(dao.getByStableKey(track.stableKey))
     }
 
     @Test
@@ -92,7 +92,42 @@ class LyricsRepositoryTest {
         val result = repository.loadLyrics(track)
         assertNotNull(result)
         assertEquals("LRCLIB", result?.source)
-        assertNotNull(dao.getByTrackId(track.id))
+        assertNotNull(dao.getByStableKey(track.stableKey))
+    }
+
+    @Test
+    fun `cached lyrics survive MediaStore ID changes when folder and filename stay the same`() = runTest {
+        val dao = FakeLyricsDao()
+        var onlineCalls = 0
+        val syncedDoc = LyricsParser.parse("[00:12.00]Cached line", "LRCLIB")!!
+
+        val repository = LyricsRepository(
+            lyricsDao = dao,
+            readLocalLrc = { null },
+            readEmbeddedFlac = { null },
+            isOnlineEnabled = { true },
+            isNetEaseEnabled = { false },
+            ioDispatcher = Dispatchers.Unconfined,
+            lrcLibLookupOverride = {
+                onlineCalls++
+                OnlineLyricsResult.Found(syncedDoc)
+            },
+        )
+
+        val original = sampleTrack(id = 1001L)
+        assertNotNull(repository.loadLyrics(original))
+        assertEquals(1, onlineCalls)
+
+        // Simulate MediaStore assigning a brand new ID and modified file size after external tag edit.
+        val rescanned = original.copy(
+            id = 99_999L,
+            contentUri = "content://media/external/audio/media/99999",
+            sizeBytes = original.sizeBytes + 4096L,
+        )
+        val cachedAfterRescan = repository.loadLyrics(rescanned)
+        assertNotNull(cachedAfterRescan)
+        assertEquals("LRCLIB", cachedAfterRescan?.source)
+        assertEquals(1, onlineCalls)
     }
 
     @Test
@@ -133,13 +168,13 @@ class LyricsRepositoryTest {
     )
 
     private class FakeLyricsDao : LyricsDao {
-        private val store = HashMap<Long, LyricsEntity>()
-        override suspend fun getByTrackId(trackId: Long): LyricsEntity? = store[trackId]
+        private val store = HashMap<String, LyricsEntity>()
+        override suspend fun getByStableKey(stableKey: String): LyricsEntity? = store[stableKey]
         override suspend fun upsert(entity: LyricsEntity) {
-            store[entity.trackId] = entity
+            store[entity.stableKey] = entity
         }
-        override suspend fun deleteByTrackId(trackId: Long) {
-            store.remove(trackId)
+        override suspend fun deleteByStableKey(stableKey: String) {
+            store.remove(stableKey)
         }
     }
 }

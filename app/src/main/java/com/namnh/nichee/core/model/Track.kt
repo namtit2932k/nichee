@@ -1,5 +1,7 @@
 package com.namnh.nichee.core.model
 
+import com.namnh.nichee.data.scanner.PathNormalizer
+
 data class Track(
     val id: Long,
     val contentUri: String,
@@ -26,6 +28,7 @@ data class Track(
     val replayGainAlbumDb: Float?,
     val replayGainTrackPeak: Float?,
     val replayGainAlbumPeak: Float?,
+    val stableKey: String = PathNormalizer.buildTrackStableKey(relativeFolderPath, fileName),
 ) {
     val effectiveArtist: String
         get() = albumArtist.ifBlank { artist }
