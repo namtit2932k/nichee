@@ -1,4 +1,10 @@
 # Changelog
+## Unreleased (`M15` — Audit hiệu năng, bảo mật & code sạch)
+- **Hoàn tất `M15 / T-48` (Baseline hiệu năng & `ponytail-audit` toàn dự án, chỉ đọc — không thay đổi mã sản phẩm):**
+  - Đo hiệu năng thực tế bản release `v1.9.1` trên thiết bị thật API 37 @ 120 Hz (`3.550` bài: khởi động nguội `124.5 ms`, ấm `42.5 ms`, cuộn `Folders` `0.05%` / `Albums` `0.03%–0.04%` / `All tracks` `0.00%` janky, PSS `121.2 → 219.3–255.7 MB`, APK `3.39 MB`).
+  - Thêm bộ micro-benchmark thuần Kotlin `PerformanceBaselineBenchmarkTest` cho mốc `3.500` và `20.000` bài; xuất báo cáo Compose Compiler stability (`0` composable restartable không thể skip, `100%` lambda memoize → bác bỏ giả thuyết `H-06`).
+  - Ghi nhận toàn bộ bảng số liệu và sổ lỗi `ponytail-audit` theo thứ tự ưu tiên vào `docs/PERF_BASELINE.md` và cập nhật lộ trình `M15 (T-48 → T-55)` vào `docs/ROADMAP.md`.
+
 ## v1.9.1 (2026-12-20)
 - **Bộ kiểm thử giao diện Compose UI Test đa kích thước (`M14 / T-41`, `D-15` — hoàn tất toàn bộ `M14`):**
   - Thêm bộ `ResponsiveLayoutComposeTest` (`androidTestImplementation`, tăng `0 byte` cho APK release) kiểm tra tự động `NowPlayingScreen`, `BrowserScreen` (`History` + `Albums`) và `MenuAndAudioOutputScreen` trên cả 4 kích thước màn hình chuẩn bằng `DeviceConfigurationOverride.ForcedSize`: Điện thoại dọc (`390×844 dp`), Chia đôi màn hình (`390×420 dp`), Điện thoại xoay ngang (`844×390 dp`) và Máy tính bảng (`1024×768 dp`).

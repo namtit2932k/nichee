@@ -1,14 +1,11 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-20, coder (hoàn tất **`T-41`** — chốt trọn toàn bộ lộ trình **`M0`–`M14`**: bổ sung bộ **Compose UI Test** đa kích thước `ResponsiveLayoutComposeTest` chỉ trong `androidTest`/`debug` (`D-15`, tăng `0 byte` cho APK release), phát hiện và sửa ngay lỗi ẩn nút `Lyrics` trên `NowPlayingScreen` khi chia đôi màn hình điện thoại; phát hành **`v1.9.1`** trên GitHub với APK **`3.39 MB`**, **`172/172` unit test + `7/7` Compose UI Test pass**, `lintDebug` & `lintVitalRelease` sạch lỗi, xác minh trên cả emulator API 37 lẫn thiết bị thật)
+- Cập nhật: 2026-12-20, coder (hoàn tất **`M15 / T-48`** — Đóng băng, đo baseline bản release `v1.9.1` trên thiết bị thật API 37 @ 120 Hz + micro-benchmark thuần Kotlin `3.500` & `20.000` bài + báo cáo Compose Compiler stability + 3 luồng `ponytail-audit` toàn repo; xuất báo cáo đầy đủ vào `docs/PERF_BASELINE.md`, không sửa mã nguồn sản phẩm)
 - Trạng thái hiện tại:
-  - **Toàn bộ `M0`–`M14` (`T-01`–`T-47`) đã hoàn tất 100%** ở **`v1.9.1`**; GitHub Actions CI hoạt động tự động.
-  - Room DB hiện ở **`v8`** (schema `5.json`–`8.json`), dữ liệu bền vững khóa theo `stableKey`, sao lưu/khôi phục JSON offline, hỗ trợ Android Auto (`MediaLibraryService`), FLAC+CUE, ảnh bìa thư mục, EQ 64-bit, lịch sử nghe offline đồng bộ trực tiếp, hẹn giờ tắt nhạc & Widget màn hình chính.
-- Backlog tuỳ chọn cho chu kỳ tiếp theo (`docs/ROADMAP.md` mục Backlog):
-  1. Kiểm thử thực tế Android Auto trên màn hình xe hơi / Desktop Head Unit.
-  2. Rà soát accessibility chuyên sâu (`contentDescription`, vùng chạm tối thiểu `48dp`, kiểm thử TalkBack).
-  3. Baseline Profile tối ưu thời gian khởi động lạnh (hỏi duyệt dependency trước khi làm).
-  4. Hộp chẩn đoán cục bộ xuất log lỗi 100% offline.
-  5. Tách dần các file UI lớn (`EqualizerScreen`, `NowPlayingScreen`, `MenuAndAudioOutputScreen`) khi có task chạm tới.
-- APK mới nhất đã phát hành:
-  - Release ký riêng (đã cài trên thiết bị thật & phát hành `Latest` trên GitHub): `dist/nichee-v1.9.1-release.apk` (`versionCode = 51`, `versionName = "1.9.1"`, `3.39 MB`).
+  - **M0–M14 (`T-01`–`T-47`) đã hoàn tất 100%** ở **`v1.9.1`** (`3.39 MB`, `versionCode = 51`).
+  - **Đang triển khai M15 (`T-48`–`T-55`):** `T-48` DONE. Số liệu thực tế chứng minh app đã rất mượt ở 120 Hz (khởi động nguội `124.5 ms`, ấm `42.5 ms`, cuộn Folders/Albums/All tracks `0.00%–0.05%` janky, `0` composable không thể skip → bỏ qua `H-06` & chưa cần Baseline Profile), nhưng `ponytail-audit` phát hiện nhiều lỗi `Must Fix` giá trị cao về bảo mật (`S-01`, `S-02`), an toàn dữ liệu (restore JSON, race lịch sử nghe, `.cue` ma, NetEase `"null"`), pin khi tắt màn hình (`WaveformSeekBar`/`MiniPlayerBar`/`SleepTimer`) và scale 20k bài (`H-01`, Room transaction khi quét, snapshot hàng đợi).
+- Việc tiếp theo:
+  - **`T-49` (Bảo mật & Bug `Must Fix`):** theo danh sách 18 mục trong `docs/PERF_BASELINE.md` mục 5 (mỗi nhóm có test tái hiện trước khi sửa; kiểm tra `S-03`, dừng hỏi duyệt nếu cần đổi schema).
+  - Sau đó tuần tự: `T-50` → `T-51` → `T-52` → `T-53` (hỏi duyệt plugin `ktlint` & `ci.yml` ⚠️) → `T-54` → `T-55` (đo lại Trước/Sau & phát hành `v1.10.0`).
+- APK mới nhất đã phát hành (chưa thay đổi mã sản phẩm trong `T-48`):
+  - Release ký riêng: `dist/nichee-v1.9.1-release.apk` (`versionCode = 51`, `versionName = "1.9.1"`, `3.39 MB`).
   - Debug: `dist/nichee-v1.9.1-debug.apk`.
