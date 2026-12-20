@@ -1,4 +1,11 @@
 # Changelog
+## v1.9.0 (2026-12-20)
+- **Hỗ trợ Android Auto (`MediaLibraryService`) & kiểm chứng ma trận tương thích (`M14 / T-39`):**
+  - Nâng cấp `PlaybackService` từ `MediaSessionService` lên `MediaLibraryService` (`MediaLibrarySession.Callback`), khai báo đầy đủ `automotive_app_desc.xml` (`com.google.android.gms.car.application`) và intent-filter `MediaLibraryService` + `MEDIA_PLAY_FROM_SEARCH` đạt chuẩn lint chính thức của Android Auto.
+  - Xây dựng cây duyệt thuần Kotlin `AndroidAutoLibraryTree` với 4 mục gốc chuẩn xe hơi: **`Recent`** (ưu tiên lịch sử nghe gần đây, fallback mới thêm), **`Folders`** (giữ trọn tên thư mục đổi và duyệt đệ quy), **`Albums`** (gợi ý lưới) và **`Playlists`** (bỏ qua an toàn bài thiếu tệp).
+  - Hỗ trợ tìm kiếm offline bằng giọng nói/bàn phím bỏ dấu tiếng Việt & Unicode (`onSearch` / `onGetSearchResult` qua `LibrarySearchEngine`), phân trang an toàn và tự mở rộng toàn bộ hàng đợi album/playlist/thư mục khi chọn bài (`onSetMediaItems`), đồng thời đi thẳng không tốn chi phí với các lệnh phát từ giao diện điện thoại.
+- **Kiểm chứng:** 172/172 unit test đạt (thêm `AndroidAutoLibraryTreeTest` phủ 4 mục gốc, fallback Recent, tên thư mục đổi, mở rộng hàng đợi album/playlist/thư mục, tìm kiếm bỏ dấu và phân trang biên), `lintDebug` & `lintVitalRelease` 0 lỗi (đạt kiểm tra `MissingIntentFilterForMediaSearch`), xác minh cài đè & chạy mượt bản release `v1.9.0` (`3.39 MB`) trên **cả emulator Android 7.0 (API 24 `minSdk`, SQLite 3.9, 0 crash)** lẫn **thiết bị thật Android 17 (API 37, xác nhận đăng ký `MediaLibraryService` & `MEDIA_PLAY_FROM_SEARCH`, 0 crash)**. *(Lưu ý: chưa kiểm thử giao diện trực tiếp trên màn hình xe / Desktop Head Unit.)*
+
 ## v1.8.4 (2026-12-20)
 - **Đánh bóng giao diện `Lịch sử` (`History`) & đồng bộ thời gian nghe trực tiếp:**
   - Gỡ bỏ thẻ tiêu đề trên cùng để màn `History` gọn thoáng hơn; bỏ viền khung quanh thẻ thống kê `Plays · Tracks · Listening time` và chuyển sang nền **gradient cam trầm tan dần sang đen** mượt mắt.

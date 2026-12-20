@@ -288,6 +288,9 @@
     <string name="backup_restore_failed_title">Khôi phục thất bại</string>
     <string name="backup_generic_error">Không thể xử lý tệp đã chọn.</string>
 
+    <!-- Android Auto -->
+    <string name="auto_tab_recent">Gần đây</string>
+
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>
     <string name="about_developer">Phát triển bởi %1$s</string>

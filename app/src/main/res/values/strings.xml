@@ -288,6 +288,9 @@
     <string name="backup_restore_failed_title">Restore failed</string>
     <string name="backup_generic_error">The selected file could not be processed.</string>
 
+    <!-- Android Auto -->
+    <string name="auto_tab_recent">Recent</string>
+
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>
     <string name="about_developer">Developed by %1$s</string>

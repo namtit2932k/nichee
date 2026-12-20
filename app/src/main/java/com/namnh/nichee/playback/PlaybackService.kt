@@ -15,15 +15,22 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
+import com.namnh.nichee.R
 import com.namnh.nichee.app.MainActivity
 import com.namnh.nichee.app.NicheeApplication
 import com.namnh.nichee.data.library.LastPlaybackSnapshot
 import com.namnh.nichee.data.library.ReplayGainMode
+import com.namnh.nichee.domain.AndroidAutoLibraryTree
+import com.namnh.nichee.domain.AutoLibrarySnapshot
+import com.namnh.nichee.domain.AutoTreeLabels
 import com.namnh.nichee.domain.PlayCommitEvent
 import com.namnh.nichee.domain.PlayHistoryTracker
 import com.namnh.nichee.domain.SleepTimerEngine
@@ -45,14 +52,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Foreground media playback service powered by Media3 MediaSessionService.
- * Keeps foreground alive briefly when paused (~10 min per Android 17 guidance),
- * applies ReplayGain via player volume, and aligns AudioSink float/integer PCM mode
- * with Android 14+ USB DAC bit-perfect mixer attributes when enabled.
+ * Foreground media playback & browse service powered by Media3 [MediaLibraryService].
+ * Supports Android Auto / external MediaBrowser browsing & voice search, keeps foreground alive
+ * briefly when paused (~10 min per Android 17 guidance), applies ReplayGain via player volume,
+ * and aligns AudioSink float/integer PCM mode with Android 14+ USB DAC mixer attributes.
  */
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
 
-    private var mediaSession: MediaSession? = null
+    private var mediaSession: MediaLibrarySession? = null
     private var player: ExoPlayer? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var recreateCoordinator: PlayerRecreateCoordinator<ExoPlayer, MediaItem>
@@ -95,13 +102,13 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private val mediaSessionCallback = object : MediaSession.Callback {
+    private val mediaSessionCallback = object : MediaLibrarySession.Callback {
         @OptIn(UnstableApi::class)
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
-            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                 .buildUpon()
                 .add(SessionCommand(COMMAND_WIDGET_RESUME_LAST, Bundle.EMPTY))
                 .build()
@@ -134,6 +141,213 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = serviceScope.future {
             resolvePlaybackResumptionItems()
         }
+
+        @OptIn(UnstableApi::class)
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> = serviceScope.future {
+            val labels = autoTreeLabels()
+            val rootNode = if (params?.isRecent == true) {
+                AndroidAutoLibraryTree.getChildren(
+                    parentId = AndroidAutoLibraryTree.ROOT_ID,
+                    snapshot = AutoLibrarySnapshot(emptyList(), ""),
+                    labels = labels,
+                ).first { it.mediaId == AndroidAutoLibraryTree.RECENT_ID }
+            } else {
+                AndroidAutoLibraryTree.rootNode(labels)
+            }
+            val resultParams = LibraryParams.Builder()
+                .setExtras(AndroidAutoMediaItemMapper.rootExtras())
+                .build()
+            LibraryResult.ofItem(AndroidAutoMediaItemMapper.toLibraryMediaItem(rootNode), resultParams)
+        }
+
+        @OptIn(UnstableApi::class)
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = serviceScope.future {
+            val snapshot = loadAutoLibrarySnapshot()
+            val nodes = withContext(Dispatchers.Default) {
+                AndroidAutoLibraryTree.getChildren(
+                    parentId = parentId,
+                    snapshot = snapshot,
+                    labels = autoTreeLabels(),
+                    page = page,
+                    pageSize = pageSize,
+                )
+            }
+            val items = ImmutableList.copyOf(nodes.map(AndroidAutoMediaItemMapper::toLibraryMediaItem))
+            LibraryResult.ofItemList(items, params)
+        }
+
+        @OptIn(UnstableApi::class)
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> = serviceScope.future {
+            val snapshot = loadAutoLibrarySnapshot()
+            val node = withContext(Dispatchers.Default) {
+                AndroidAutoLibraryTree.getItem(mediaId, snapshot, autoTreeLabels())
+            }
+            if (node == null) {
+                LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+            } else {
+                LibraryResult.ofItem(AndroidAutoMediaItemMapper.toLibraryMediaItem(node), null)
+            }
+        }
+
+        @OptIn(UnstableApi::class)
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> = serviceScope.future {
+            val snapshot = loadAutoLibrarySnapshot()
+            val matches = withContext(Dispatchers.Default) {
+                AndroidAutoLibraryTree.search(query, snapshot, autoTreeLabels())
+            }
+            session.notifySearchResultChanged(browser, query, matches.size, params)
+            LibraryResult.ofVoid()
+        }
+
+        @OptIn(UnstableApi::class)
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = serviceScope.future {
+            val snapshot = loadAutoLibrarySnapshot()
+            val nodes = withContext(Dispatchers.Default) {
+                AndroidAutoLibraryTree.search(query, snapshot, autoTreeLabels(), page, pageSize)
+            }
+            val items = ImmutableList.copyOf(nodes.map(AndroidAutoMediaItemMapper::toLibraryMediaItem))
+            LibraryResult.ofItemList(items, params)
+        }
+
+        @OptIn(UnstableApi::class)
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // Fast pass-through for in-app PlaybackController calls that already supply playable URIs.
+            if (mediaItems.all { it.localConfiguration != null }) {
+                return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
+            }
+            return serviceScope.future {
+                resolveExternalMediaItems(mediaItems, startIndex, startPositionMs)
+            }
+        }
+
+        @OptIn(UnstableApi::class)
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> {
+            if (mediaItems.all { it.localConfiguration != null }) {
+                return super.onAddMediaItems(mediaSession, controller, mediaItems)
+            }
+            return serviceScope.future {
+                val resolved = resolveExternalMediaItems(mediaItems, 0, 0L)
+                resolved.mediaItems.toMutableList()
+            }
+        }
+    }
+
+    private fun autoTreeLabels(): AutoTreeLabels = AutoTreeLabels(
+        rootTitle = getString(R.string.app_name),
+        recent = getString(R.string.auto_tab_recent),
+        folders = getString(R.string.browse_mode_folders),
+        albums = getString(R.string.browse_mode_albums),
+        playlists = getString(R.string.browse_mode_playlists),
+        looseTracks = getString(R.string.loose_tracks_label),
+        unknownArtist = getString(R.string.unknown_artist),
+    )
+
+    private suspend fun loadAutoLibrarySnapshot(): AutoLibrarySnapshot {
+        val container = (application as NicheeApplication).container
+        return withContext(Dispatchers.IO) {
+            val tracks = container.libraryRepository.libraryTracksFlow.first()
+            val rootFolder = container.libraryRepository.rootFolderFlow.first()
+            val aliases = container.libraryRepository.folderAliasesFlow.first()
+            val overriddenIds = container.libraryRepository.overriddenTrackIdsFlow.first()
+            val playlists = container.playlistRepository.playlistsFlow.first()
+            val history = container.playHistoryRepository.entriesFlow.first()
+            AutoLibrarySnapshot(
+                tracks = tracks,
+                rootFolder = rootFolder,
+                folderAliases = aliases,
+                overriddenTrackIds = overriddenIds,
+                playlists = playlists,
+                playHistory = history,
+            )
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private suspend fun resolveExternalMediaItems(
+        requested: List<MediaItem>,
+        startIndex: Int,
+        startPositionMs: Long,
+    ): MediaSession.MediaItemsWithStartPosition {
+        val snapshot = loadAutoLibrarySnapshot()
+        val labels = autoTreeLabels()
+
+        // Single playable item selected in Android Auto -> expand its surrounding album/playlist/folder queue.
+        if (requested.size == 1 && requested[0].localConfiguration == null) {
+            val single = requested[0]
+            val queue = withContext(Dispatchers.Default) {
+                val query = single.requestMetadata.searchQuery
+                if (!query.isNullOrBlank()) {
+                    val matches = AndroidAutoLibraryTree.search(query, snapshot, labels)
+                    val matchedTracks = matches.mapNotNull { it.track }
+                    if (matchedTracks.isNotEmpty()) {
+                        com.namnh.nichee.domain.AutoResolvedQueue(matchedTracks, 0)
+                    } else {
+                        null
+                    }
+                } else {
+                    AndroidAutoLibraryTree.resolveQueue(single.mediaId, snapshot, labels)
+                }
+            }
+            if (queue != null && queue.tracks.isNotEmpty()) {
+                return MediaSession.MediaItemsWithStartPosition(
+                    queue.tracks.map(PlaybackMediaItemMapper::toMediaItem),
+                    queue.startIndex.coerceIn(0, queue.tracks.lastIndex),
+                    startPositionMs.coerceAtLeast(0L),
+                )
+            }
+        }
+
+        val resolvedItems = requested.mapNotNull { item ->
+            if (item.localConfiguration != null) {
+                item
+            } else {
+                val queue = AndroidAutoLibraryTree.resolveQueue(item.mediaId, snapshot, labels)
+                queue?.tracks?.getOrNull(queue.startIndex)?.let(PlaybackMediaItemMapper::toMediaItem)
+            }
+        }
+        val safeStart = if (resolvedItems.isEmpty()) 0 else startIndex.coerceIn(0, resolvedItems.lastIndex)
+        return MediaSession.MediaItemsWithStartPosition(
+            resolvedItems,
+            safeStart,
+            startPositionMs.coerceAtLeast(0L),
+        )
     }
 
     @OptIn(UnstableApi::class)
@@ -163,9 +377,8 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        mediaSession = MediaSession.Builder(this, exoPlayer)
+        mediaSession = MediaLibrarySession.Builder(this, exoPlayer, mediaSessionCallback)
             .setSessionActivity(sessionActivityPendingIntent)
-            .setCallback(mediaSessionCallback)
             .build()
 
         val prefs = (application as NicheeApplication).container.libraryPreferences
@@ -206,7 +419,7 @@ class PlaybackService : MediaSessionService() {
         lastActiveRouteType = refreshAudioOutputAndAlignSink().routeType
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val activePlayer = player
