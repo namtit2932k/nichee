@@ -1,4 +1,11 @@
 # Changelog
+## v1.9.1 (2026-12-20)
+- **Bộ kiểm thử giao diện Compose UI Test đa kích thước (`M14 / T-41`, `D-15` — hoàn tất toàn bộ `M14`):**
+  - Thêm bộ `ResponsiveLayoutComposeTest` (`androidTestImplementation`, tăng `0 byte` cho APK release) kiểm tra tự động `NowPlayingScreen`, `BrowserScreen` (`History` + `Albums`) và `MenuAndAudioOutputScreen` trên cả 4 kích thước màn hình chuẩn bằng `DeviceConfigurationOverride.ForcedSize`: Điện thoại dọc (`390×844 dp`), Chia đôi màn hình (`390×420 dp`), Điện thoại xoay ngang (`844×390 dp`) và Máy tính bảng (`1024×768 dp`).
+- **Sửa lỗi nút `Lyrics` bị ẩn khi chia đôi màn hình điện thoại trên `NowPlayingScreen`:**
+  - Được phát hiện trực tiếp bởi bộ Compose UI Test mới: khi màn hình thấp (`< 500 dp`) nhưng hẹp (`< 600 dp`, chế độ chia đôi màn hình), điều kiện `!isCompactHeight` trước đây ẩn mất nút `Lyrics` ở đáy trong khi nhánh ngang `isWide` không chạy. Đã sửa sang điều kiện `!isWideCompact` để nút `Lyrics` luôn hiển thị gọn gàng trên mọi tỷ lệ màn hình.
+- **Kiểm chứng:** `172/172` unit test + `7/7` Compose UI Test chạy xanh trực tiếp trên emulator API 37 (đã tắt sạch emulator sau khi test), `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh cài đè bản release `v1.9.1` (`3.39 MB`, `3,557,744 bytes` — tăng `0 byte`) trên thiết bị thật với 0 lỗi `AndroidRuntime`.
+
 ## v1.9.0 (2026-12-20)
 - **Hỗ trợ Android Auto (`MediaLibraryService`) & kiểm chứng ma trận tương thích (`M14 / T-39`):**
   - Nâng cấp `PlaybackService` từ `MediaSessionService` lên `MediaLibraryService` (`MediaLibrarySession.Callback`), khai báo đầy đủ `automotive_app_desc.xml` (`com.google.android.gms.car.application`) và intent-filter `MediaLibraryService` + `MEDIA_PLAY_FROM_SEARCH` đạt chuẩn lint chính thức của Android Auto.

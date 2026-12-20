@@ -300,6 +300,7 @@ fun NowPlayingScreen(
                     },
             ) {
                 val isCompactHeight = maxHeight < 500.dp
+                val isWideCompact = isCompactHeight && maxWidth >= 600.dp && maxWidth > maxHeight
 
                 Column(
                     modifier = Modifier
@@ -405,7 +406,7 @@ fun NowPlayingScreen(
                                                 scaleY = s
                                             },
                                     )
-                                    if (isCompactHeight) {
+                                    if (isWideCompact) {
                                         LyricsBounceHint(
                                             onClick = { showLyrics = true },
                                             animate = !showLyrics,
@@ -511,14 +512,17 @@ fun NowPlayingScreen(
                         }
                     }
 
-                    if (!isCompactHeight) {
+                    if (!isWideCompact) {
                         LyricsBounceHint(
                             onClick = { showLyrics = true },
                             animate = !showLyrics,
-                            compact = false,
+                            compact = isCompactHeight,
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
-                                .padding(top = 4.dp, bottom = 8.dp)
+                                .padding(
+                                    top = if (isCompactHeight) 2.dp else 4.dp,
+                                    bottom = if (isCompactHeight) 4.dp else 8.dp,
+                                )
                                 .graphicsLayer { alpha = 1f - scrubDimState.value * 0.65f },
                         )
                     }
