@@ -85,4 +85,22 @@ class LyricsParserTest {
             LyricsParser.cleanTrackTitleForSearch("Concorde [Deluxe Edition]"),
         )
     }
+
+    @Test
+    fun preservesLeadingWordBeforeFirstEnhancedLrcWordTag() {
+        val raw = "[00:12.00]Hello <00:12.50>world <00:13.00>again"
+        val doc = LyricsParser.parse(raw, source = "ELRC")
+        assertNotNull(doc)
+        doc!!
+        assertEquals(LyricsSyncTier.WORD_SYNCED, doc.tier)
+        assertEquals(1, doc.lines.size)
+        val line = doc.lines.single()
+        assertEquals("Hello world again", line.text)
+        assertEquals(3, line.words.size)
+        assertEquals("Hello ", line.words[0].text)
+        assertEquals(12_000L, line.words[0].startMs)
+        assertEquals(12_500L, line.words[0].endMs)
+        assertEquals("world ", line.words[1].text)
+        assertEquals("again", line.words[2].text)
+    }
 }

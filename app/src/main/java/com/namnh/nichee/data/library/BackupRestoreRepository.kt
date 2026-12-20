@@ -12,6 +12,7 @@ import com.namnh.nichee.domain.BackupPlaylistTrack
 import com.namnh.nichee.domain.BackupSummary
 import com.namnh.nichee.domain.NicheeBackupPayload
 import com.namnh.nichee.playback.EqualizerSinkController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,7 +42,7 @@ class BackupRestoreRepository(
                 out.flush()
             }
             payload.summarize()
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     suspend fun importFromUri(uri: Uri): Result<BackupSummary> = withContext(ioDispatcher) {
@@ -105,7 +106,7 @@ class BackupRestoreRepository(
             equalizerSinkController.updateConfig(payload.equalizer.config)
 
             payload.summarize()
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     private suspend fun buildCurrentPayload(): NicheeBackupPayload {

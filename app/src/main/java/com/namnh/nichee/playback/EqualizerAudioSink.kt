@@ -23,6 +23,7 @@ class EqualizerSinkController {
         val bypassedByOriginalQuality: Boolean = false,
         val version: Long = 0L,
         val isEffectivelyFlat: Boolean = config.isEffectivelyFlat(),
+        val configInitialized: Boolean = false,
     )
 
     private val snapshotRef = AtomicReference(Snapshot())
@@ -32,7 +33,11 @@ class EqualizerSinkController {
 
     fun update(config: EqualizerConfig, bypassedByOriginalQuality: Boolean) {
         snapshotRef.updateAndGet { prev ->
-            if (prev.config == config && prev.bypassedByOriginalQuality == bypassedByOriginalQuality) {
+            if (
+                prev.configInitialized &&
+                prev.config == config &&
+                prev.bypassedByOriginalQuality == bypassedByOriginalQuality
+            ) {
                 prev
             } else {
                 Snapshot(
@@ -40,6 +45,7 @@ class EqualizerSinkController {
                     bypassedByOriginalQuality = bypassedByOriginalQuality,
                     version = prev.version + 1L,
                     isEffectivelyFlat = config.isEffectivelyFlat(),
+                    configInitialized = true,
                 )
             }
         }
@@ -47,7 +53,7 @@ class EqualizerSinkController {
 
     fun updateConfig(config: EqualizerConfig) {
         snapshotRef.updateAndGet { prev ->
-            if (prev.config == config) {
+            if (prev.configInitialized && prev.config == config) {
                 prev
             } else {
                 Snapshot(
@@ -55,6 +61,28 @@ class EqualizerSinkController {
                     bypassedByOriginalQuality = prev.bypassedByOriginalQuality,
                     version = prev.version + 1L,
                     isEffectivelyFlat = config.isEffectivelyFlat(),
+                    configInitialized = true,
+                )
+            }
+        }
+    }
+
+    /**
+     * Applies persisted startup EQ only if UI has not already pushed a live config.
+     * Deliberately ignores [updateOriginalQualityBypass] version bumps so plugging in a USB DAC
+     * during cold start never drops the user's saved EQ profile.
+     */
+    fun updateConfigIfUninitialized(config: EqualizerConfig) {
+        snapshotRef.updateAndGet { prev ->
+            if (prev.configInitialized) {
+                prev
+            } else {
+                Snapshot(
+                    config = config,
+                    bypassedByOriginalQuality = prev.bypassedByOriginalQuality,
+                    version = prev.version + 1L,
+                    isEffectivelyFlat = config.isEffectivelyFlat(),
+                    configInitialized = true,
                 )
             }
         }
@@ -70,6 +98,7 @@ class EqualizerSinkController {
                     bypassedByOriginalQuality = bypassedByOriginalQuality,
                     version = prev.version + 1L,
                     isEffectivelyFlat = prev.isEffectivelyFlat,
+                    configInitialized = prev.configInitialized,
                 )
             }
         }

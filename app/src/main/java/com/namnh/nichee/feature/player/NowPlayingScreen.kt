@@ -685,6 +685,7 @@ private fun CoverArtCarousel(
     val pages = if (queue.isNotEmpty()) queue else listOf(fallbackTrack)
     val safeIndex = currentIndex.coerceIn(0, pages.lastIndex)
     val latestSafeIndex by rememberUpdatedState(safeIndex)
+    val latestPageCount by rememberUpdatedState(pages.size)
     val latestOnSelectIndex by rememberUpdatedState(onSelectIndex)
     val pagerState = rememberPagerState(
         initialPage = safeIndex,
@@ -692,7 +693,6 @@ private fun CoverArtCarousel(
     )
     var userInitiatedSwipe by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
-    var pendingSwipeTarget by remember { mutableIntStateOf(-1) }
     var lastSyncedTrackId by remember { mutableLongStateOf(fallbackTrack.id) }
 
     // Track real finger drag gestures so programmatic Next/Prev animations NEVER echo back onSelectIndex.
@@ -722,9 +722,6 @@ private fun CoverArtCarousel(
     LaunchedEffect(safeIndex, pages.size, fallbackTrack.id) {
         val trackChanged = fallbackTrack.id != lastSyncedTrackId
         lastSyncedTrackId = fallbackTrack.id
-        if (pendingSwipeTarget == safeIndex) {
-            pendingSwipeTarget = -1
-        }
         if (isDragging) return@LaunchedEffect
         userInitiatedSwipe = false
         val alreadyGlidingToTarget = pagerState.isScrollInProgress && pagerState.targetPage == safeIndex
@@ -754,9 +751,8 @@ private fun CoverArtCarousel(
             .distinctUntilChanged()
             .collect { (dragging, page, nearSettled) ->
                 if (!dragging && userInitiatedSwipe && nearSettled) {
-                    if (page != latestSafeIndex && page in pages.indices) {
+                    if (page != latestSafeIndex && page in 0 until latestPageCount) {
                         userInitiatedSwipe = false
-                        pendingSwipeTarget = page
                         latestOnSelectIndex(page)
                     } else if (!pagerState.isScrollInProgress) {
                         userInitiatedSwipe = false

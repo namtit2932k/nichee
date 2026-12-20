@@ -148,7 +148,6 @@ fun EqualizerScreen(
 
     val importFailedMsg = stringResource(R.string.eq_import_failed)
     val importSuccessMsg = stringResource(R.string.eq_import_success)
-    val invalidGainMsg = stringResource(R.string.eq_invalid_gain_toast)
     val preampTitleLabel = stringResource(R.string.eq_preamp_label)
 
     val autoEqLauncher = rememberLauncherForActivityResult(
@@ -512,10 +511,16 @@ fun EqualizerScreen(
                             )
                         }
                     }
+                    val preampMinDb = if (config.mode == EqualizerMode.PARAMETRIC) {
+                        EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB
+                    } else {
+                        EqualizerDefaults.MIN_GAIN_DB
+                    }
                     HorizontalGainSlider(
                         valueDb = config.activePreampDb,
                         enabled = config.enabled && !bypassedByOriginalQuality,
                         onValueChange = onChangePreamp,
+                        minDb = preampMinDb,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(42.dp),
@@ -617,6 +622,10 @@ fun EqualizerScreen(
         } else {
             EqualizerDefaults.MIN_GAIN_DB
         }
+        val minDbLabel = String.format(Locale.US, "%.1f", minEditableDb)
+        val maxDbLabel = String.format(Locale.US, "+%.1f", EqualizerDefaults.MAX_GAIN_DB)
+        val editGainHint = stringResource(R.string.eq_edit_gain_hint, minDbLabel, maxDbLabel)
+        val invalidGainMsg = stringResource(R.string.eq_invalid_gain_toast, minDbLabel, maxDbLabel)
         val submitGainInput: () -> Unit = {
             val parsed = EqualizerDefaults.parseGainInput(inputText, minDb = minEditableDb)
             if (parsed != null) {
@@ -635,7 +644,7 @@ fun EqualizerScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = stringResource(R.string.eq_edit_gain_hint),
+                        text = editGainHint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -934,6 +943,8 @@ private fun HorizontalGainSlider(
     enabled: Boolean,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    minDb: Float = EqualizerDefaults.MIN_GAIN_DB,
+    maxDb: Float = EqualizerDefaults.MAX_GAIN_DB,
 ) {
     val view = LocalView.current
     val latestHapticsEnabled by rememberUpdatedState(LocalHapticFeedbackEnabled.current)
@@ -944,20 +955,22 @@ private fun HorizontalGainSlider(
     val thumbInner = MaterialTheme.colorScheme.onPrimary
     val latestValueDb by rememberUpdatedState(valueDb)
     val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val minStep = (minDb * 10f).roundToInt()
+    val maxStep = (maxDb * 10f).roundToInt()
+    val totalRange = (maxDb - minDb).coerceAtLeast(1f)
 
     Box(
         modifier = modifier
-            .pointerInput(enabled) {
+            .pointerInput(enabled, minDb, maxDb) {
                 if (!enabled) return@pointerInput
                 val padPx = 12.dp.toPx()
-                val totalRange = EqualizerDefaults.MAX_GAIN_DB - EqualizerDefaults.MIN_GAIN_DB
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     val usable = (size.width - padPx * 2f).coerceAtLeast(1f)
                     val startX = down.position.x
                     val startDb = latestValueDb
-                    var lastStep = (startDb * 10f).roundToInt().coerceIn(-120, 120)
+                    var lastStep = (startDb * 10f).roundToInt().coerceIn(minStep, maxStep)
                     var dragged = false
                     var cancelled = false
                     var lastHapticMs = 0L
@@ -978,7 +991,7 @@ private fun HorizontalGainSlider(
                         if (!dragged && abs(dx) > 4f) dragged = true
                         if (dragged) {
                             val rawDb = startDb + (dx / usable) * totalRange * PRECISION_DRAG_SCALE
-                            val step = (rawDb * 10f).roundToInt().coerceIn(-120, 120)
+                            val step = (rawDb * 10f).roundToInt().coerceIn(minStep, maxStep)
                             if (step != lastStep) {
                                 lastStep = step
                                 val now = SystemClock.uptimeMillis()
@@ -993,8 +1006,8 @@ private fun HorizontalGainSlider(
 
                     if (!dragged && !cancelled) {
                         val frac = ((startX - padPx) / usable).coerceIn(0f, 1f)
-                        val tappedDb = EqualizerDefaults.MIN_GAIN_DB + frac * totalRange
-                        val step = (tappedDb * 10f).roundToInt().coerceIn(-120, 120)
+                        val tappedDb = minDb + frac * totalRange
+                        val step = (tappedDb * 10f).roundToInt().coerceIn(minStep, maxStep)
                         if (step != lastStep) {
                             performNicheeHapticTick(view, latestHapticsEnabled)
                             latestOnValueChange(step / 10f)
@@ -1010,7 +1023,8 @@ private fun HorizontalGainSlider(
             val leftX = padX
             val rightX = size.width - padX
             val usableW = (rightX - leftX).coerceAtLeast(1f)
-            val midX = leftX + usableW / 2f
+            val zeroNorm = ((0f - minDb) / totalRange).coerceIn(0f, 1f)
+            val zeroX = leftX + zeroNorm * usableW
             val trackH = 5.dp.toPx()
 
             drawRoundRect(
@@ -1019,11 +1033,13 @@ private fun HorizontalGainSlider(
                 size = Size(usableW, trackH),
                 cornerRadius = CornerRadius(trackH / 2f, trackH / 2f),
             )
-            // Precision notch scale ticks every 3 dB
-            for (dbTick in -9..9 step 3) {
+            // Precision notch scale ticks every 3 dB (or 4 dB for wider AutoEQ preamp range)
+            val tickStep = if (minDb <= -18f) 4 else 3
+            val firstTick = ((minDb.toInt() / tickStep) * tickStep) + tickStep
+            val lastTick = maxDb.toInt() - 1
+            for (dbTick in firstTick..lastTick step tickStep) {
                 if (dbTick == 0) continue
-                val normTick = (dbTick - EqualizerDefaults.MIN_GAIN_DB) /
-                    (EqualizerDefaults.MAX_GAIN_DB - EqualizerDefaults.MIN_GAIN_DB)
+                val normTick = (dbTick - minDb) / totalRange
                 val tx = leftX + normTick * usableW
                 drawLine(
                     color = minorTickColor,
@@ -1034,16 +1050,15 @@ private fun HorizontalGainSlider(
             }
             drawLine(
                 color = zeroTickColor,
-                start = Offset(midX, cy - 8.dp.toPx()),
-                end = Offset(midX, cy + 8.dp.toPx()),
+                start = Offset(zeroX, cy - 8.dp.toPx()),
+                end = Offset(zeroX, cy + 8.dp.toPx()),
                 strokeWidth = 2f,
             )
 
-            val norm = ((valueDb - EqualizerDefaults.MIN_GAIN_DB) /
-                (EqualizerDefaults.MAX_GAIN_DB - EqualizerDefaults.MIN_GAIN_DB)).coerceIn(0f, 1f)
+            val norm = ((valueDb - minDb) / totalRange).coerceIn(0f, 1f)
             val thumbX = leftX + norm * usableW
-            val fillLeft = minOf(midX, thumbX)
-            val fillW = abs(thumbX - midX)
+            val fillLeft = minOf(zeroX, thumbX)
+            val fillW = abs(thumbX - zeroX)
             if (fillW > 0.5f) {
                 drawRoundRect(
                     color = primary,

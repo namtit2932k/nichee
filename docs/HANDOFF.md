@@ -1,11 +1,11 @@
 # Handoff (ghi đè mỗi session)
-- Cập nhật: 2026-12-20, coder (hoàn tất **`M15 / T-48`** — Đóng băng, đo baseline bản release `v1.9.1` trên thiết bị thật API 37 @ 120 Hz + micro-benchmark thuần Kotlin `3.500` & `20.000` bài + báo cáo Compose Compiler stability + 3 luồng `ponytail-audit` toàn repo; xuất báo cáo đầy đủ vào `docs/PERF_BASELINE.md`, không sửa mã nguồn sản phẩm)
+- Cập nhật: 2026-12-20, coder (hoàn tất **`M15 / T-49`** — đóng toàn bộ lỗ hổng bảo mật `S-01`/`S-02`, chuẩn hóa mã hóa `.m3u` `S-04`, kiểm tra `S-03` và sửa trọn bộ 17 lỗi `Must Fix` phát hiện ở `T-48`; `184/184` unit test pass (+11 test hồi quy mới), `lintDebug` & `lintVitalRelease` sạch lỗi, cài đè và kiểm chứng chạy ổn định bản release `3.39 MB` trên thiết bị thật)
 - Trạng thái hiện tại:
-  - **M0–M14 (`T-01`–`T-47`) đã hoàn tất 100%** ở **`v1.9.1`** (`3.39 MB`, `versionCode = 51`).
-  - **Đang triển khai M15 (`T-48`–`T-55`):** `T-48` DONE. Số liệu thực tế chứng minh app đã rất mượt ở 120 Hz (khởi động nguội `124.5 ms`, ấm `42.5 ms`, cuộn Folders/Albums/All tracks `0.00%–0.05%` janky, `0` composable không thể skip → bỏ qua `H-06` & chưa cần Baseline Profile), nhưng `ponytail-audit` phát hiện nhiều lỗi `Must Fix` giá trị cao về bảo mật (`S-01`, `S-02`), an toàn dữ liệu (restore JSON, race lịch sử nghe, `.cue` ma, NetEase `"null"`), pin khi tắt màn hình (`WaveformSeekBar`/`MiniPlayerBar`/`SleepTimer`) và scale 20k bài (`H-01`, Room transaction khi quét, snapshot hàng đợi).
+  - **M0–M14 (`T-01`–`T-47`) đã hoàn tất 100%** ở `v1.9.1`.
+  - **Đang triển khai M15 (`T-48`–`T-55`):** `T-48` DONE, **`T-49` DONE** (chưa phát hành tag GitHub mới theo kế hoạch gom phát hành `v1.10.0` ở `T-55`, nhưng bản `app-release.apk` đã được build & kiểm chứng trực tiếp trên thiết bị thật).
+  - Lưu ý `S-03` (trùng `stableKey` giữa bộ nhớ trong và thẻ nhớ): đã rà soát `PathNormalizer.kt`, tạm hoãn vì khắc phục đòi hỏi đổi schema Room (M15 giữ nguyên Room `v8`).
+  - Lưu ý chưa kiểm thử: Android Auto trên Desktop Head Unit (DHU) cho `S-02` (đã xác minh chính sách phân quyền bằng unit test `MediaCallerAccessPolicyTest`).
 - Việc tiếp theo:
-  - **`T-49` (Bảo mật & Bug `Must Fix`):** theo danh sách 18 mục trong `docs/PERF_BASELINE.md` mục 5 (mỗi nhóm có test tái hiện trước khi sửa; kiểm tra `S-03`, dừng hỏi duyệt nếu cần đổi schema).
-  - Sau đó tuần tự: `T-50` → `T-51` → `T-52` → `T-53` (hỏi duyệt plugin `ktlint` & `ci.yml` ⚠️) → `T-54` → `T-55` (đo lại Trước/Sau & phát hành `v1.10.0`).
-- APK mới nhất đã phát hành (chưa thay đổi mã sản phẩm trong `T-48`):
-  - Release ký riêng: `dist/nichee-v1.9.1-release.apk` (`versionCode = 51`, `versionName = "1.9.1"`, `3.39 MB`).
-  - Debug: `dist/nichee-v1.9.1-debug.apk`.
+  - **`T-50` (Tối ưu Data & Pipeline `H-01`–`H-03` theo số đo):** tách nhánh `playlistsAndHistoryFlow` khỏi `computeContentState` trong `BrowserViewModel` (kèm kéo logic thuần sang `domain/`, dọn `optimisticSortModes`, đẩy `openAlbumForTrack`/`resolveSelectedTracks` khỏi Main thread), gom ghi `MediaStoreScanner` trong 1 Room transaction, bọc transaction `PlaylistRepository`/bulk overrides, giới hạn cửa sổ `queueTrackIds` khi lưu snapshot, tối ưu `AndroidAutoLibraryTree.findAlbumById`/`search`/`auto:root`, hủy `catalogJob` cũ.
+  - Sau đó tuần tự: `T-51` → `T-52` → `T-53` (hỏi duyệt plugin `ktlint` & `ci.yml` ⚠️) → `T-54` → `T-55` (đo lại Trước/Sau & phát hành `v1.10.0`).
+- APK mới nhất trên GitHub Release: `dist/nichee-v1.9.1-release.apk` (`versionCode = 51`, `versionName = "1.9.1"`, `3.39 MB`).

@@ -11,6 +11,7 @@ import com.namnh.nichee.data.db.LyricsDao
 import com.namnh.nichee.data.db.LyricsEntity
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.scanner.FlacHeaderParser
+import com.namnh.nichee.data.scanner.PathNormalizer
 import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.domain.LyricsParser
 import com.namnh.nichee.domain.LyricsSyncTier
@@ -248,16 +249,16 @@ class LyricsRepository internal constructor(
         val limit = minOf(array.length(), 10)
         for (i in 0 until limit) {
             val obj = array.optJSONObject(i) ?: continue
-            val synced = obj.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
-            val plain = obj.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
+            val synced = obj.optNonNullString("syncedLyrics").takeIf { it.isNotBlank() }
+            val plain = obj.optNonNullString("plainLyrics").takeIf { it.isNotBlank() }
             val raw = synced ?: plain ?: continue
             val parsed = LyricsParser.parse(raw, "LRCLIB") ?: continue
             out.add(
                 LyricsCandidate(
                     id = "lrclib:${obj.optLong("id", i.toLong())}",
-                    title = obj.optString("trackName").ifBlank { obj.optString("name") },
-                    artist = obj.optString("artistName"),
-                    album = obj.optString("albumName"),
+                    title = obj.optNonNullString("trackName").ifBlank { obj.optNonNullString("name") },
+                    artist = obj.optNonNullString("artistName"),
+                    album = obj.optNonNullString("albumName"),
                     durationSec = obj.optDouble("duration", 0.0).toInt(),
                     tier = parsed.tier,
                     source = "LRCLIB",
@@ -269,8 +270,8 @@ class LyricsRepository internal constructor(
     }
 
     private fun parseLrcLibJsonObject(obj: JSONObject): LyricsDocument? {
-        val synced = obj.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
-        val plain = obj.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
+        val synced = obj.optNonNullString("syncedLyrics").takeIf { it.isNotBlank() }
+        val plain = obj.optNonNullString("plainLyrics").takeIf { it.isNotBlank() }
         val raw = synced ?: plain ?: return null
         return LyricsParser.parse(raw, "LRCLIB")
     }
@@ -359,12 +360,12 @@ class LyricsRepository internal constructor(
             if (songId <= 0L) continue
             val doc = (fetchNetEaseLyricsById(songId) as? OnlineLyricsResult.Found)?.document ?: continue
             val artists = song.optJSONArray("artists")
-            val artistName = artists?.optJSONObject(0)?.optString("name").orEmpty()
-            val albumName = song.optJSONObject("album")?.optString("name").orEmpty()
+            val artistName = artists?.optJSONObject(0)?.optNonNullString("name").orEmpty()
+            val albumName = song.optJSONObject("album")?.optNonNullString("name").orEmpty()
             out.add(
                 LyricsCandidate(
                     id = "netease:$songId",
-                    title = song.optString("name"),
+                    title = song.optNonNullString("name"),
                     artist = artistName,
                     album = albumName,
                     durationSec = (song.optLong("duration", 0L) / 1000L).toInt(),
@@ -389,16 +390,19 @@ class LyricsRepository internal constructor(
             HttpFetchResult.NotFound -> return OnlineLyricsResult.NotFound
         }
 
-        val yrc = json.optJSONObject("yrc")?.optString("lyric")?.takeIf { it.isNotBlank() }
+        val yrc = json.optJSONObject("yrc")?.optNonNullString("lyric")?.takeIf { it.isNotBlank() }
         if (yrc != null) {
             LyricsParser.parse(yrc, "NetEase YRC")?.let { return OnlineLyricsResult.Found(it) }
         }
-        val lrc = json.optJSONObject("lrc")?.optString("lyric")?.takeIf { it.isNotBlank() }
+        val lrc = json.optJSONObject("lrc")?.optNonNullString("lyric")?.takeIf { it.isNotBlank() }
         if (lrc != null) {
             LyricsParser.parse(lrc, "NetEase LRC")?.let { return OnlineLyricsResult.Found(it) }
         }
         return OnlineLyricsResult.NotFound
     }
+
+    private fun JSONObject.optNonNullString(key: String): String =
+        if (isNull(key)) "" else optString(key, "")
 
     private fun httpGetJsonObject(
         urlStr: String,
@@ -481,13 +485,19 @@ class LyricsRepository internal constructor(
         }
 
         private fun readLocalSidecarLrc(context: Context, track: Track): String? {
+            if (track.isCueTrack) return null
             val baseName = track.fileName.substringBeforeLast('.')
             if (baseName.isBlank()) return null
             val targetName = "$baseName.lrc"
 
             return runCatching {
                 val filesUri = MediaStore.Files.getContentUri("external")
-                val projection = arrayOf(MediaStore.Files.FileColumns._ID)
+                val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    arrayOf(MediaStore.Files.FileColumns._ID)
+                } else {
+                    @Suppress("DEPRECATION")
+                    arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DATA)
+                }
                 val (selection, args) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val relWithSlash = track.relativeFolderPath.trimEnd('/') + "/"
                     "${MediaStore.Files.FileColumns.DISPLAY_NAME} = ? AND ${MediaStore.Files.FileColumns.RELATIVE_PATH} = ?" to
@@ -497,13 +507,22 @@ class LyricsRepository internal constructor(
                 }
 
                 context.contentResolver.query(filesUri, projection, selection, args, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
+                    while (cursor.moveToNext()) {
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                            val legacyPath = cursor.getString(1)
+                            val (folder, _) = PathNormalizer.parseLegacyFilePath(legacyPath)
+                            if (!folder.equals(track.relativeFolderPath, ignoreCase = true)) {
+                                continue
+                            }
+                        }
                         val id = cursor.getLong(0)
                         val lrcUri = ContentUris.withAppendedId(filesUri, id)
-                        context.contentResolver.openInputStream(lrcUri)?.bufferedReader()?.use { it.readText() }
-                    } else {
-                        null
+                        val content = context.contentResolver.openInputStream(lrcUri)
+                            ?.bufferedReader()
+                            ?.use { it.readText() }
+                        if (!content.isNullOrBlank()) return@use content
                     }
+                    null
                 }
             }.getOrNull()?.takeIf { it.isNotBlank() }
         }

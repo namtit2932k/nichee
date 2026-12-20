@@ -166,13 +166,49 @@ class BackupPayloadCodecTest {
     }
 
     @Test
-    fun `rejects invalid json, missing or unsupported schemaVersion, and wrong app signature`() {
+    fun `rejects invalid json, missing or unsupported schemaVersion, missing or wrong app signature, and int overflow`() {
         assertTrue(BackupPayloadCodec.decode("").isFailure)
         assertTrue(BackupPayloadCodec.decode("{broken").isFailure)
         assertTrue(BackupPayloadCodec.decode("[]").isFailure)
+        assertTrue(BackupPayloadCodec.decode("""{"schemaVersion":1}""").isFailure)
+        assertTrue(BackupPayloadCodec.decode("""{"app":null,"schemaVersion":1}""").isFailure)
         assertTrue(BackupPayloadCodec.decode("""{"app":"nichee"}""").isFailure)
         assertTrue(BackupPayloadCodec.decode("""{"app":"nichee","schemaVersion":0}""").isFailure)
         assertTrue(BackupPayloadCodec.decode("""{"app":"nichee","schemaVersion":99}""").isFailure)
+        assertTrue(BackupPayloadCodec.decode("""{"app":"nichee","schemaVersion":4294967297}""").isFailure)
         assertTrue(BackupPayloadCodec.decode("""{"app":"other_app","schemaVersion":1}""").isFailure)
+    }
+
+    @Test
+    fun `preserves AutoEQ extreme preamp and 10Hz to 24kHz bands and normalizes backup paths`() {
+        val original = NicheeBackupPayload(
+            settings = BackupSettings(
+                rootFolder = "Music\\Lossless/",
+                excludedFolders = setOf("Music/Voice/", "Music\\Ringtones\\"),
+            ),
+            equalizer = BackupEqualizer(
+                config = EqualizerConfig(
+                    enabled = true,
+                    mode = EqualizerMode.PARAMETRIC,
+                    parametricProfileName = "Wide Range",
+                    parametricPreampDb = -19.5f,
+                    parametricBands = listOf(
+                        EqualizerBand(frequencyHz = 15.0, gainDb = 6.0f, q = 0.71, type = BiquadFilterType.LOW_SHELF),
+                        EqualizerBand(frequencyHz = 21_500.0, gainDb = -2.5f, q = 1.2, type = BiquadFilterType.HIGH_SHELF),
+                    ),
+                ),
+            ),
+            folderAliases = listOf(
+                FolderAliasEntity(folderPath = "Music\\Jazz/", displayName = "Jazz Vault", updatedAtMs = 100L),
+            ),
+        )
+        val decoded = BackupPayloadCodec.decode(BackupPayloadCodec.encode(original)).getOrThrow()
+        assertEquals("Music/Lossless", decoded.settings.rootFolder)
+        assertEquals(setOf("Music/Voice", "Music/Ringtones"), decoded.settings.excludedFolders)
+        assertEquals("Music/Jazz", decoded.folderAliases.single().folderPath)
+        assertEquals(-19.5f, decoded.equalizer.config.parametricPreampDb, 0.01f)
+        assertEquals(2, decoded.equalizer.config.parametricBands.size)
+        assertEquals(15.0, decoded.equalizer.config.parametricBands[0].frequencyHz, 0.01)
+        assertEquals(21_500.0, decoded.equalizer.config.parametricBands[1].frequencyHz, 0.01)
     }
 }

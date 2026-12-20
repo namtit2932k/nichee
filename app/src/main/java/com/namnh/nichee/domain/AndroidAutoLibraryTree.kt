@@ -209,6 +209,18 @@ object AndroidAutoLibraryTree {
             val track = resolved.tracks[resolved.startIndex.coerceIn(0, resolved.tracks.lastIndex)]
             return trackNode(mediaId = mediaId, track = track, unknownArtist = labels.unknownArtist)
         }
+        if (mediaId.startsWith(PREFIX_FOLDER)) {
+            val folderPath = mediaId.removePrefix(PREFIX_FOLDER)
+            if (folderPath.isBlank()) return null
+            val displayTitle = MetadataOverrideApplier.resolveFolderName(folderPath, snapshot.folderAliases)
+            return AutoBrowseNode(
+                mediaId = mediaId,
+                title = displayTitle,
+                kind = AutoNodeKind.FOLDER,
+                isBrowsable = true,
+                isPlayable = false,
+            )
+        }
         if (mediaId.startsWith(PREFIX_ALBUM)) {
             val albumId = mediaId.removePrefix(PREFIX_ALBUM)
             val album = findAlbumById(albumId, snapshot, labels) ?: return null

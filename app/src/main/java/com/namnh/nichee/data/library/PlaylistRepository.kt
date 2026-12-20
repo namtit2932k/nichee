@@ -8,6 +8,7 @@ import com.namnh.nichee.core.ui.albumCoverCacheKey
 import com.namnh.nichee.data.db.PlaylistDao
 import com.namnh.nichee.data.db.PlaylistEntity
 import com.namnh.nichee.data.db.PlaylistTrackEntity
+import com.namnh.nichee.domain.CueSheetParser
 import com.namnh.nichee.domain.M3uEntry
 import com.namnh.nichee.domain.M3uPlaylistParser
 import com.namnh.nichee.domain.PlaylistAssembler
@@ -149,7 +150,7 @@ class PlaylistRepository(
         val text = try {
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 val bytes = stream.readNBytesBounded(MAX_M3U_BYTES)
-                bytes.toString(Charsets.UTF_8)
+                CueSheetParser.decodeCueBytes(bytes)
             }
         } catch (e: Exception) {
             return@withContext M3uImportOutcome(

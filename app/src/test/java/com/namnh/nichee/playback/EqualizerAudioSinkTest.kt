@@ -244,6 +244,27 @@ class EqualizerAudioSinkTest {
     }
 
     @Test
+    fun `updateConfigIfUninitialized still loads saved EQ after USB DAC original-quality bypass runs first`() {
+        val controller = EqualizerSinkController()
+        // USB DAC bit-perfect bypass fires first on cold start (bumping version from 0 -> 1)
+        controller.updateOriginalQualityBypass(true)
+        assertEquals(1L, controller.snapshot.version)
+        assertFalse(controller.snapshot.configInitialized)
+
+        val savedEq = EqualizerConfig(enabled = true, preampDb = -4.5f, bandGainsDb = EqualizerDefaults.FLAT_BANDS)
+        controller.updateConfigIfUninitialized(savedEq)
+        assertEquals(savedEq, controller.snapshot.config)
+        assertTrue(controller.snapshot.configInitialized)
+        assertTrue(controller.snapshot.bypassedByOriginalQuality)
+
+        // Subsequent late call must NOT overwrite an already-initialized live UI config
+        val liveUiEq = EqualizerConfig(enabled = true, preampDb = 2.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS)
+        controller.updateConfig(liveUiEq)
+        controller.updateConfigIfUninitialized(savedEq)
+        assertEquals(liveUiEq, controller.snapshot.config)
+    }
+
+    @Test
     fun `bypass partial write retry succeeds when EQ is enabled mid-retry and applies EQ on next buffer`() {
         val fakeSink = RecordingAudioSink()
         val controller = EqualizerSinkController()

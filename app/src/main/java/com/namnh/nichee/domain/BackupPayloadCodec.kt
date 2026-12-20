@@ -6,6 +6,7 @@ import com.namnh.nichee.data.db.TrackOverrideEntity
 import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.ReplayGainMode
+import com.namnh.nichee.data.scanner.PathNormalizer
 import java.util.Locale
 
 data class BackupSettings(
@@ -103,8 +104,8 @@ object BackupPayloadCodec {
             ?: throw IllegalArgumentException("Backup root must be a JSON object")
 
         val app = root.stringOrNull("app")
-        if (app != null && !app.equals(APP_SIGNATURE, ignoreCase = true)) {
-            throw IllegalArgumentException("Unsupported backup source: $app")
+        if (app == null || !app.equals(APP_SIGNATURE, ignoreCase = true)) {
+            throw IllegalArgumentException("Unsupported or missing backup source: ${app ?: "<missing>"}")
         }
 
         val schemaVersion = root.intOrNull("schemaVersion")
@@ -174,11 +175,17 @@ object BackupPayloadCodec {
             }
         }
         val excluded = obj.arrOrEmpty("excludedFolders")
-            .mapNotNull { (it as? JsonValue.Str)?.value?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            .mapNotNull { (it as? JsonValue.Str)?.value?.let(PathNormalizer::normalizeRelativePath)?.takeIf { s -> s.isNotEmpty() } }
             .toSet()
+        val rawRootFolder = obj.stringOrNull("rootFolder")
+        val normalizedRootFolder = if (rawRootFolder != null) {
+            PathNormalizer.normalizeRelativePath(rawRootFolder)
+        } else {
+            LibraryPreferences.DEFAULT_ROOT_FOLDER
+        }
 
         return BackupSettings(
-            rootFolder = obj.stringOrNull("rootFolder") ?: LibraryPreferences.DEFAULT_ROOT_FOLDER,
+            rootFolder = normalizedRootFolder,
             excludedFolders = excluded,
             replayGainMode = ReplayGainMode.entries.firstOrNull { it.name == obj.stringOrNull("replayGainMode") }
                 ?: ReplayGainMode.OFF,
@@ -230,7 +237,8 @@ object BackupPayloadCodec {
             activePresetId = obj.stringOrNull("activePresetId")?.ifBlank { EqualizerPresets.FLAT_ID }
                 ?: EqualizerPresets.FLAT_ID,
             parametricProfileName = obj.stringOrNull("parametricProfileName").orEmpty(),
-            parametricPreampDb = obj.floatOrDefault("parametricPreampDb", 0f).coerceIn(-18f, 12f),
+            parametricPreampDb = obj.floatOrDefault("parametricPreampDb", 0f)
+                .coerceIn(EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB, EqualizerDefaults.MAX_GAIN_DB),
             parametricBands = parametricBands,
         )
         return BackupEqualizer(config = config, customPresets = customPresets)
@@ -248,7 +256,7 @@ object BackupPayloadCodec {
     private fun decodeParametricBand(value: JsonValue): EqualizerBand? {
         val obj = value as? JsonValue.Obj ?: return null
         val type = BiquadFilterType.entries.firstOrNull { it.name == obj.stringOrNull("type") } ?: return null
-        val freq = obj.doubleOrNull("frequencyHz")?.takeIf { it in 20.0..20_000.0 } ?: return null
+        val freq = obj.doubleOrNull("frequencyHz")?.takeIf { it in 10.0..24_000.0 } ?: return null
         val gain = obj.floatOrNull("gainDb")?.coerceIn(-24f, 24f) ?: return null
         val q = obj.doubleOrNull("q")?.takeIf { it in 0.1..20.0 } ?: return null
         return EqualizerBand(frequencyHz = freq, gainDb = gain, q = q, type = type)
@@ -290,7 +298,10 @@ object BackupPayloadCodec {
 
     private fun decodeFolderAlias(value: JsonValue): FolderAliasEntity? {
         val obj = value as? JsonValue.Obj ?: return null
-        val path = obj.stringOrNull("folderPath")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val path = obj.stringOrNull("folderPath")
+            ?.let(PathNormalizer::normalizeRelativePath)
+            ?.takeIf { it.isNotEmpty() }
+            ?: return null
         val name = obj.stringOrNull("displayName")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val updated = obj.longOrDefault("updatedAtMs", 0L).coerceAtLeast(0L)
         return FolderAliasEntity(folderPath = path, displayName = name, updatedAtMs = updated)
@@ -405,7 +416,10 @@ object BackupPayloadCodec {
     private fun JsonValue.Obj.boolOrDefault(key: String, default: Boolean): Boolean =
         (fields[key] as? JsonValue.Bool)?.value ?: default
     private fun JsonValue.Obj.intOrNull(key: String): Int? =
-        (fields[key] as? JsonValue.Num)?.let { it.raw.toLongOrNull()?.toInt() ?: it.value.toInt() }
+        (fields[key] as? JsonValue.Num)?.let {
+            it.raw.toIntOrNull()
+                ?: it.value.takeIf { d -> d.isFinite() && d % 1.0 == 0.0 && d >= Int.MIN_VALUE && d <= Int.MAX_VALUE }?.toInt()
+        }
     private fun JsonValue.Obj.longOrDefault(key: String, default: Long): Long =
         (fields[key] as? JsonValue.Num)?.let { it.raw.toLongOrNull() ?: it.value.toLong() } ?: default
     private fun JsonValue.Obj.floatOrNull(key: String): Float? = (fields[key] as? JsonValue.Num)?.value?.toFloat()

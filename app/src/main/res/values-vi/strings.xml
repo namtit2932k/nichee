@@ -105,8 +105,8 @@
     <string name="eq_builtin_presets_label">Có sẵn</string>
     <string name="eq_bands_title">Chỉnh 10 dải tần</string>
     <string name="eq_tap_value_hint">Chạm số để nhập</string>
-    <string name="eq_edit_gain_hint">Nhập giá trị từ -12.0 đến +12.0 dB</string>
-    <string name="eq_invalid_gain_toast">Số không hợp lệ (-12.0 đến +12.0 dB). Đã giữ lại giá trị cũ.</string>
+    <string name="eq_edit_gain_hint">Nhập giá trị từ %1$s đến %2$s dB</string>
+    <string name="eq_invalid_gain_toast">Số không hợp lệ (%1$s đến %2$s dB). Đã giữ lại giá trị cũ.</string>
     <string name="eq_save_preset">Lưu mẫu</string>
     <string name="eq_save_preset_hint">Cấu hình bạn lưu sẽ hiện ngay ở mục Đã lưu của bạn trong khung Cấu hình mẫu để chọn nhanh hoặc xoá bất cứ lúc nào.</string>
     <string name="eq_preset_saved_toast">Đã lưu "%1$s" vào mục Cấu hình mẫu</string>

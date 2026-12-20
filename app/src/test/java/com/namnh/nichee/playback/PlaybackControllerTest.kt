@@ -145,6 +145,63 @@ class PlaybackControllerTest {
         assertEquals(listOf("10"), fake.items.map { it.mediaId })
     }
 
+    @Test
+    fun `disconnect clears controller state and allows clean reconnect on next action`() {
+        val firstFake = FakePlaybackTransport()
+        val secondFake = FakePlaybackTransport()
+        var disconnectCallback: (() -> Unit)? = null
+        var attempts = 0
+        val controller = PlaybackController(
+            transportConnector = { onDisconnected ->
+                attempts++
+                disconnectCallback = onDisconnected
+                if (attempts == 1) firstFake else secondFake
+            },
+            mainDispatcher = Dispatchers.Unconfined,
+            defaultDispatcher = Dispatchers.Unconfined,
+            elapsedRealtimeMs = { 1_000L },
+            mediaItemMapper = { track -> MediaItem.Builder().setMediaId(track.id.toString()).build() },
+            backgroundUnbindDelayMs = 0L,
+        )
+
+        assertTrue(controller.state.value.isConnected)
+        disconnectCallback?.invoke()
+        assertFalse(controller.state.value.isConnected)
+        assertFalse(controller.state.value.isPlaying)
+
+        controller.playQueue(listOf(fakeTrack(55L)), startIndex = 0, shuffle = false)
+        assertEquals(2, attempts)
+        assertTrue(controller.state.value.isConnected)
+        assertEquals(listOf("55"), secondFake.items.map { it.mediaId })
+    }
+
+    @Test
+    fun `backgrounding while paused releases idle MediaController and foregrounding reconnects`() {
+        val firstFake = FakePlaybackTransport()
+        val secondFake = FakePlaybackTransport()
+        var attempts = 0
+        val controller = PlaybackController(
+            transportConnector = { _ ->
+                attempts++
+                if (attempts == 1) firstFake else secondFake
+            },
+            mainDispatcher = Dispatchers.Unconfined,
+            defaultDispatcher = Dispatchers.Unconfined,
+            elapsedRealtimeMs = { 1_000L },
+            mediaItemMapper = { track -> MediaItem.Builder().setMediaId(track.id.toString()).build() },
+            backgroundUnbindDelayMs = 0L,
+        )
+
+        assertTrue(controller.state.value.isConnected)
+        controller.onAppForegroundChanged(false)
+        assertEquals(1, firstFake.releaseCalledCount)
+        assertFalse(controller.state.value.isConnected)
+
+        controller.onAppForegroundChanged(true)
+        assertEquals(2, attempts)
+        assertTrue(controller.state.value.isConnected)
+    }
+
     private fun newController(connector: suspend () -> PlaybackTransport): PlaybackController =
         PlaybackController(
             transportConnector = connector,
@@ -186,6 +243,7 @@ class PlaybackControllerTest {
         var setMediaItemsCallCount = 0
         var playCalledCount = 0
         var pauseCalledCount = 0
+        var releaseCalledCount = 0
 
         override val mediaItemCount: Int get() = items.size
         override val currentMediaItem: MediaItem? get() = items.getOrNull(currentMediaItemIndex)
@@ -245,6 +303,9 @@ class PlaybackControllerTest {
         override fun moveMediaItem(currentIndex: Int, newIndex: Int) {
             val item = items.removeAt(currentIndex)
             items.add(newIndex, item)
+        }
+        override fun release() {
+            releaseCalledCount++
         }
     }
 }

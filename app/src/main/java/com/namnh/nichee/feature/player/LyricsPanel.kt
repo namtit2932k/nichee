@@ -545,7 +545,7 @@ private fun SlimLyricsProgressBar(
 ) {
     val safeDuration = fallbackDurationMs.coerceAtLeast(1L)
     var isDragging by remember(trackId) { mutableStateOf(false) }
-    var dragFraction by remember(trackId) { mutableFloatStateOf(0f) }
+    val dragFractionState = remember(trackId) { mutableFloatStateOf(0f) }
     val clock = rememberSmoothPlaybackClock(
         trackId = trackId,
         positionStateFlow = positionStateFlow,
@@ -584,17 +584,17 @@ private fun SlimLyricsProgressBar(
                         onDragStart = { startOffset ->
                             isDragging = true
                             if (size.width > 0) {
-                                dragFraction = (startOffset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                dragFractionState.floatValue = (startOffset.x / size.width.toFloat()).coerceIn(0f, 1f)
                             }
                         },
                         onHorizontalDrag = { change, _ ->
                             change.consume()
                             if (size.width > 0) {
-                                dragFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                dragFractionState.floatValue = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
                             }
                         },
                         onDragEnd = {
-                            val targetMs = (dragFraction * latestDuration).toLong().coerceIn(0L, latestDuration)
+                            val targetMs = (dragFractionState.floatValue * latestDuration).toLong().coerceIn(0L, latestDuration)
                             clock.commitSeek(targetMs)
                             isDragging = false
                             latestOnSeekTo(targetMs)
@@ -606,7 +606,7 @@ private fun SlimLyricsProgressBar(
                 },
         ) {
             val displayFraction = if (isDragging) {
-                dragFraction
+                dragFractionState.floatValue
             } else {
                 (smoothPosState.doubleValue / safeDuration.toDouble()).toFloat().coerceIn(0f, 1f)
             }
@@ -645,7 +645,7 @@ private fun SlimLyricsProgressBar(
         SlimLyricsTimeRow(
             smoothPosState = smoothPosState,
             isDragging = isDragging,
-            dragFraction = dragFraction,
+            dragFractionState = dragFractionState,
             safeDurationMs = safeDuration,
             totalDurationMs = fallbackDurationMs,
             accentColor = accentColor,
@@ -657,15 +657,15 @@ private fun SlimLyricsProgressBar(
 private fun SlimLyricsTimeRow(
     smoothPosState: State<Double>,
     isDragging: Boolean,
-    dragFraction: Float,
+    dragFractionState: State<Float>,
     safeDurationMs: Long,
     totalDurationMs: Long,
     accentColor: Color,
 ) {
-    val displaySecond by remember(safeDurationMs, isDragging) {
+    val displaySecond by remember(safeDurationMs, isDragging, dragFractionState, smoothPosState) {
         derivedStateOf {
             val ms = if (isDragging) {
-                (dragFraction * safeDurationMs).toLong().coerceIn(0L, safeDurationMs)
+                (dragFractionState.value * safeDurationMs).toLong().coerceIn(0L, safeDurationMs)
             } else {
                 smoothPosState.value.toLong().coerceIn(0L, safeDurationMs)
             }

@@ -105,8 +105,8 @@
     <string name="eq_builtin_presets_label">Built-in</string>
     <string name="eq_bands_title">10-band equalizer</string>
     <string name="eq_tap_value_hint">Tap dB to type</string>
-    <string name="eq_edit_gain_hint">Enter a value from -12.0 to +12.0 dB</string>
-    <string name="eq_invalid_gain_toast">Invalid value (-12.0 to +12.0 dB). Kept previous value.</string>
+    <string name="eq_edit_gain_hint">Enter a value from %1$s to %2$s dB</string>
+    <string name="eq_invalid_gain_toast">Invalid value (%1$s to %2$s dB). Kept previous value.</string>
     <string name="eq_save_preset">Save preset</string>
     <string name="eq_save_preset_hint">Saved presets appear inside the Presets section above so you can switch or remove them anytime.</string>
     <string name="eq_preset_saved_toast">Saved "%1$s" to Presets</string>

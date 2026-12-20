@@ -62,6 +62,7 @@ internal interface PlaybackTransport {
     fun seekToDefaultPosition(mediaItemIndex: Int)
     fun removeMediaItem(index: Int)
     fun moveMediaItem(currentIndex: Int, newIndex: Int)
+    fun release() {}
 }
 
 private class MediaControllerTransport(
@@ -98,6 +99,7 @@ private class MediaControllerTransport(
     override fun seekToDefaultPosition(mediaItemIndex: Int) = delegate.seekToDefaultPosition(mediaItemIndex)
     override fun removeMediaItem(index: Int) = delegate.removeMediaItem(index)
     override fun moveMediaItem(currentIndex: Int, newIndex: Int) = delegate.moveMediaItem(currentIndex, newIndex)
+    override fun release() = delegate.release()
 }
 
 data class PlaybackPositionState(
@@ -133,19 +135,44 @@ data class PlaybackUiState(
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackController internal constructor(
-    private val transportConnector: suspend () -> PlaybackTransport,
+    private val transportConnector: suspend (onDisconnected: () -> Unit) -> PlaybackTransport,
     mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() },
     private val mediaItemMapper: (Track) -> MediaItem = PlaybackMediaItemMapper::toMediaItem,
+    private val backgroundUnbindDelayMs: Long = BACKGROUND_UNBIND_DELAY_MS,
 ) {
+    internal constructor(
+        transportConnector: suspend () -> PlaybackTransport,
+        mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+        defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+        elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() },
+        mediaItemMapper: (Track) -> MediaItem = PlaybackMediaItemMapper::toMediaItem,
+    ) : this(
+        transportConnector = { _ -> transportConnector() },
+        mainDispatcher = mainDispatcher,
+        defaultDispatcher = defaultDispatcher,
+        elapsedRealtimeMs = elapsedRealtimeMs,
+        mediaItemMapper = mediaItemMapper,
+    )
+
     constructor(
         context: Context,
         defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
     ) : this(
-        transportConnector = {
+        transportConnector = { onDisconnected ->
             val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-            MediaControllerTransport(MediaController.Builder(context, token).buildAsync().await())
+            val mediaController = MediaController.Builder(context, token)
+                .setListener(
+                    object : MediaController.Listener {
+                        override fun onDisconnected(controller: MediaController) {
+                            onDisconnected()
+                        }
+                    },
+                )
+                .buildAsync()
+                .await()
+            MediaControllerTransport(mediaController)
         },
         defaultDispatcher = defaultDispatcher,
     )
@@ -153,6 +180,8 @@ class PlaybackController internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
     private var controller: PlaybackTransport? = null
     private var connectJob: Job? = null
+    private var backgroundUnbindJob: Job? = null
+    private var isUiInForeground: Boolean = true
     private var queueBuildJob: Job? = null
     private var restoreJob: Job? = null
     private var pendingPlayRequest: PendingPlayRequest? = null
@@ -178,6 +207,13 @@ class PlaybackController internal constructor(
     private val _positionState = MutableStateFlow(PlaybackPositionState())
     val positionState: StateFlow<PlaybackPositionState> = _positionState.asStateFlow()
 
+    private val controllerListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            val timelineChanged = events.contains(Player.EVENT_TIMELINE_CHANGED)
+            syncFromController(checkQueueItems = timelineChanged)
+        }
+    }
+
     init {
         ensureConnected()
         observeDiagnostics()
@@ -185,12 +221,21 @@ class PlaybackController internal constructor(
     }
 
     private fun ensureConnected() {
+        backgroundUnbindJob?.cancel()
+        backgroundUnbindJob = null
         if (controller != null || connectJob?.isActive == true) return
         connectJob = scope.launch {
             try {
-                val transport = transportConnector()
-                controller = transport
-                transport.addListener(controllerListener)
+                lateinit var boundTransport: PlaybackTransport
+                boundTransport = transportConnector {
+                    scope.launch {
+                        if (controller === boundTransport) {
+                            handleTransportDisconnected()
+                        }
+                    }
+                }
+                controller = boundTransport
+                boundTransport.addListener(controllerListener)
                 val pending = pendingPlayRequest
                 pendingPlayRequest = null
                 if (pending != null) {
@@ -215,6 +260,58 @@ class PlaybackController internal constructor(
                     },
                     e,
                 )
+            }
+        }
+    }
+
+    /**
+     * Ties MediaController binding to UI foreground state so an idle paused service can actually
+     * tear down via `stopSelf()` in the background while reconnecting seamlessly on resume.
+     */
+    fun onAppForegroundChanged(inForeground: Boolean) {
+        scope.launch {
+            isUiInForeground = inForeground
+            if (inForeground) {
+                backgroundUnbindJob?.cancel()
+                backgroundUnbindJob = null
+                ensureConnected()
+            } else {
+                maybeScheduleBackgroundUnbind()
+            }
+        }
+    }
+
+    private fun maybeScheduleBackgroundUnbind() {
+        if (isUiInForeground || _state.value.isPlaying) {
+            backgroundUnbindJob?.cancel()
+            backgroundUnbindJob = null
+            return
+        }
+        if (controller == null || backgroundUnbindJob?.isActive == true) return
+        backgroundUnbindJob = scope.launch {
+            delay(backgroundUnbindDelayMs)
+            if (!isUiInForeground && !_state.value.isPlaying) {
+                val active = controller ?: return@launch
+                handleTransportDisconnected()
+                try {
+                    active.release()
+                } catch (_: Exception) {
+                    // Best-effort release on background teardown
+                }
+            }
+        }
+    }
+
+    private fun handleTransportDisconnected() {
+        backgroundUnbindJob?.cancel()
+        backgroundUnbindJob = null
+        controller = null
+        hasRestoredSession = false
+        _state.update { prev ->
+            if (!prev.isConnected && !prev.isPlaying) {
+                prev
+            } else {
+                prev.copy(isConnected = false, isPlaying = false)
             }
         }
     }
@@ -476,13 +573,6 @@ class PlaybackController internal constructor(
         }
     }
 
-    private val controllerListener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) {
-            val timelineChanged = events.contains(Player.EVENT_TIMELINE_CHANGED)
-            syncFromController(checkQueueItems = timelineChanged)
-        }
-    }
-
     private fun syncFromController(checkQueueItems: Boolean = true) {
         val c = controller ?: return
         val count = c.mediaItemCount
@@ -568,6 +658,7 @@ class PlaybackController internal constructor(
                 repeatMode = c.repeatMode,
             )
         }
+        maybeScheduleBackgroundUnbind()
     }
 
     private fun logError(message: String, error: Throwable) {
@@ -589,5 +680,6 @@ class PlaybackController internal constructor(
         private const val TAG = "PlaybackController"
         private const val POSITION_POLL_MS = 250L
         private const val RESTART_THRESHOLD_MS = 3_000L
+        private const val BACKGROUND_UNBIND_DELAY_MS = 5_000L
     }
 }

@@ -187,10 +187,10 @@ object LyricsParser {
             val elrcMatches = ELRC_WORD_TAG_REGEX.findAll(body).toList()
             if (elrcMatches.isNotEmpty()) {
                 hasWordTimestamps = true
-                val words = buildElrcWords(body, elrcMatches)
+                val lineStart = parseTimestampMs(tagMatches.first())
+                val words = buildElrcWords(body, elrcMatches, lineStart)
                 val cleanText = words.joinToString("") { it.text }.trim()
                 if (cleanText.isNotEmpty()) {
-                    val lineStart = parseTimestampMs(tagMatches.first())
                     entries.add(
                         LyricLine(
                             startMs = lineStart,
@@ -234,8 +234,26 @@ object LyricsParser {
         )
     }
 
-    private fun buildElrcWords(body: String, matches: List<MatchResult>): List<LyricWord> {
-        val words = ArrayList<LyricWord>(matches.size)
+    private fun buildElrcWords(
+        body: String,
+        matches: List<MatchResult>,
+        lineStartMs: Long,
+    ): List<LyricWord> {
+        val words = ArrayList<LyricWord>(matches.size + 1)
+        val firstMatch = matches.first()
+        if (firstMatch.range.first > 0) {
+            val prefix = body.substring(0, firstMatch.range.first)
+            if (prefix.isNotEmpty()) {
+                val firstTagStart = parseTimestampMs(firstMatch)
+                words.add(
+                    LyricWord(
+                        startMs = lineStartMs,
+                        endMs = firstTagStart.coerceAtLeast(lineStartMs),
+                        text = prefix,
+                    ),
+                )
+            }
+        }
         for (i in matches.indices) {
             val m = matches[i]
             val startMs = parseTimestampMs(m)

@@ -143,8 +143,8 @@ object M3uPlaylistParser {
     internal fun normalizeEntryPath(rawPath: String): String {
         var s = rawPath.trim().replace('\\', '/')
         if (s.startsWith("file://", ignoreCase = true)) {
-            s = s.removePrefix("file://").removePrefix("FILE://")
-            s = runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
+            s = s.substring(7)
+            s = runCatching { URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrDefault(s)
         }
         s = ANDROID_STORAGE_REGEX.replaceFirst(s, "")
         s = WINDOWS_DRIVE_REGEX.replaceFirst(s, "")

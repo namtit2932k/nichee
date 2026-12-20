@@ -160,7 +160,7 @@ class LibraryRepository(
         }
         val result = scanner.scan(
             showProgressWhenUnchanged = force,
-            forceMetadataRefresh = needsGenreBackfill,
+            forceMetadataRefresh = force || needsGenreBackfill,
         ) { progress ->
             _scanProgress.value = progress
         }

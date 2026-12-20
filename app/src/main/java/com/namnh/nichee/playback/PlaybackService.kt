@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
@@ -102,19 +103,43 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    @OptIn(UnstableApi::class)
+    private fun classifyCaller(
+        session: MediaSession,
+        controller: MediaSession.ControllerInfo,
+    ): MediaCallerTrust = MediaCallerAccessPolicy.classifyCaller(
+        callerUid = controller.uid,
+        myUid = Process.myUid(),
+        isMediaNotificationController = session.isMediaNotificationController(controller),
+        isAutomotiveController = session.isAutomotiveController(controller),
+        isAutoCompanionController = session.isAutoCompanionController(controller),
+        isPlatformTrusted = controller.isTrusted,
+    )
+
     private val mediaSessionCallback = object : MediaLibrarySession.Callback {
         @OptIn(UnstableApi::class)
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
-            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
-                .buildUpon()
-                .add(SessionCommand(COMMAND_WIDGET_RESUME_LAST, Bundle.EMPTY))
-                .build()
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(sessionCommands)
-                .build()
+            val trust = classifyCaller(session, controller)
+            val sessionCommands = when (trust) {
+                MediaCallerTrust.SELF -> MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                    .buildUpon()
+                    .add(SessionCommand(COMMAND_WIDGET_RESUME_LAST, Bundle.EMPTY))
+                    .build()
+
+                MediaCallerTrust.TRUSTED_SYSTEM_OR_AUTO ->
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+
+                // Untrusted external callers keep basic transport controls without library browse access (S-02).
+                MediaCallerTrust.UNTRUSTED ->
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+            }
+            return MediaSession.ConnectionResult.accept(
+                sessionCommands,
+                MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS,
+            )
         }
 
         @OptIn(UnstableApi::class)
@@ -125,6 +150,10 @@ class PlaybackService : MediaLibraryService() {
             args: Bundle,
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == COMMAND_WIDGET_RESUME_LAST) {
+                val trust = classifyCaller(session, controller)
+                if (!MediaCallerAccessPolicy.canUseInternalWidgetCommands(trust)) {
+                    return serviceScope.future { SessionResult(SessionError.ERROR_PERMISSION_DENIED) }
+                }
                 return serviceScope.future {
                     resumeLastSessionIfEmpty()
                     SessionResult(SessionResult.RESULT_SUCCESS)
@@ -148,6 +177,9 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> = serviceScope.future {
+            if (!MediaCallerAccessPolicy.canBrowseLibrary(classifyCaller(session, browser))) {
+                return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+            }
             val labels = autoTreeLabels()
             val rootNode = if (params?.isRecent == true) {
                 AndroidAutoLibraryTree.getChildren(
@@ -173,6 +205,9 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = serviceScope.future {
+            if (!MediaCallerAccessPolicy.canBrowseLibrary(classifyCaller(session, browser))) {
+                return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+            }
             val snapshot = loadAutoLibrarySnapshot()
             val nodes = withContext(Dispatchers.Default) {
                 AndroidAutoLibraryTree.getChildren(
@@ -193,6 +228,9 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> = serviceScope.future {
+            if (!MediaCallerAccessPolicy.canBrowseLibrary(classifyCaller(session, browser))) {
+                return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+            }
             val snapshot = loadAutoLibrarySnapshot()
             val node = withContext(Dispatchers.Default) {
                 AndroidAutoLibraryTree.getItem(mediaId, snapshot, autoTreeLabels())
@@ -211,6 +249,9 @@ class PlaybackService : MediaLibraryService() {
             query: String,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<Void>> = serviceScope.future {
+            if (!MediaCallerAccessPolicy.canBrowseLibrary(classifyCaller(session, browser))) {
+                return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+            }
             val snapshot = loadAutoLibrarySnapshot()
             val matches = withContext(Dispatchers.Default) {
                 AndroidAutoLibraryTree.search(query, snapshot, autoTreeLabels())
@@ -228,6 +269,9 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = serviceScope.future {
+            if (!MediaCallerAccessPolicy.canBrowseLibrary(classifyCaller(session, browser))) {
+                return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+            }
             val snapshot = loadAutoLibrarySnapshot()
             val nodes = withContext(Dispatchers.Default) {
                 AndroidAutoLibraryTree.search(query, snapshot, autoTreeLabels(), page, pageSize)
@@ -244,9 +288,16 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            // Fast pass-through for in-app PlaybackController calls that already supply playable URIs.
-            if (mediaItems.all { it.localConfiguration != null }) {
+            val trust = classifyCaller(mediaSession, controller)
+            // Only the app's own PlaybackController may supply direct playable URIs; external
+            // callers must resolve strictly through our local library tree (prevents arbitrary URI injection).
+            if (MediaCallerAccessPolicy.canPassDirectMediaUris(trust) && mediaItems.all { it.localConfiguration != null }) {
                 return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
+            }
+            if (!MediaCallerAccessPolicy.canBrowseLibrary(trust)) {
+                return serviceScope.future {
+                    MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0L)
+                }
             }
             return serviceScope.future {
                 resolveExternalMediaItems(mediaItems, startIndex, startPositionMs)
@@ -259,8 +310,12 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> {
-            if (mediaItems.all { it.localConfiguration != null }) {
+            val trust = classifyCaller(mediaSession, controller)
+            if (MediaCallerAccessPolicy.canPassDirectMediaUris(trust) && mediaItems.all { it.localConfiguration != null }) {
                 return super.onAddMediaItems(mediaSession, controller, mediaItems)
+            }
+            if (!MediaCallerAccessPolicy.canBrowseLibrary(trust)) {
+                return serviceScope.future { mutableListOf() }
             }
             return serviceScope.future {
                 val resolved = resolveExternalMediaItems(mediaItems, 0, 0L)
@@ -404,9 +459,7 @@ class PlaybackService : MediaLibraryService() {
         // live EQ changes are driven directly via the shared AppContainer.equalizerSinkController.
         serviceScope.launch {
             val persistedEq = prefs.equalizerConfig.first()
-            if (equalizerSinkController.snapshot.version == 0L) {
-                equalizerSinkController.updateConfig(persistedEq)
-            }
+            equalizerSinkController.updateConfigIfUninitialized(persistedEq)
         }
 
         // Observe sleep timer inside the service so countdown + fade-out keep running when UI is closed.
@@ -911,12 +964,12 @@ class PlaybackService : MediaLibraryService() {
             val container = (application as NicheeApplication).container
             withContext(Dispatchers.IO) {
                 val snapshot = container.libraryPreferences.lastPlaybackSnapshot.first()
-                val allTracks = container.libraryRepository.allTracksFlow.first()
-                if (allTracks.isEmpty()) return@withContext null
+                val libraryTracks = container.libraryRepository.libraryTracksFlow.first()
+                if (libraryTracks.isEmpty()) return@withContext null
 
-                val byId = allTracks.associateBy { it.id }
+                val byId = libraryTracks.associateBy { it.id }
                 val resolvedTracks = snapshot.queueTrackIds.mapNotNull { byId[it] }
-                val queue = resolvedTracks.ifEmpty { allTracks }
+                val queue = resolvedTracks.ifEmpty { libraryTracks }
                 val startIndex = if (resolvedTracks.isNotEmpty()) {
                     snapshot.currentIndex.coerceIn(0, queue.lastIndex)
                 } else {

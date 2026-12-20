@@ -86,7 +86,7 @@ class MediaStoreScanner(
                 val isUnchanged = !forceMetadataRefresh &&
                     cachedRows.isNotEmpty() &&
                     cachedRows.all { it.dateModifiedSec == effectiveModSec && it.sizeBytes == item.sizeBytes } &&
-                    (matchingCue == null || hasVirtualRows)
+                    (matchingCue != null) == hasVirtualRows
                 if (!isUnchanged) {
                     changedItems.add(item to matchingCue)
                 }
@@ -154,6 +154,7 @@ class MediaStoreScanner(
             }
             finalCount
         }.onFailure { err ->
+            if (err is CancellationException) throw err
             Log.e(TAG, "Library scan failed", err)
             onProgress(ScanProgress(isScanning = false, errorMessage = err.message))
         }

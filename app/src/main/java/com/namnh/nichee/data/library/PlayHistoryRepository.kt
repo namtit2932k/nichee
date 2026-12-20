@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -34,6 +36,7 @@ class PlayHistoryRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    private val writeMutex = Mutex()
     private val _liveSession = MutableStateFlow(LiveListeningSession())
     val liveSessionFlow: StateFlow<LiveListeningSession> = _liveSession.asStateFlow()
 
@@ -81,33 +84,37 @@ class PlayHistoryRepository(
     }
 
     suspend fun applyCommitEvent(event: PlayCommitEvent) = withContext(ioDispatcher) {
-        when (event) {
-            is PlayCommitEvent.RecordPlay -> playHistoryDao.recordPlay(
-                stableKey = event.stableKey,
-                playedAtMs = event.playedAtMs,
-                deltaPlayedMs = event.deltaPlayedMs,
-            )
-            is PlayCommitEvent.AddListeningTime -> playHistoryDao.addListeningTime(
-                stableKey = event.stableKey,
-                deltaPlayedMs = event.deltaPlayedMs,
-            )
+        writeMutex.withLock {
+            when (event) {
+                is PlayCommitEvent.RecordPlay -> playHistoryDao.recordPlay(
+                    stableKey = event.stableKey,
+                    playedAtMs = event.playedAtMs,
+                    deltaPlayedMs = event.deltaPlayedMs,
+                )
+                is PlayCommitEvent.AddListeningTime -> playHistoryDao.addListeningTime(
+                    stableKey = event.stableKey,
+                    deltaPlayedMs = event.deltaPlayedMs,
+                )
+            }
         }
     }
 
     suspend fun clearHistory(): Int = withContext(ioDispatcher) {
-        val deleted = playHistoryDao.clearAll()
-        val nowElapsed = SystemClock.elapsedRealtime()
-        _liveSession.update { current ->
-            if (current.isPlaying) {
-                LiveListeningSession(
-                    isPlaying = true,
-                    uncommittedBaseMs = 0L,
-                    startedAtElapsedMs = nowElapsed,
-                )
-            } else {
-                LiveListeningSession()
+        writeMutex.withLock {
+            val deleted = playHistoryDao.clearAll()
+            val nowElapsed = SystemClock.elapsedRealtime()
+            _liveSession.update { current ->
+                if (current.isPlaying) {
+                    LiveListeningSession(
+                        isPlaying = true,
+                        uncommittedBaseMs = 0L,
+                        startedAtElapsedMs = nowElapsed,
+                    )
+                } else {
+                    LiveListeningSession()
+                }
             }
+            deleted
         }
-        deleted
     }
 }

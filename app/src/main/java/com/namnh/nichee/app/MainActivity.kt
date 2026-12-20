@@ -32,6 +32,16 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(AppLocaleManager.wrapContext(newBase))
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as NicheeApplication).container.playbackController.onAppForegroundChanged(true)
+    }
+
+    override fun onStop() {
+        (application as NicheeApplication).container.playbackController.onAppForegroundChanged(false)
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

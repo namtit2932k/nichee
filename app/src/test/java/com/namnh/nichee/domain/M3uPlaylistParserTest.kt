@@ -53,6 +53,30 @@ class M3uPlaylistParserTest {
         assertTrue(result.missingEntries[1].rawPath.contains("WrongFolder"))
     }
 
+    @Test
+    fun `preserves plus signs in file URIs, handles mixed-case File prefix, and decodes ANSI m3u bytes`() {
+        val tracks = listOf(
+            sampleTrack(10L, "Music/Florence + The Machine", "01 - Dog Days.flac"),
+            sampleTrack(11L, "Music/Radiohead", "2+2=5.flac"),
+            sampleTrack(12L, "Music/Café", "01 - Été.flac"),
+        )
+        val m3uText = """
+            #EXTM3U
+            file:///storage/emulated/0/Music/Florence%20+%20The%20Machine/01%20-%20Dog%20Days.flac
+            File:///storage/emulated/0/Music/Radiohead/2+2=5.flac
+        """.trimIndent()
+        val entries = M3uPlaylistParser.parse(m3uText)
+        val matched = M3uPlaylistParser.matchEntries(entries, tracks, rootFolder = "Music")
+        assertEquals(listOf(10L, 11L), matched.matchedTracks.map { it.id })
+        assertTrue(matched.missingEntries.isEmpty())
+
+        // Windows-1252 / ANSI encoded M3U bytes decode cleanly via shared CueSheetParser.decodeCueBytes
+        val ansiBytes = "#EXTM3U\r\nMusic\\Caf\u00E9\\01 - \u00C9t\u00E9.flac\r\n".toByteArray(Charsets.ISO_8859_1)
+        val decodedAnsi = CueSheetParser.decodeCueBytes(ansiBytes)
+        val ansiMatch = M3uPlaylistParser.matchEntries(M3uPlaylistParser.parse(decodedAnsi), tracks, rootFolder = "Music")
+        assertEquals(listOf(12L), ansiMatch.matchedTracks.map { it.id })
+    }
+
     private fun sampleTrack(id: Long, folder: String, file: String): Track = Track(
         id = id,
         contentUri = "content://media/$id",

@@ -129,6 +129,23 @@ class AndroidAutoLibraryTreeTest {
         assertEquals(4, AndroidAutoLibraryTree.paginate(all, page = 0, pageSize = Int.MAX_VALUE).size)
     }
 
+    @Test
+    fun `getItem resolves browsable folder nodes with folder aliases`() {
+        val snapshot = AutoLibrarySnapshot(
+            tracks = listOf(
+                sampleTrack(1L, "Music/Classic Rock/Dark Side", "01.flac", "Time", "Pink Floyd", "DSOTM", 10L),
+            ),
+            rootFolder = "Music",
+            folderAliases = mapOf("Music/Classic Rock" to "Rock Classics"),
+        )
+        val item = AndroidAutoLibraryTree.getItem("auto:folder:Music/Classic Rock", snapshot)
+        assertTrue(item != null)
+        assertEquals(AutoNodeKind.FOLDER, item!!.kind)
+        assertEquals("Rock Classics", item.title)
+        assertTrue(item.isBrowsable)
+        assertFalse(item.isPlayable)
+    }
+
     private fun sampleTrack(
         id: Long,
         folder: String,
