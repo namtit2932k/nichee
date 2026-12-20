@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -76,6 +77,20 @@ interface MetadataOverrideDao {
 
     @Query("DELETE FROM track_overrides WHERE stableKey IN (:stableKeys)")
     suspend fun deleteTrackOverrides(stableKeys: List<String>)
+
+    @Transaction
+    suspend fun upsertTrackOverridesChunked(entities: List<TrackOverrideEntity>, chunkSize: Int = 500) {
+        entities.chunked(chunkSize).forEach { chunk ->
+            upsertTrackOverrides(chunk)
+        }
+    }
+
+    @Transaction
+    suspend fun deleteTrackOverridesChunked(stableKeys: List<String>, chunkSize: Int = 500) {
+        stableKeys.chunked(chunkSize).forEach { chunk ->
+            deleteTrackOverrides(chunk)
+        }
+    }
 
     @Query("DELETE FROM track_overrides")
     suspend fun clearAllTrackOverrides()

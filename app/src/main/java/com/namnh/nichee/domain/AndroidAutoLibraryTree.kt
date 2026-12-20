@@ -1,7 +1,9 @@
 package com.namnh.nichee.domain
 
+import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.db.PlayHistoryEntity
+import com.namnh.nichee.data.scanner.PathNormalizer
 
 enum class AutoNodeKind {
     ROOT_RECENT,
@@ -416,13 +418,36 @@ object AndroidAutoLibraryTree {
         albumId: String,
         snapshot: AutoLibrarySnapshot,
         labels: AutoTreeLabels,
-    ) = LibraryCategoryBuilder.buildAllAlbums(
-        tracks = snapshot.tracks,
-        rootFolder = snapshot.rootFolder,
-        looseTracksLabel = labels.looseTracks,
-        overriddenTrackIds = snapshot.overriddenTrackIds,
-        sortDefault = false,
-    ).firstOrNull { it.id == albumId }
+    ): Album? {
+        // Fast path: narrow 20k-track libraries down to the album's own folder prefix first,
+        // falling back to a full root group only for cross-folder merged albums.
+        val folderPrefix = PathNormalizer.normalizeRelativePath(albumId.substringBefore("#loose"))
+        if (folderPrefix.isNotEmpty()) {
+            val narrowTracks = snapshot.tracks.filter {
+                PathNormalizer.isUnderNormalizedRoot(
+                    PathNormalizer.normalizeRelativePath(it.relativeFolderPath),
+                    folderPrefix,
+                )
+            }
+            if (narrowTracks.isNotEmpty()) {
+                val narrowMatch = LibraryCategoryBuilder.buildAllAlbums(
+                    tracks = narrowTracks,
+                    rootFolder = snapshot.rootFolder,
+                    looseTracksLabel = labels.looseTracks,
+                    overriddenTrackIds = snapshot.overriddenTrackIds,
+                    sortDefault = false,
+                ).firstOrNull { it.id == albumId }
+                if (narrowMatch != null) return narrowMatch
+            }
+        }
+        return LibraryCategoryBuilder.buildAllAlbums(
+            tracks = snapshot.tracks,
+            rootFolder = snapshot.rootFolder,
+            looseTracksLabel = labels.looseTracks,
+            overriddenTrackIds = snapshot.overriddenTrackIds,
+            sortDefault = false,
+        ).firstOrNull { it.id == albumId }
+    }
 
     private fun queueForTrackId(tracks: List<Track>, trackId: Long): AutoResolvedQueue? {
         if (tracks.isEmpty()) return null

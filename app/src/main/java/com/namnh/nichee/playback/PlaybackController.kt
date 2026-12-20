@@ -182,6 +182,7 @@ class PlaybackController internal constructor(
     private var connectJob: Job? = null
     private var backgroundUnbindJob: Job? = null
     private var isUiInForeground: Boolean = true
+    private var catalogJob: Job? = null
     private var queueBuildJob: Job? = null
     private var restoreJob: Job? = null
     private var pendingPlayRequest: PendingPlayRequest? = null
@@ -359,7 +360,8 @@ class PlaybackController internal constructor(
     }
 
     fun updateTrackCatalog(tracks: List<Track>) {
-        scope.launch {
+        catalogJob?.cancel()
+        catalogJob = scope.launch {
             val map = withContext(defaultDispatcher) { tracks.associateBy { it.id } }
             tracksById = map
             catalogVersion++

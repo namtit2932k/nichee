@@ -58,11 +58,33 @@ object PathNormalizer {
      */
     fun normalizeRelativePath(rawRelativePath: String?): String {
         if (rawRelativePath.isNullOrBlank()) return ""
+        if (isAlreadyNormalized(rawRelativePath)) return rawRelativePath
         return rawRelativePath
             .replace('\\', '/')
             .split('/')
             .filter { it.isNotBlank() && it != "." }
             .joinToString("/")
+    }
+
+    private fun isAlreadyNormalized(s: String): Boolean {
+        val len = s.length
+        if (len == 0 || s[0] == '/' || s[len - 1] == '/') return false
+        var segStart = 0
+        var segHasNonWhitespace = false
+        for (i in 0 until len) {
+            val c = s[i]
+            if (c == '\\') return false
+            if (c == '/') {
+                val segLen = i - segStart
+                if (segLen == 0 || !segHasNonWhitespace || (segLen == 1 && s[segStart] == '.')) return false
+                segStart = i + 1
+                segHasNonWhitespace = false
+            } else if (!c.isWhitespace()) {
+                segHasNonWhitespace = true
+            }
+        }
+        val lastLen = len - segStart
+        return lastLen > 0 && segHasNonWhitespace && !(lastLen == 1 && s[segStart] == '.')
     }
 
     /**

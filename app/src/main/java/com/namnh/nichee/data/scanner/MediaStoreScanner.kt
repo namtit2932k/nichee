@@ -106,7 +106,7 @@ class MediaStoreScanner(
                 return@runCatching allSnapshots.size.coerceAtLeast(total)
             }
 
-            val toUpsert = ArrayList<TrackEntity>(BATCH_SIZE)
+            val allToUpsert = ArrayList<TrackEntity>(changedItems.size)
             var processed = 0
             val progressTarget = if (showProgress) total else changedItems.size
             val emitChangedProgress = showProgress || changedItems.size >= SILENT_CHANGE_THRESHOLD
@@ -124,11 +124,7 @@ class MediaStoreScanner(
                             deletedIds.add(oldSnap.id)
                         }
                     }
-                    toUpsert.addAll(entities)
-                    if (toUpsert.size >= BATCH_SIZE) {
-                        trackDao.upsertAll(toUpsert)
-                        toUpsert.clear()
-                    }
+                    allToUpsert.addAll(entities)
                 }
                 processed++
                 if (emitChangedProgress && (processed % PROGRESS_STEP == 0 || processed == changedItems.size)) {
@@ -137,15 +133,13 @@ class MediaStoreScanner(
                 }
             }
 
-            if (toUpsert.isNotEmpty()) {
-                trackDao.upsertAll(toUpsert)
-                toUpsert.clear()
-            }
-
-            if (deletedIds.isNotEmpty()) {
-                deletedIds.distinct().chunked(DELETE_CHUNK_SIZE).forEach { chunk ->
-                    trackDao.deleteByIds(chunk)
-                }
+            if (allToUpsert.isNotEmpty() || deletedIds.isNotEmpty()) {
+                trackDao.applyScanChanges(
+                    upserts = allToUpsert,
+                    deleteIds = deletedIds,
+                    upsertChunkSize = BATCH_SIZE,
+                    deleteChunkSize = DELETE_CHUNK_SIZE,
+                )
             }
 
             val finalCount = trackDao.count()

@@ -34,18 +34,18 @@
 
 ## 3. Micro-benchmark pipeline thuần Kotlin (`PerformanceBaselineBenchmarkTest`)
 
-| Pipeline | 3.500 bài (Trước) | 3.500 bài (Sau) | 20.000 bài (Trước) | 20.000 bài (Sau) | Ghi chú |
+| Pipeline | 3.500 bài (Trước) | 3.500 bài (Sau `T-50`) | 20.000 bài (Trước) | 20.000 bài (Sau `T-50`) | Ghi chú |
 |---|---:|---:|---:|---:|---|
-| `FolderAlbumGrouper.groupAlbums` | `5.36 ms` | _chờ_ | `9.57 ms` | _chờ_ | Chạy O(K·N) trên Main thread khi chọn nhiều thư mục (`resolveSelectedTracks`) → cần chuyển nền (`T-50`). |
-| `FolderAlbumGrouper.buildFolderTree` | `1.83 ms` | _chờ_ | `5.86 ms` | _chờ_ | Tốt. |
-| `FolderExclusionHelper.filterTracks` | `0.54 ms` | _chờ_ | `1.39 ms` | _chờ_ | Rất nhanh nhờ cache theo thư mục. |
-| `LibrarySearchEngine.buildIndex` | `6.42 ms` | _chờ_ | `18.93 ms` | _chờ_ | Chỉ chạy 1 lần mỗi snapshot thư viện. |
-| `LibrarySearchEngine.searchIndex` (có cache) | `0.14 ms` | _chờ_ | `0.10 ms` | _chờ_ | Nhanh hơn `searchCold` **182×** ở mốc 20k bài. |
-| `LibrarySearchEngine.search` (nguội — Android Auto) | `3.97 ms` | _chờ_ | `18.20 ms` | _chờ_ | Chạy 2 lần mỗi truy vấn giọng nói; có thể thoát sớm ở `MAX_TRACKS` (`T-50`). |
-| `ListeningStatsAssembler` (recent + most + summary) | `0.71 ms` | _chờ_ | `1.41 ms` | _chờ_ | Rất nhanh, nên tách nhánh độc lập khỏi `computeContentState` (`H-01`). |
-| `AndroidAutoLibraryTree.getChildren(album)` | `1.44 ms` | _chờ_ | `8.44 ms` | _chờ_ | Nhóm lại toàn bộ 20k bài chỉ để mở 1 album; lọc trước theo thư mục sẽ giảm mạnh (`T-50`). |
-| `AndroidAutoLibraryTree.search` | `3.58 ms` | _chờ_ | `18.64 ms` | _chờ_ | Phụ thuộc `LibrarySearchEngine.search`. |
-| `M3uPlaylistParser.matchEntries` (500 mục) | `1.85 ms` | _chờ_ | `5.94 ms` | _chờ_ | Tốt. |
+| `FolderAlbumGrouper.groupAlbums` | `5.36 ms` | `4.69 ms` | `9.57 ms` | `10.56 ms` | Đã đẩy `openAlbumForTrack` khỏi Main thread + giảm `resolveSelectedTracks` từ O(K·N) xuống O(N). |
+| `FolderAlbumGrouper.buildFolderTree` | `1.83 ms` | `1.62 ms` | `5.86 ms` | **`4.66 ms`** (`-20.5%`) | Đường nhanh không cấp phát trong `PathNormalizer.normalizeRelativePath`. |
+| `FolderExclusionHelper.filterTracks` | `0.54 ms` | `0.45 ms` | `1.39 ms` | `1.48 ms` | Đã tối ưu sẵn nhờ cache theo thư mục. |
+| `LibrarySearchEngine.buildIndex` | `6.42 ms` | **`3.44 ms`** (`-46.4%`) | `18.93 ms` | **`12.79 ms`** (`-32.4%`) | Đường nhanh pure-ASCII bỏ qua NFD/Regex khi không có dấu. |
+| `LibrarySearchEngine.searchIndex` (có cache) | `0.14 ms` | `0.14 ms` | `0.10 ms` | `0.10 ms` | Cực nhanh. |
+| `LibrarySearchEngine.search` (nguội — Android Auto) | `3.97 ms` | **`1.95 ms`** (`-50.9%`) | `18.20 ms` | **`8.50 ms`** (`-53.3%`) | Quét trực tiếp thoát sớm ở `MAX_TRACKS` + ASCII fast-path. |
+| `ListeningStatsAssembler` (recent + most + summary) | `0.71 ms` | `0.84 ms` | `1.41 ms` | `1.52 ms` | Đã tách hoàn toàn khỏi `contentFlow` ở các tab khác (`0` lần chạy thừa ngoài tab `History`). |
+| `AndroidAutoLibraryTree.getChildren(album)` | `1.44 ms` | **`0.34 ms`** (`-76.4%`) | `8.44 ms` | **`1.49 ms`** (`-82.3%`) | Lọc trước theo thư mục album + đường nhanh `PathNormalizer` (**nhanh gấp 5.7×** ở 20k bài). |
+| `AndroidAutoLibraryTree.search` | `3.58 ms` | **`2.01 ms`** (`-43.9%`) | `18.64 ms` | **`7.73 ms`** (`-58.5%`) | Nhanh gấp **2.4×** ở 20k bài. |
+| `M3uPlaylistParser.matchEntries` (500 mục) | `1.85 ms` | `2.07 ms` | `5.94 ms` | `5.97 ms` | Ổn định. |
 
 *(Lưu ý: thời gian trên JVM PC nhanh hơn khoảng 4×–8× so với CPU di động tầm trung, tức `18 ms` JVM ≈ `70–140 ms` trên điện thoại.)*
 

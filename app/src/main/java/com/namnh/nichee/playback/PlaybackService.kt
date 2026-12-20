@@ -208,6 +208,17 @@ class PlaybackService : MediaLibraryService() {
             if (!MediaCallerAccessPolicy.canBrowseLibrary(classifyCaller(session, browser))) {
                 return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
             }
+            if (parentId == AndroidAutoLibraryTree.ROOT_ID) {
+                val rootChildren = AndroidAutoLibraryTree.getChildren(
+                    parentId = parentId,
+                    snapshot = AutoLibrarySnapshot(emptyList(), ""),
+                    labels = autoTreeLabels(),
+                    page = page,
+                    pageSize = pageSize,
+                )
+                val items = ImmutableList.copyOf(rootChildren.map(AndroidAutoMediaItemMapper::toLibraryMediaItem))
+                return@future LibraryResult.ofItemList(items, params)
+            }
             val snapshot = loadAutoLibrarySnapshot()
             val nodes = withContext(Dispatchers.Default) {
                 AndroidAutoLibraryTree.getChildren(
@@ -389,12 +400,14 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
-        val resolvedItems = requested.mapNotNull { item ->
-            if (item.localConfiguration != null) {
-                item
-            } else {
-                val queue = AndroidAutoLibraryTree.resolveQueue(item.mediaId, snapshot, labels)
-                queue?.tracks?.getOrNull(queue.startIndex)?.let(PlaybackMediaItemMapper::toMediaItem)
+        val resolvedItems = withContext(Dispatchers.Default) {
+            requested.mapNotNull { item ->
+                if (item.localConfiguration != null) {
+                    item
+                } else {
+                    val queue = AndroidAutoLibraryTree.resolveQueue(item.mediaId, snapshot, labels)
+                    queue?.tracks?.getOrNull(queue.startIndex)?.let(PlaybackMediaItemMapper::toMediaItem)
+                }
             }
         }
         val safeStart = if (resolvedItems.isEmpty()) 0 else startIndex.coerceIn(0, resolvedItems.lastIndex)

@@ -100,20 +100,57 @@ object LibrarySearchEngine {
     ): LibrarySearchResult {
         val tokens = normalizeForSearch(query).split(WHITESPACE_REGEX).filter { it.isNotBlank() }
         if (tokens.isEmpty()) return LibrarySearchResult(query = query)
-        return searchIndex(
+
+        // Direct scan with early exit avoids building & normalizing a full 20k-track index
+        // for one-shot Android Auto voice/keyboard searches (M15 H-02).
+        val matchedTracks = ArrayList<Track>(minOf(MAX_TRACKS, tracks.size))
+        for (track in tracks) {
+            if (matchesAllTokens(trackSearchBlob(track), tokens)) {
+                matchedTracks.add(track)
+                if (matchedTracks.size >= MAX_TRACKS) break
+            }
+        }
+
+        val allAlbums = FolderAlbumGrouper.groupAlbums(
+            currentFolder = rootFolder,
+            tracks = tracks,
+            looseTracksLabel = looseTracksLabel,
+            overriddenTrackIds = overriddenTrackIds,
+        )
+        val matchedAlbums = ArrayList<Album>(minOf(MAX_ALBUMS, allAlbums.size))
+        for (album in allAlbums) {
+            val blob = normalizeForSearch("${album.title} ${album.artistName} ${album.folderPath}")
+            if (matchesAllTokens(blob, tokens)) {
+                matchedAlbums.add(album)
+                if (matchedAlbums.size >= MAX_ALBUMS) break
+            }
+        }
+        return LibrarySearchResult(
             query = query,
-            index = buildIndex(rootFolder, tracks, looseTracksLabel, overriddenTrackIds),
+            albums = matchedAlbums,
+            tracks = matchedTracks,
         )
     }
 
     internal fun normalizeForSearch(input: String): String {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return ""
+        // Fast path for pure-ASCII text (~90% of library metadata): skips NFD normalization & regex.
+        var pureAscii = true
+        for (i in 0 until trimmed.length) {
+            if (trimmed[i].code >= 128) {
+                pureAscii = false
+                break
+            }
+        }
+        if (pureAscii) {
+            return trimmed.lowercase(java.util.Locale.ROOT)
+        }
         val decomposed = Normalizer.normalize(trimmed, Normalizer.Form.NFD)
         return COMBINING_MARKS_REGEX.replace(decomposed, "")
             .replace('đ', 'd')
             .replace('Đ', 'd')
-            .lowercase()
+            .lowercase(java.util.Locale.ROOT)
     }
 
     private fun trackSearchBlob(track: Track): String =

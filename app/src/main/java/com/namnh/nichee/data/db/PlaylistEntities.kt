@@ -7,6 +7,7 @@ import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "playlists")
@@ -87,4 +88,45 @@ interface PlaylistDao {
 
     @Query("DELETE FROM playlist_tracks WHERE id IN (:entryIds)")
     suspend fun deletePlaylistTracksByIds(entryIds: List<Long>)
+
+    @Transaction
+    suspend fun createPlaylistWithTracks(
+        playlist: PlaylistEntity,
+        buildTracks: (playlistId: Long) -> List<PlaylistTrackEntity>,
+    ): Long {
+        val id = insertPlaylist(playlist)
+        val items = buildTracks(id)
+        if (items.isNotEmpty()) {
+            insertPlaylistTracks(items)
+        }
+        return id
+    }
+
+    @Transaction
+    suspend fun appendTracksAndTouch(
+        playlistId: Long,
+        nowMs: Long,
+        buildTracks: (startPosition: Int) -> List<PlaylistTrackEntity>,
+    ) {
+        val startPos = (getMaxPosition(playlistId) ?: -1) + 1
+        val items = buildTracks(startPos)
+        if (items.isNotEmpty()) {
+            insertPlaylistTracks(items)
+        }
+        touchPlaylist(playlistId, nowMs)
+    }
+
+    @Transaction
+    suspend fun deleteTrackAndTouch(playlistId: Long, entryId: Long, nowMs: Long) {
+        deletePlaylistTrack(entryId)
+        touchPlaylist(playlistId, nowMs)
+    }
+
+    @Transaction
+    suspend fun deleteTracksAndTouch(playlistId: Long, entryIds: List<Long>, nowMs: Long) {
+        entryIds.chunked(500).forEach { chunk ->
+            deletePlaylistTracksByIds(chunk)
+        }
+        touchPlaylist(playlistId, nowMs)
+    }
 }

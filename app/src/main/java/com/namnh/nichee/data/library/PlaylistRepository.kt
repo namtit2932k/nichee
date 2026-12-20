@@ -61,15 +61,14 @@ class PlaylistRepository(
         if (cleanName.isEmpty()) return null
         return withContext(ioDispatcher) {
             val now = System.currentTimeMillis()
-            val playlistId = playlistDao.insertPlaylist(
-                PlaylistEntity(
+            playlistDao.createPlaylistWithTracks(
+                playlist = PlaylistEntity(
                     name = cleanName,
                     createdAtMs = now,
                     updatedAtMs = now,
                 ),
-            )
-            if (initialTracks.isNotEmpty()) {
-                val items = initialTracks.mapIndexed { idx, track ->
+            ) { playlistId ->
+                initialTracks.mapIndexed { idx, track ->
                     PlaylistTrackEntity(
                         playlistId = playlistId,
                         stableKey = track.stableKey,
@@ -79,9 +78,7 @@ class PlaylistRepository(
                         addedAtMs = now,
                     )
                 }
-                playlistDao.insertPlaylistTracks(items)
             }
-            playlistId
         }
     }
 
@@ -103,36 +100,31 @@ class PlaylistRepository(
         if (tracks.isEmpty()) return
         withContext(ioDispatcher) {
             val now = System.currentTimeMillis()
-            val startPos = (playlistDao.getMaxPosition(playlistId) ?: -1) + 1
-            val entities = tracks.mapIndexed { idx, track ->
-                PlaylistTrackEntity(
-                    playlistId = playlistId,
-                    stableKey = track.stableKey,
-                    displayTitle = track.title,
-                    displaySubtitle = track.effectiveArtist,
-                    position = startPos + idx,
-                    addedAtMs = now,
-                )
+            playlistDao.appendTracksAndTouch(playlistId, now) { startPos ->
+                tracks.mapIndexed { idx, track ->
+                    PlaylistTrackEntity(
+                        playlistId = playlistId,
+                        stableKey = track.stableKey,
+                        displayTitle = track.title,
+                        displaySubtitle = track.effectiveArtist,
+                        position = startPos + idx,
+                        addedAtMs = now,
+                    )
+                }
             }
-            playlistDao.insertPlaylistTracks(entities)
-            playlistDao.touchPlaylist(playlistId, now)
         }
     }
 
     suspend fun removePlaylistTrack(playlistId: Long, entryId: Long) {
         withContext(ioDispatcher) {
-            playlistDao.deletePlaylistTrack(entryId)
-            playlistDao.touchPlaylist(playlistId, System.currentTimeMillis())
+            playlistDao.deleteTrackAndTouch(playlistId, entryId, System.currentTimeMillis())
         }
     }
 
     suspend fun removePlaylistTracks(playlistId: Long, entryIds: List<Long>) {
         if (entryIds.isEmpty()) return
         withContext(ioDispatcher) {
-            entryIds.chunked(500).forEach { chunk ->
-                playlistDao.deletePlaylistTracksByIds(chunk)
-            }
-            playlistDao.touchPlaylist(playlistId, System.currentTimeMillis())
+            playlistDao.deleteTracksAndTouch(playlistId, entryIds, System.currentTimeMillis())
         }
     }
 

@@ -304,18 +304,14 @@ class LibraryRepository(
                 updatedAtMs = now,
             )
         }
-        updates.chunked(SQLITE_BIND_CHUNK).forEach { chunk ->
-            metadataOverrideDao.upsertTrackOverrides(chunk)
-        }
+        metadataOverrideDao.upsertTrackOverridesChunked(updates, SQLITE_BIND_CHUNK)
     }
 
     suspend fun resetAlbumMetadata(trackIds: List<Long>) {
         if (trackIds.isEmpty()) return
         val stableKeys = resolveStableKeys(trackIds)
         if (stableKeys.isEmpty()) return
-        stableKeys.chunked(SQLITE_BIND_CHUNK).forEach { chunk ->
-            metadataOverrideDao.deleteTrackOverrides(chunk)
-        }
+        metadataOverrideDao.deleteTrackOverridesChunked(stableKeys, SQLITE_BIND_CHUNK)
     }
 
     private suspend fun resolveStableKeys(trackIds: List<Long>): List<String> {

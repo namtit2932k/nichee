@@ -2,6 +2,7 @@ package com.namnh.nichee.data.db
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -36,6 +37,30 @@ interface TrackDao {
 
     @Query("DELETE FROM tracks WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
+
+    /**
+     * Applies all scanned track upserts and deletions inside a single SQLite transaction so
+     * [observeAll] emits ONCE per scan instead of once per batch (M15 H-02) and CUE physical-to-virtual
+     * replacements can never leave duplicate rows if interrupted.
+     */
+    @Transaction
+    suspend fun applyScanChanges(
+        upserts: List<TrackEntity>,
+        deleteIds: List<Long>,
+        upsertChunkSize: Int = 1_000,
+        deleteChunkSize: Int = 500,
+    ) {
+        if (upserts.isNotEmpty()) {
+            upserts.chunked(upsertChunkSize).forEach { chunk ->
+                upsertAll(chunk)
+            }
+        }
+        if (deleteIds.isNotEmpty()) {
+            deleteIds.distinct().chunked(deleteChunkSize).forEach { chunk ->
+                deleteByIds(chunk)
+            }
+        }
+    }
 
     @Query("SELECT COUNT(*) FROM tracks")
     suspend fun count(): Int

@@ -372,9 +372,16 @@ class LibraryPreferences(
     }
 
     suspend fun savePlaybackSnapshot(snapshot: LastPlaybackSnapshot) {
+        val (windowIds, windowIndex) = trimQueueWindow(
+            queueTrackIds = snapshot.queueTrackIds,
+            currentIndex = snapshot.currentIndex,
+        )
+        val encodedIds = windowIds.joinToString(",")
         playbackStore.edit { prefs ->
-            prefs[KEY_LAST_QUEUE_IDS] = snapshot.queueTrackIds.joinToString(",")
-            prefs[KEY_LAST_QUEUE_INDEX] = snapshot.currentIndex
+            if (prefs[KEY_LAST_QUEUE_IDS] != encodedIds) {
+                prefs[KEY_LAST_QUEUE_IDS] = encodedIds
+            }
+            prefs[KEY_LAST_QUEUE_INDEX] = windowIndex
             prefs[KEY_LAST_POSITION_MS] = snapshot.positionMs
             prefs[KEY_SHUFFLE] = snapshot.shuffleEnabled
             prefs[KEY_REPEAT_MODE] = snapshot.repeatMode
@@ -397,6 +404,28 @@ class LibraryPreferences(
 
     companion object {
         const val DEFAULT_ROOT_FOLDER = "Music"
+        const val MAX_PERSISTED_QUEUE_IDS = 500
+
+        /**
+         * Bounds persisted queue snapshots to a window centered around [currentIndex] so shuffling
+         * a 20,000-track library never serializes ~200 KB to DataStore on every skip or pause (M15 H-02).
+         */
+        internal fun trimQueueWindow(
+            queueTrackIds: List<Long>,
+            currentIndex: Int,
+            maxWindowSize: Int = MAX_PERSISTED_QUEUE_IDS,
+        ): Pair<List<Long>, Int> {
+            if (queueTrackIds.isEmpty()) return emptyList<Long>() to 0
+            val safeIndex = currentIndex.coerceIn(0, queueTrackIds.lastIndex)
+            if (queueTrackIds.size <= maxWindowSize || maxWindowSize <= 0) {
+                return queueTrackIds to safeIndex
+            }
+            val half = maxWindowSize / 2
+            var start = (safeIndex - half).coerceAtLeast(0)
+            val end = (start + maxWindowSize).coerceAtMost(queueTrackIds.size)
+            start = (end - maxWindowSize).coerceAtLeast(0)
+            return queueTrackIds.subList(start, end) to (safeIndex - start)
+        }
 
         private val KEY_ROOT_FOLDER = stringPreferencesKey("root_folder_path")
         private val KEY_TREE_MODE_FOLDERS = stringSetPreferencesKey("tree_mode_folders")
