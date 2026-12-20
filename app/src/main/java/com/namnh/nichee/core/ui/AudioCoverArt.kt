@@ -1,9 +1,15 @@
 package com.namnh.nichee.core.ui
 
+import android.content.ContentUris
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import android.util.Log
+import android.util.Size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,12 +45,18 @@ import coil3.request.Options
 import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Size as CoilSize
+import com.namnh.nichee.domain.FolderCoverMatcher
+import com.namnh.nichee.widget.WidgetArtworkPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import okio.Buffer
 import okio.FileSystem
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
 import kotlin.math.roundToInt
 
 data class AudioCoverArt(
@@ -71,9 +83,15 @@ class AudioCoverArtKeyer : Keyer<AudioCoverArt> {
 }
 
 /**
- * Coil 3 read-only Fetcher that extracts embedded cover art from an audio file URI and persists
- * extracted bytes into Coil's [DiskCache] so subsequent launches and scrolls decode from fast disk
- * cache without re-opening native [MediaMetadataRetriever].
+ * Coil 3 read-only Fetcher resolving album cover art in three tiers and persisting extracted bytes
+ * into Coil's [DiskCache] under the shared album key so subsequent scrolls and launches decode
+ * from disk/RAM cache at 120fps without re-opening native extractors or querying MediaStore:
+ *
+ * 1. Embedded artwork inside the audio container via [MediaMetadataRetriever.getEmbeddedPicture].
+ * 2. System folder/album thumbnail via [android.content.ContentResolver.loadThumbnail] (API 29+,
+ *    zero extra storage permissions).
+ * 3. Explicit folder cover image lookup (`cover.*`, `folder.*`, `front.*`, `*_cover.*`, including
+ *    parent album folder for multi-disc subfolders like `CD1/` or `DISC 01/`) via [FolderCoverMatcher].
  */
 class EmbeddedCoverArtFetcher(
     private val context: Context,
@@ -102,66 +120,38 @@ class EmbeddedCoverArtFetcher(
             }
         }
 
-        // 2. Skip tracks already known to contain no embedded picture (keyed strictly by trackUri).
+        // 2. Skip tracks already known to have neither embedded nor folder artwork.
         if (hasKnownMiss(data.trackUri)) return@withContext null
 
-        val retriever = MediaMetadataRetriever()
         try {
-            retriever.setDataSource(context, Uri.parse(data.trackUri))
-            val bytes = retriever.embeddedPicture
+            val uri = Uri.parse(data.trackUri)
+            val bytes = extractEmbeddedPicture(uri)
+                ?: loadSystemThumbnailBytes(uri)
+                ?: loadFolderCoverBytes(uri)
+
             if (bytes == null || bytes.isEmpty()) {
                 recordMiss(data.trackUri)
                 return@withContext null
             }
 
-            // 3. Persist extracted bytes into Coil's disk cache so future reads skip MediaMetadataRetriever.
-            if (options.diskCachePolicy.writeEnabled && diskCache != null) {
-                val editor = runCatching { diskCache.openEditor(diskKey) }.getOrNull()
-                if (editor != null) {
-                    try {
-                        diskCache.fileSystem.write(editor.data) {
-                            write(bytes)
-                        }
-                        val committed = editor.commitAndOpenSnapshot()
-                        if (committed != null) {
-                            return@withContext SourceFetchResult(
-                                source = ImageSource(
-                                    file = committed.data,
-                                    fileSystem = diskCache.fileSystem,
-                                    diskCacheKey = diskKey,
-                                    closeable = committed,
-                                ),
-                                mimeType = null,
-                                dataSource = DataSource.DISK,
-                            )
-                        }
-                    } catch (e: CancellationException) {
-                        try {
-                            editor.abort()
-                        } catch (_: Exception) {
-                            // Ignore abort errors on cancellation
-                        }
-                        throw e
-                    } catch (_: Exception) {
-                        try {
-                            editor.abort()
-                        } catch (_: Exception) {
-                            // Ignore abort errors
-                        }
-                    }
-                }
-            }
-
-            val buffer = Buffer().write(bytes)
-            SourceFetchResult(
-                source = ImageSource(source = buffer, fileSystem = FileSystem.SYSTEM),
-                mimeType = null,
-                dataSource = DataSource.DISK,
-            )
+            // 3. Persist resolved bytes into Coil's disk cache under the shared album key.
+            persistAndBuildResult(diskKey, bytes)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.d(TAG, "No embedded artwork for ${data.trackUri}: ${e.message}")
+            Log.d(TAG, "No artwork for ${data.trackUri}: ${e.message}")
+            null
+        }
+    }
+
+    private fun extractEmbeddedPicture(uri: Uri): ByteArray? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, uri)
+            retriever.embeddedPicture?.takeIf { it.isNotEmpty() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             null
         } finally {
             try {
@@ -170,6 +160,233 @@ class EmbeddedCoverArtFetcher(
                 // Ignore release errors
             }
         }
+    }
+
+    private fun loadSystemThumbnailBytes(uri: Uri): ByteArray? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val bitmap = try {
+            context.contentResolver.loadThumbnail(
+                uri,
+                Size(FOLDER_ART_TARGET_PX, FOLDER_ART_TARGET_PX),
+                null,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return null
+
+        return try {
+            if (bitmap.width <= 0 || bitmap.height <= 0) return null
+            val out = ByteArrayOutputStream()
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) return null
+            val encoded = out.toByteArray()
+            if (encoded.isNotEmpty()) {
+                Log.d(TAG, "Resolved folder art via loadThumbnail (${bitmap.width}x${bitmap.height}) for $uri")
+                encoded
+            } else {
+                null
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun loadFolderCoverBytes(audioUri: Uri): ByteArray? {
+        val trackFolder = resolveTrackFolder(audioUri) ?: return null
+        val candidateFolders = buildList {
+            if (!FolderCoverMatcher.isHiddenFolderPath(trackFolder)) {
+                add(trackFolder)
+            }
+            FolderCoverMatcher.parentFolderIfDiscSubfolder(trackFolder)?.let { parent ->
+                if (!FolderCoverMatcher.isHiddenFolderPath(parent)) {
+                    add(parent)
+                }
+            }
+        }
+        for (folder in candidateFolders) {
+            val coverSource = resolveFolderCoverSource(folder) ?: continue
+            val bytes = decodeDownsampledJpeg(coverSource)
+            if (bytes != null && bytes.isNotEmpty()) {
+                Log.d(TAG, "Resolved folder art via folder matcher ($folder -> $coverSource)")
+                return bytes
+            }
+        }
+        return null
+    }
+
+    private fun resolveTrackFolder(audioUri: Uri): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val projection = arrayOf(MediaStore.Audio.Media.RELATIVE_PATH)
+            return runCatching {
+                context.contentResolver.query(audioUri, projection, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        cursor.getString(0)?.trim()?.trim('/')?.takeIf { it.isNotEmpty() }
+                    } else {
+                        null
+                    }
+                }
+            }.getOrNull()
+        } else {
+            @Suppress("DEPRECATION")
+            val projection = arrayOf(MediaStore.Audio.Media.DATA)
+            return runCatching {
+                context.contentResolver.query(audioUri, projection, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val path = cursor.getString(0)
+                        if (!path.isNullOrBlank()) File(path).parent else null
+                    } else {
+                        null
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
+    private fun resolveFolderCoverSource(folderKey: String): String? {
+        synchronized(folderCoverCache) {
+            if (folderCoverCache.containsKey(folderKey)) {
+                return folderCoverCache[folderKey]?.takeIf { it.isNotEmpty() }
+            }
+        }
+        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            findFolderCoverViaMediaStore(folderKey)
+        } else {
+            findFolderCoverViaFileSystem(folderKey)
+        }
+        synchronized(folderCoverCache) {
+            folderCoverCache[folderKey] = resolved.orEmpty()
+        }
+        return resolved
+    }
+
+    private fun findFolderCoverViaMediaStore(relativeFolder: String): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val filesUri = MediaStore.Files.getContentUri("external")
+        val projection = arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
+        )
+        val relPathWithSlash = "${relativeFolder.trim('/')}/"
+        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
+        val selectionArgs = arrayOf(relPathWithSlash)
+
+        val candidates = LinkedHashMap<String, Long>()
+        try {
+            context.contentResolver.query(filesUri, projection, selection, selectionArgs, null)?.use { cursor ->
+                val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                val nameIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameIdx) ?: continue
+                    if (FolderCoverMatcher.isSupportedCoverImage(name)) {
+                        candidates.putIfAbsent(name, cursor.getLong(idIdx))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            return null
+        }
+        val winnerName = FolderCoverMatcher.selectBestCoverFile(candidates.keys) ?: return null
+        val winnerId = candidates[winnerName] ?: return null
+        return ContentUris.withAppendedId(filesUri, winnerId).toString()
+    }
+
+    private fun findFolderCoverViaFileSystem(absoluteDirPath: String): String? {
+        val dir = File(absoluteDirPath)
+        if (!dir.isDirectory) return null
+        val names = dir.listFiles()?.mapNotNull { file ->
+            file.name.takeIf { file.isFile && FolderCoverMatcher.isSupportedCoverImage(it) }
+        }.orEmpty()
+        val winnerName = FolderCoverMatcher.selectBestCoverFile(names) ?: return null
+        return File(dir, winnerName).absolutePath
+    }
+
+    private fun openCoverStream(source: String): InputStream? = runCatching {
+        if (source.startsWith("content://")) {
+            context.contentResolver.openInputStream(Uri.parse(source))
+        } else {
+            FileInputStream(File(source))
+        }
+    }.getOrNull()
+
+    private fun decodeDownsampledJpeg(source: String): ByteArray? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        openCoverStream(source)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        val srcW = bounds.outWidth
+        val srcH = bounds.outHeight
+        if (srcW <= 0 || srcH <= 0) return null
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = WidgetArtworkPolicy.computeInSampleSize(srcW, srcH, FOLDER_ART_MAX_PX)
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val sampled = openCoverStream(source)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
+            ?: return null
+
+        val (targetW, targetH) = WidgetArtworkPolicy.computeTargetDimensions(
+            srcWidth = sampled.width,
+            srcHeight = sampled.height,
+            maxDimensionPx = FOLDER_ART_MAX_PX,
+        )
+        val scaled = if (sampled.width != targetW || sampled.height != targetH) {
+            Bitmap.createScaledBitmap(sampled, targetW, targetH, true).also { sampled.recycle() }
+        } else {
+            sampled
+        }
+        return try {
+            val out = ByteArrayOutputStream()
+            if (!scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) return null
+            out.toByteArray()
+        } finally {
+            scaled.recycle()
+        }
+    }
+
+    private fun persistAndBuildResult(diskKey: String, bytes: ByteArray): FetchResult {
+        val cache = diskCache
+        if (options.diskCachePolicy.writeEnabled && cache != null) {
+            val editor = runCatching { cache.openEditor(diskKey) }.getOrNull()
+            if (editor != null) {
+                try {
+                    cache.fileSystem.write(editor.data) {
+                        write(bytes)
+                    }
+                    val committed = editor.commitAndOpenSnapshot()
+                    if (committed != null) {
+                        return SourceFetchResult(
+                            source = ImageSource(
+                                file = committed.data,
+                                fileSystem = cache.fileSystem,
+                                diskCacheKey = diskKey,
+                                closeable = committed,
+                            ),
+                            mimeType = null,
+                            dataSource = DataSource.DISK,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    try {
+                        editor.abort()
+                    } catch (_: Exception) {
+                        // Ignore abort errors on cancellation
+                    }
+                    throw e
+                } catch (_: Exception) {
+                    try {
+                        editor.abort()
+                    } catch (_: Exception) {
+                        // Ignore abort errors
+                    }
+                }
+            }
+        }
+
+        val buffer = Buffer().write(bytes)
+        return SourceFetchResult(
+            source = ImageSource(source = buffer, fileSystem = FileSystem.SYSTEM),
+            mimeType = null,
+            dataSource = DataSource.DISK,
+        )
     }
 
     class Factory(
@@ -190,6 +407,10 @@ class EmbeddedCoverArtFetcher(
     companion object {
         private const val TAG = "EmbeddedCoverArtFetcher"
         private const val MAX_MISS_CACHE_SIZE = 1024
+        private const val MAX_FOLDER_CACHE_SIZE = 512
+        private const val FOLDER_ART_TARGET_PX = 640
+        private const val FOLDER_ART_MAX_PX = 768
+        private const val JPEG_QUALITY = 90
 
         @OptIn(ExperimentalCoroutinesApi::class)
         private val retrieverDispatcher = Dispatchers.IO.limitedParallelism(3)
@@ -199,6 +420,11 @@ class EmbeddedCoverArtFetcher(
                 size > MAX_MISS_CACHE_SIZE
         }
 
+        private val folderCoverCache = object : LinkedHashMap<String, String>(128, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+                size > MAX_FOLDER_CACHE_SIZE
+        }
+
         private fun hasKnownMiss(trackUri: String): Boolean = synchronized(noArtworkCache) {
             noArtworkCache.containsKey(trackUri)
         }
@@ -206,6 +432,15 @@ class EmbeddedCoverArtFetcher(
         private fun recordMiss(trackUri: String) {
             synchronized(noArtworkCache) {
                 noArtworkCache[trackUri] = true
+            }
+        }
+
+        fun clearNegativeCaches() {
+            synchronized(noArtworkCache) {
+                noArtworkCache.clear()
+            }
+            synchronized(folderCoverCache) {
+                folderCoverCache.clear()
             }
         }
     }

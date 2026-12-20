@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.namnh.nichee.core.model.ScanProgress
 import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.LibraryPreferences
+import com.namnh.nichee.core.ui.EmbeddedCoverArtFetcher
 import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.data.scanner.PathNormalizer
@@ -150,6 +151,7 @@ class SettingsViewModel(
     }
 
     fun rescanLibrary() {
+        EmbeddedCoverArtFetcher.clearNegativeCaches()
         viewModelScope.launch { libraryRepository.scanLibrary(force = true) }
     }
 

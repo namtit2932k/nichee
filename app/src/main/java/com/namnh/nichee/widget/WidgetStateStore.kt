@@ -11,7 +11,9 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.util.LruCache
+import android.util.Size
 import kotlin.math.max
 import kotlin.math.min
 
@@ -110,8 +112,12 @@ object WidgetArtworkLoader {
         synchronized(cache) {
             cache.get(contentUri)?.takeIf { !it.isRecycled }?.let { return it }
         }
-        val rawBytes = extractEmbeddedArtBytes(context, contentUri) ?: return null
-        val decoded = decodeDownsampledSquare(rawBytes, maxDimensionPx) ?: return null
+        val rawBytes = extractEmbeddedArtBytes(context, contentUri)
+        val decoded = if (rawBytes != null) {
+            decodeDownsampledSquare(rawBytes, maxDimensionPx)
+        } else {
+            loadSystemThumbnailSquare(context, contentUri, maxDimensionPx)
+        } ?: return null
         val rounded = roundBitmapCorners(decoded, radiusPx = (maxDimensionPx * 0.16f))
         if (rounded !== decoded) {
             decoded.recycle()
@@ -138,6 +144,24 @@ object WidgetArtworkLoader {
         }
     }
 
+    private fun loadSystemThumbnailSquare(
+        context: Context,
+        contentUri: String,
+        maxDimensionPx: Int,
+    ): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val thumb = try {
+            context.applicationContext.contentResolver.loadThumbnail(
+                Uri.parse(contentUri),
+                Size(maxDimensionPx, maxDimensionPx),
+                null,
+            )
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return centerCropAndScale(thumb, maxDimensionPx)
+    }
+
     private fun decodeDownsampledSquare(bytes: ByteArray, maxDimensionPx: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -150,13 +174,17 @@ object WidgetArtworkLoader {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val sampled = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
-        val side = min(sampled.width, sampled.height)
-        val xOffset = (sampled.width - side) / 2
-        val yOffset = (sampled.height - side) / 2
-        val cropped = if (sampled.width != sampled.height) {
-            Bitmap.createBitmap(sampled, xOffset, yOffset, side, side).also { sampled.recycle() }
+        return centerCropAndScale(sampled, maxDimensionPx)
+    }
+
+    private fun centerCropAndScale(source: Bitmap, maxDimensionPx: Int): Bitmap {
+        val side = min(source.width, source.height)
+        val xOffset = (source.width - side) / 2
+        val yOffset = (source.height - side) / 2
+        val cropped = if (source.width != source.height) {
+            Bitmap.createBitmap(source, xOffset, yOffset, side, side).also { source.recycle() }
         } else {
-            sampled
+            source
         }
         val (targetW, targetH) = WidgetArtworkPolicy.computeTargetDimensions(
             srcWidth = cropped.width,

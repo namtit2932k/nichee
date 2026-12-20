@@ -1,4 +1,12 @@
 # Changelog
+## v1.8.1 (2026-12-20)
+- **Hỗ trợ Ảnh bìa thư mục (`M13 / T-36`, `D-13`, không xin thêm quyền):**
+  - Mở rộng `EmbeddedCoverArtFetcher` thành chuỗi tải ảnh bìa chỉ đọc 3 tầng: (1) ảnh nhúng trong tệp nhạc (`MediaMetadataRetriever`), (2) ảnh bìa thư mục qua `ContentResolver.loadThumbnail` (API 29+, chạy trong `MediaProvider` không cần thêm quyền `READ_MEDIA_IMAGES`), và (3) bộ khớp tên `FolderCoverMatcher` thuần Kotlin (`cover.*` → `folder.*` → `front.*` → `album*.*` → `artwork/jacket.*` → `*_cover.*`/`*_front.*` → ảnh duy nhất hợp lệ, luôn loại trừ tệp ẩn và thư mục `.thumbnails`).
+  - Hỗ trợ tự động tìm ảnh bìa ở thư mục album cha cho các album nhiều đĩa (`CD1`, `DISC 01`, `Disc 2`, ...) dựa trên quy tắc gộp đĩa sẵn có.
+  - Tự động thu gọn ảnh bìa thư mục dung lượng lớn (tối đa `768 px`, JPEG chất lượng 90) và lưu vào Coil `DiskCache` theo khóa chung của album kèm bộ nhớ đệm LRU theo thư mục, giữ cuộn danh sách mượt 120fps; bấm *Quét lại thư viện* tự làm mới bộ nhớ đệm để nhận ngay ảnh bìa mới thêm.
+  - Bổ sung fallback `loadThumbnail` (`<= 144×144 px`) trong `WidgetArtworkLoader` giúp Widget màn hình chính hiển thị được ảnh bìa thư mục cho album không có ảnh nhúng.
+- **Kiểm chứng:** 157/157 unit test đạt (thêm `FolderCoverMatcherTest` phủ thứ tự ưu tiên tên ảnh, tie-break định dạng, loại bỏ tệp ẩn/`.thumbnails` và suy luận thư mục cha cho album nhiều đĩa), 0 cảnh báo biên dịch, `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh trực tiếp cài đặt và cuộn mượt thư viện thực tế 3.531 bài trên thiết bị thật với 0 lỗi `AndroidRuntime` (APK release `3.31 MB`).
+
 ## v1.8.0 (2026-12-20)
 - **Hỗ trợ Album 1 tệp FLAC + `.cue` (`M13 / T-35`, Room `v7`):**
   - Thêm bộ phân tích `CueSheetParser` thuần Kotlin hỗ trợ đọc theo thứ tự ưu tiên: thẻ `CUESHEET` nhúng trong Vorbis Comment của tệp FLAC, tệp `.cue` đặt cạnh tệp nhạc qua `MediaStore.Files` (không xin thêm quyền mới), và khối nhị phân `METADATA_BLOCK_CUESHEET` (block type 5, RFC 9639) của FLAC.
