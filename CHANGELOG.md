@@ -1,5 +1,9 @@
 # Changelog
 ## Unreleased (`M15` — Audit hiệu năng, bảo mật & code sạch)
+- **Hoàn tất `M15 / T-54` (Tách `PlaybackService` có chọn lọc theo trách nhiệm):**
+  - Tách `PlaybackService.kt` (`1.175 → 597` dòng) thành 3 thành phần độc lập rõ ranh giới: `PlaybackSleepTimerBridge` (vòng lặp đếm ngược không đánh thức, fade-out 5 giây, bypass USB DAC và dừng cuối bài), `PlaybackHistoryBridge` (mốc 15 giây, flush khi tạm dừng và đồng bộ live listening session) và `PlaybackLibraryCallback` (toàn bộ `MediaLibrarySession.Callback`, kiểm soát quyền `S-02` và duyệt/tìm kiếm Android Auto).
+  - Bổ sung 7 unit test coroutine mới (`PlaybackSleepTimerBridgeTest` + `PlaybackHistoryBridgeTest`) phủ chặt vòng lặp hẹn giờ, bypass DAC, hủy giữa chừng fade, dừng cuối bài, mốc 15 giây và Repeat One.
+  - **Kiểm chứng:** `ktlintCheck` xanh 100%, `194/194` unit test pass, `lintDebug` & `lintVitalRelease` 0 lỗi, APK release giữ nguyên **`3,571,752 bytes`** (tăng `0 byte`), xác minh trực tiếp MediaSession hoạt động sạch trên thiết bị thật (`0` crash).
 - **Hoàn tất `M15 / T-53` (Chuẩn hóa Format `.editorconfig` + `ktlint`, Lint `UnusedResources` & CI Gate, `D-16`):**
   - Thêm `.editorconfig` chuẩn hóa Kotlin/Compose (4 spaces, LF, `max_line_length = 120`, `ktlint_code_style = android_studio`, cho phép trailing comma & tên `@Composable` PascalCase, cấm wildcard import), tích hợp `org.jlleitschuh.gradle.ktlint` (`15.0.1`), bật cảnh báo `UnusedResources` của Android Lint và bổ sung `ktlintCheck` vào GitHub Actions CI (`9c7a1f9`).
   - Áp dụng **1 commit format thuần** (`97a1ba6`) trên toàn bộ source/test không thay đổi logic, đồng thời sửa lỗi lệch thụt lề tồn đọng trong `BrowserScreen.kt`.

@@ -5,38 +5,26 @@ import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.SessionCommand
-import androidx.media3.session.SessionError
-import androidx.media3.session.SessionResult
-import com.google.common.collect.ImmutableList
-import com.google.common.util.concurrent.ListenableFuture
 import com.namnh.nichee.R
 import com.namnh.nichee.app.MainActivity
 import com.namnh.nichee.app.NicheeApplication
 import com.namnh.nichee.data.library.LastPlaybackSnapshot
 import com.namnh.nichee.data.library.ReplayGainMode
-import com.namnh.nichee.domain.AndroidAutoLibraryTree
 import com.namnh.nichee.domain.AutoLibrarySnapshot
 import com.namnh.nichee.domain.AutoTreeLabels
-import com.namnh.nichee.domain.PlayCommitEvent
-import com.namnh.nichee.domain.PlayHistoryTracker
 import com.namnh.nichee.domain.SleepTimerEngine
-import com.namnh.nichee.domain.SleepTimerMode
-import com.namnh.nichee.domain.SleepTimerState
 import com.namnh.nichee.widget.NicheeMusicWidgetProvider
 import com.namnh.nichee.widget.WidgetStateStore
 import kotlinx.coroutines.CancellationException
@@ -48,15 +36,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
  * Foreground media playback & browse service powered by Media3 [MediaLibraryService].
- * Supports Android Auto / external MediaBrowser browsing & voice search, keeps foreground alive
- * briefly when paused (~10 min per Android 17 guidance), applies ReplayGain via player volume,
- * and aligns AudioSink float/integer PCM mode with Android 14+ USB DAC mixer attributes.
+ * Delegates external browsing/access gating to [PlaybackLibraryCallback], sleep timer countdown &
+ * fade-out to [PlaybackSleepTimerBridge], and listening history tracking to [PlaybackHistoryBridge].
  */
 class PlaybackService : MediaLibraryService() {
 
@@ -64,16 +50,14 @@ class PlaybackService : MediaLibraryService() {
     private var player: ExoPlayer? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var recreateCoordinator: PlayerRecreateCoordinator<ExoPlayer, MediaItem>
+    private lateinit var sleepTimerBridge: PlaybackSleepTimerBridge
+    private lateinit var historyBridge: PlaybackHistoryBridge
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pauseTimeoutJob: Job? = null
     private var btAutoResumeJob: Job? = null
     private var snapshotPersistJob: Job? = null
     private var outputRefreshJob: Job? = null
-    private var sleepTimerJob: Job? = null
-    private var playHistoryJob: Job? = null
-    private val playHistoryTracker = PlayHistoryTracker()
-    private var currentSleepFadeMultiplier: Float = 1.0f
     private var cachedSnapshotQueueIds: List<Long> = emptyList()
     private var cachedSnapshotFirstId: Long = -1L
     private var cachedSnapshotLastId: Long = -1L
@@ -104,238 +88,127 @@ class PlaybackService : MediaLibraryService() {
     }
 
     @OptIn(UnstableApi::class)
-    private fun classifyCaller(session: MediaSession, controller: MediaSession.ControllerInfo): MediaCallerTrust =
-        MediaCallerAccessPolicy.classifyCaller(
-            callerUid = controller.uid,
-            myUid = Process.myUid(),
-            isMediaNotificationController = session.isMediaNotificationController(controller),
-            isAutomotiveController = session.isAutomotiveController(controller),
-            isAutoCompanionController = session.isAutoCompanionController(controller),
-            isPlatformTrusted = controller.isTrusted,
+    override fun onCreate() {
+        super.onCreate()
+        audioOutputInspector = AudioOutputInspector(this)
+        audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+        audioManager.registerAudioDeviceCallback(audioDeviceCallback, mainHandler)
+
+        val container = (application as NicheeApplication).container
+        sleepTimerBridge = PlaybackSleepTimerBridge(
+            sleepTimerController = sleepTimerController,
+            scope = serviceScope,
+            isOriginalQualityBypassActive = {
+                lastAudioOutputInfo?.isOriginalQualityBypassActive(currentBitPerfect) == true
+            },
+            onFadeMultiplierChanged = { applyCurrentTrackReplayGain() },
+            onPausePlayback = { player?.pause() },
+        )
+        historyBridge = PlaybackHistoryBridge(
+            scope = serviceScope,
+            nowElapsedMs = { SystemClock.elapsedRealtime() },
+            nowWallMs = { System.currentTimeMillis() },
+            onCommitEvent = { event ->
+                container.playHistoryRepository.commitEventAsync(container.appScope, event)
+            },
+            onLiveSessionChanged = { liveSession ->
+                container.playHistoryRepository.updateLiveSession(liveSession)
+            },
         )
 
-    private val mediaSessionCallback = object : MediaLibrarySession.Callback {
-        @OptIn(UnstableApi::class)
-        override fun onConnect(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-        ): MediaSession.ConnectionResult {
-            val trust = classifyCaller(session, controller)
-            val sessionCommands = when (trust) {
-                MediaCallerTrust.SELF ->
-                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
-                        .buildUpon()
-                        .add(SessionCommand(COMMAND_WIDGET_RESUME_LAST, Bundle.EMPTY))
-                        .build()
+        recreateCoordinator = PlayerRecreateCoordinator(
+            adapter = createRecreateAdapter(),
+            postToMain = { runnable -> mainHandler.post(runnable) },
+            initialFloatOutputEnabled = true,
+        )
 
-                MediaCallerTrust.TRUSTED_SYSTEM_OR_AUTO ->
-                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+        val exoPlayer = buildConfiguredPlayer(enableFloatOutput = true)
+        player = exoPlayer
+        recreateCoordinator.activePlayer = exoPlayer
 
-                // Untrusted external callers keep basic transport controls without library browse access (S-02).
-                MediaCallerTrust.UNTRUSTED ->
-                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
-            }
-            return MediaSession.ConnectionResult.accept(
-                sessionCommands,
-                MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS,
-            )
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
+        val sessionActivityPendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
-        @OptIn(UnstableApi::class)
-        override fun onCustomCommand(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            customCommand: SessionCommand,
-            args: Bundle,
-        ): ListenableFuture<SessionResult> {
-            if (customCommand.customAction == COMMAND_WIDGET_RESUME_LAST) {
-                val trust = classifyCaller(session, controller)
-                if (!MediaCallerAccessPolicy.canUseInternalWidgetCommands(trust)) {
-                    return serviceScope.future { SessionResult(SessionError.ERROR_PERMISSION_DENIED) }
+        val libraryCallback = PlaybackLibraryCallback(
+            scope = serviceScope,
+            labelsProvider = ::autoTreeLabels,
+            loadAutoLibrarySnapshot = ::loadAutoLibrarySnapshot,
+            onWidgetResumeLast = ::resumeLastSessionIfEmpty,
+            onPlaybackResumptionRequest = ::resolvePlaybackResumptionItems,
+        )
+        mediaSession = MediaLibrarySession.Builder(this, exoPlayer, libraryCallback)
+            .setSessionActivity(sessionActivityPendingIntent)
+            .build()
+
+        val prefs = container.libraryPreferences
+        serviceScope.launch {
+            combine(
+                prefs.replayGainMode,
+                prefs.bitPerfectEnabled,
+                prefs.bluetoothAutoResumeEnabled,
+            ) { rgMode, bitPerfect, btAutoResume ->
+                ServiceAudioPrefs(rgMode, bitPerfect, btAutoResume)
+            }.collect { (rgMode, bitPerfect, btAutoResume) ->
+                val bitPerfectChanged = currentBitPerfect != bitPerfect
+                if (!bitPerfect) {
+                    recreateCoordinator.resetIntegerOutputFallback()
                 }
-                return serviceScope.future {
-                    resumeLastSessionIfEmpty()
-                    SessionResult(SessionResult.RESULT_SUCCESS)
-                }
+                currentReplayGainMode = rgMode
+                currentBitPerfect = bitPerfect
+                currentBluetoothAutoResume = btAutoResume
+                refreshAudioOutputAndAlignSink(recreateOnMixerChange = bitPerfectChanged)
             }
-            return super.onCustomCommand(session, controller, customCommand, args)
+        }
+        // Load persisted EQ once at service startup if UI hasn't already pushed a live config;
+        // live EQ changes are driven directly via the shared AppContainer.equalizerSinkController.
+        serviceScope.launch {
+            val persistedEq = prefs.equalizerConfig.first()
+            equalizerSinkController.updateConfigIfUninitialized(persistedEq)
         }
 
-        @OptIn(UnstableApi::class)
-        override fun onPlaybackResumption(
-            mediaSession: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            isForPlayback: Boolean,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = serviceScope.future {
-            resolvePlaybackResumptionItems()
-        }
+        // Observe sleep timer inside the service so countdown + fade-out keep running when UI is closed.
+        sleepTimerBridge.startObserving()
 
-        @OptIn(UnstableApi::class)
-        override fun onGetLibraryRoot(
-            session: MediaLibrarySession,
-            browser: MediaSession.ControllerInfo,
-            params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<MediaItem>> = serviceScope.future {
-            if (!MediaCallerAccessPolicy.canBrowseLibrary(classifyCaller(session, browser))) {
-                return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
-            }
-            val labels = autoTreeLabels()
-            val rootNode = if (params?.isRecent == true) {
-                AndroidAutoLibraryTree.getChildren(
-                    parentId = AndroidAutoLibraryTree.ROOT_ID,
-                    snapshot = AutoLibrarySnapshot(emptyList(), ""),
-                    labels = labels,
-                ).first { it.mediaId == AndroidAutoLibraryTree.RECENT_ID }
-            } else {
-                AndroidAutoLibraryTree.rootNode(labels)
-            }
-            val resultParams = LibraryParams.Builder()
-                .setExtras(AndroidAutoMediaItemMapper.rootExtras())
-                .build()
-            LibraryResult.ofItem(AndroidAutoMediaItemMapper.toLibraryMediaItem(rootNode), resultParams)
-        }
+        lastActiveRouteType = refreshAudioOutputAndAlignSink().routeType
+    }
 
-        @OptIn(UnstableApi::class)
-        override fun onGetChildren(
-            session: MediaLibrarySession,
-            browser: MediaSession.ControllerInfo,
-            parentId: String,
-            page: Int,
-            pageSize: Int,
-            params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = serviceScope.future {
-            if (!MediaCallerAccessPolicy.canBrowseLibrary(classifyCaller(session, browser))) {
-                return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
-            }
-            if (parentId == AndroidAutoLibraryTree.ROOT_ID) {
-                val rootChildren = AndroidAutoLibraryTree.getChildren(
-                    parentId = parentId,
-                    snapshot = AutoLibrarySnapshot(emptyList(), ""),
-                    labels = autoTreeLabels(),
-                    page = page,
-                    pageSize = pageSize,
-                )
-                val items = ImmutableList.copyOf(rootChildren.map(AndroidAutoMediaItemMapper::toLibraryMediaItem))
-                return@future LibraryResult.ofItemList(items, params)
-            }
-            val snapshot = loadAutoLibrarySnapshot()
-            val nodes = withContext(Dispatchers.Default) {
-                AndroidAutoLibraryTree.getChildren(
-                    parentId = parentId,
-                    snapshot = snapshot,
-                    labels = autoTreeLabels(),
-                    page = page,
-                    pageSize = pageSize,
-                )
-            }
-            val items = ImmutableList.copyOf(nodes.map(AndroidAutoMediaItemMapper::toLibraryMediaItem))
-            LibraryResult.ofItemList(items, params)
-        }
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
 
-        @OptIn(UnstableApi::class)
-        override fun onGetItem(
-            session: MediaLibrarySession,
-            browser: MediaSession.ControllerInfo,
-            mediaId: String,
-        ): ListenableFuture<LibraryResult<MediaItem>> = serviceScope.future {
-            if (!MediaCallerAccessPolicy.canBrowseLibrary(classifyCaller(session, browser))) {
-                return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
-            }
-            val snapshot = loadAutoLibrarySnapshot()
-            val node = withContext(Dispatchers.Default) {
-                AndroidAutoLibraryTree.getItem(mediaId, snapshot, autoTreeLabels())
-            }
-            if (node == null) {
-                LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
-            } else {
-                LibraryResult.ofItem(AndroidAutoMediaItemMapper.toLibraryMediaItem(node), null)
-            }
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val activePlayer = player
+        if (activePlayer == null || !activePlayer.playWhenReady || activePlayer.mediaItemCount == 0) {
+            stopSelf()
         }
+    }
 
-        @OptIn(UnstableApi::class)
-        override fun onSearch(
-            session: MediaLibrarySession,
-            browser: MediaSession.ControllerInfo,
-            query: String,
-            params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<Void>> = serviceScope.future {
-            if (!MediaCallerAccessPolicy.canBrowseLibrary(classifyCaller(session, browser))) {
-                return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
-            }
-            val snapshot = loadAutoLibrarySnapshot()
-            val matches = withContext(Dispatchers.Default) {
-                AndroidAutoLibraryTree.search(query, snapshot, autoTreeLabels())
-            }
-            session.notifySearchResultChanged(browser, query, matches.size, params)
-            LibraryResult.ofVoid()
-        }
-
-        @OptIn(UnstableApi::class)
-        override fun onGetSearchResult(
-            session: MediaLibrarySession,
-            browser: MediaSession.ControllerInfo,
-            query: String,
-            page: Int,
-            pageSize: Int,
-            params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = serviceScope.future {
-            if (!MediaCallerAccessPolicy.canBrowseLibrary(classifyCaller(session, browser))) {
-                return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
-            }
-            val snapshot = loadAutoLibrarySnapshot()
-            val nodes = withContext(Dispatchers.Default) {
-                AndroidAutoLibraryTree.search(query, snapshot, autoTreeLabels(), page, pageSize)
-            }
-            val items = ImmutableList.copyOf(nodes.map(AndroidAutoMediaItemMapper::toLibraryMediaItem))
-            LibraryResult.ofItemList(items, params)
-        }
-
-        @OptIn(UnstableApi::class)
-        override fun onSetMediaItems(
-            mediaSession: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            mediaItems: MutableList<MediaItem>,
-            startIndex: Int,
-            startPositionMs: Long,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            val trust = classifyCaller(mediaSession, controller)
-            // Only the app's own PlaybackController may supply direct playable URIs; external
-            // callers must resolve strictly through our local library tree (prevents arbitrary URI injection).
-            if (MediaCallerAccessPolicy.canPassDirectMediaUris(trust) &&
-                mediaItems.all { it.localConfiguration != null }
-            ) {
-                return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
-            }
-            if (!MediaCallerAccessPolicy.canBrowseLibrary(trust)) {
-                return serviceScope.future {
-                    MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0L)
-                }
-            }
-            return serviceScope.future {
-                resolveExternalMediaItems(mediaItems, startIndex, startPositionMs)
-            }
-        }
-
-        @OptIn(UnstableApi::class)
-        override fun onAddMediaItems(
-            mediaSession: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            mediaItems: MutableList<MediaItem>,
-        ): ListenableFuture<MutableList<MediaItem>> {
-            val trust = classifyCaller(mediaSession, controller)
-            if (MediaCallerAccessPolicy.canPassDirectMediaUris(trust) &&
-                mediaItems.all { it.localConfiguration != null }
-            ) {
-                return super.onAddMediaItems(mediaSession, controller, mediaItems)
-            }
-            if (!MediaCallerAccessPolicy.canBrowseLibrary(trust)) {
-                return serviceScope.future { mutableListOf() }
-            }
-            return serviceScope.future {
-                val resolved = resolveExternalMediaItems(mediaItems, 0, 0L)
-                resolved.mediaItems.toMutableList()
-            }
-        }
+    override fun onDestroy() {
+        recreateCoordinator.cancel()
+        snapshotPersistJob?.cancel()
+        outputRefreshJob?.cancel()
+        persistPlaybackSnapshot(immediate = true)
+        syncWidget(isPlayingOverride = false)
+        pauseTimeoutJob?.cancel()
+        btAutoResumeJob?.cancel()
+        sleepTimerBridge.stop()
+        historyBridge.cancel()
+        historyBridge.onPlaybackPaused()
+        audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
+        val activePlayer = player
+        player = null
+        recreateCoordinator.activePlayer = null
+        activePlayer?.removeListener(playerListener)
+        activePlayer?.release()
+        mediaSession?.release()
+        mediaSession = null
+        serviceScope.cancel()
+        super.onDestroy()
     }
 
     private fun autoTreeLabels(): AutoTreeLabels = AutoTreeLabels(
@@ -366,158 +239,6 @@ class PlaybackService : MediaLibraryService() {
                 playHistory = history,
             )
         }
-    }
-
-    @OptIn(UnstableApi::class)
-    private suspend fun resolveExternalMediaItems(
-        requested: List<MediaItem>,
-        startIndex: Int,
-        startPositionMs: Long,
-    ): MediaSession.MediaItemsWithStartPosition {
-        val snapshot = loadAutoLibrarySnapshot()
-        val labels = autoTreeLabels()
-
-        // Single playable item selected in Android Auto -> expand its surrounding album/playlist/folder queue.
-        if (requested.size == 1 && requested[0].localConfiguration == null) {
-            val single = requested[0]
-            val queue = withContext(Dispatchers.Default) {
-                val query = single.requestMetadata.searchQuery
-                if (!query.isNullOrBlank()) {
-                    val matches = AndroidAutoLibraryTree.search(query, snapshot, labels)
-                    val matchedTracks = matches.mapNotNull { it.track }
-                    if (matchedTracks.isNotEmpty()) {
-                        com.namnh.nichee.domain.AutoResolvedQueue(matchedTracks, 0)
-                    } else {
-                        null
-                    }
-                } else {
-                    AndroidAutoLibraryTree.resolveQueue(single.mediaId, snapshot, labels)
-                }
-            }
-            if (queue != null && queue.tracks.isNotEmpty()) {
-                return MediaSession.MediaItemsWithStartPosition(
-                    queue.tracks.map(PlaybackMediaItemMapper::toMediaItem),
-                    queue.startIndex.coerceIn(0, queue.tracks.lastIndex),
-                    startPositionMs.coerceAtLeast(0L),
-                )
-            }
-        }
-
-        val resolvedItems = withContext(Dispatchers.Default) {
-            requested.mapNotNull { item ->
-                if (item.localConfiguration != null) {
-                    item
-                } else {
-                    val queue = AndroidAutoLibraryTree.resolveQueue(item.mediaId, snapshot, labels)
-                    queue?.tracks?.getOrNull(queue.startIndex)?.let(PlaybackMediaItemMapper::toMediaItem)
-                }
-            }
-        }
-        val safeStart = if (resolvedItems.isEmpty()) 0 else startIndex.coerceIn(0, resolvedItems.lastIndex)
-        return MediaSession.MediaItemsWithStartPosition(
-            resolvedItems,
-            safeStart,
-            startPositionMs.coerceAtLeast(0L),
-        )
-    }
-
-    @OptIn(UnstableApi::class)
-    override fun onCreate() {
-        super.onCreate()
-        audioOutputInspector = AudioOutputInspector(this)
-        audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-        audioManager.registerAudioDeviceCallback(audioDeviceCallback, mainHandler)
-
-        recreateCoordinator = PlayerRecreateCoordinator(
-            adapter = createRecreateAdapter(),
-            postToMain = { runnable -> mainHandler.post(runnable) },
-            initialFloatOutputEnabled = true,
-        )
-
-        val exoPlayer = buildConfiguredPlayer(enableFloatOutput = true)
-        player = exoPlayer
-        recreateCoordinator.activePlayer = exoPlayer
-
-        val launchIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val sessionActivityPendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        mediaSession = MediaLibrarySession.Builder(this, exoPlayer, mediaSessionCallback)
-            .setSessionActivity(sessionActivityPendingIntent)
-            .build()
-
-        val prefs = (application as NicheeApplication).container.libraryPreferences
-        serviceScope.launch {
-            combine(
-                prefs.replayGainMode,
-                prefs.bitPerfectEnabled,
-                prefs.bluetoothAutoResumeEnabled,
-            ) { rgMode, bitPerfect, btAutoResume ->
-                ServiceAudioPrefs(rgMode, bitPerfect, btAutoResume)
-            }.collect { (rgMode, bitPerfect, btAutoResume) ->
-                val bitPerfectChanged = currentBitPerfect != bitPerfect
-                if (!bitPerfect) {
-                    recreateCoordinator.resetIntegerOutputFallback()
-                }
-                currentReplayGainMode = rgMode
-                currentBitPerfect = bitPerfect
-                currentBluetoothAutoResume = btAutoResume
-                refreshAudioOutputAndAlignSink(recreateOnMixerChange = bitPerfectChanged)
-            }
-        }
-        // Load persisted EQ once at service startup if UI hasn't already pushed a live config;
-        // live EQ changes are driven directly via the shared AppContainer.equalizerSinkController.
-        serviceScope.launch {
-            val persistedEq = prefs.equalizerConfig.first()
-            equalizerSinkController.updateConfigIfUninitialized(persistedEq)
-        }
-
-        // Observe sleep timer inside the service so countdown + fade-out keep running when UI is closed.
-        serviceScope.launch {
-            sleepTimerController.state.collect { timerState ->
-                handleSleepTimerStateChanged(timerState)
-            }
-        }
-
-        lastActiveRouteType = refreshAudioOutputAndAlignSink().routeType
-    }
-
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
-
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        val activePlayer = player
-        if (activePlayer == null || !activePlayer.playWhenReady || activePlayer.mediaItemCount == 0) {
-            stopSelf()
-        }
-    }
-
-    override fun onDestroy() {
-        recreateCoordinator.cancel()
-        snapshotPersistJob?.cancel()
-        outputRefreshJob?.cancel()
-        persistPlaybackSnapshot(immediate = true)
-        syncWidget(isPlayingOverride = false)
-        pauseTimeoutJob?.cancel()
-        btAutoResumeJob?.cancel()
-        sleepTimerJob?.cancel()
-        playHistoryJob?.cancel()
-        flushPlayHistoryOnPause()
-        audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
-        val activePlayer = player
-        player = null
-        recreateCoordinator.activePlayer = null
-        activePlayer?.removeListener(playerListener)
-        activePlayer?.release()
-        mediaSession?.release()
-        mediaSession = null
-        serviceScope.cancel()
-        super.onDestroy()
     }
 
     private fun buildConfiguredPlayer(enableFloatOutput: Boolean): ExoPlayer = PlayerFactory.create(
@@ -626,9 +347,13 @@ class PlaybackService : MediaLibraryService() {
             if (isPlaying) {
                 pauseTimeoutJob?.cancel()
                 pauseTimeoutJob = null
-                handlePlayHistoryResumed()
+                val activePlayer = player
+                if (activePlayer != null) {
+                    val (stableKey, durationMs) = extractTrackHistoryInfo(activePlayer.currentMediaItem, activePlayer)
+                    historyBridge.onPlaybackResumed(stableKey, durationMs)
+                }
             } else {
-                flushPlayHistoryOnPause()
+                historyBridge.onPlaybackPaused()
                 persistPlaybackSnapshot(immediate = true)
                 schedulePauseStop()
             }
@@ -638,17 +363,15 @@ class PlaybackService : MediaLibraryService() {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val isAutoTransition = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
-            handlePlayHistoryTransition(
-                mediaItem = mediaItem,
+            val activePlayer = player
+            val (stableKey, durationMs) = extractTrackHistoryInfo(mediaItem, activePlayer)
+            historyBridge.onTrackTransition(
+                stableKey = stableKey,
+                durationMs = durationMs,
+                isCurrentlyPlaying = activePlayer?.isPlaying == true,
                 forceReset = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT,
             )
-            if (SleepTimerEngine.shouldStopOnTrackTransition(
-                    state = sleepTimerController.state.value,
-                    isAutoTransition = isAutoTransition,
-                )
-            ) {
-                pauseForSleepTimer()
-            }
+            sleepTimerBridge.onTrackTransition(isAutoTransition)
             applyCurrentTrackReplayGain()
             syncWidget()
             // Align USB DAC mixer immediately only when bit-perfect USB DAC is active;
@@ -666,7 +389,7 @@ class PlaybackService : MediaLibraryService() {
             persistPlaybackSnapshot(immediate = false)
         }
 
-        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             cachedSnapshotQueueIds = emptyList()
             persistPlaybackSnapshot(immediate = false)
         }
@@ -681,153 +404,19 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED) {
-                flushPlayHistoryOnPause()
-                if (SleepTimerEngine.shouldStopOnPlaybackEnded(sleepTimerController.state.value)) {
-                    sleepTimerController.cancel()
-                }
+                historyBridge.onPlaybackPaused()
+                sleepTimerBridge.onPlaybackEnded()
             }
         }
     }
 
-    private fun handlePlayHistoryTransition(mediaItem: MediaItem?, forceReset: Boolean) {
-        playHistoryJob?.cancel()
-        playHistoryJob = null
-        val activePlayer = player
+    private fun extractTrackHistoryInfo(mediaItem: MediaItem?, activePlayer: ExoPlayer?): Pair<String?, Long> {
         val extras = mediaItem?.mediaMetadata?.extras
         val stableKey = extras?.getString(EXTRA_STABLE_KEY)
         val durationMs = extras?.getLong(EXTRA_DURATION_MS, 0L)?.takeIf { it > 0L }
             ?: activePlayer?.duration?.takeIf { it > 0L }
             ?: 0L
-        val nowElapsed = SystemClock.elapsedRealtime()
-        val event = playHistoryTracker.onTrackChanged(
-            stableKey = stableKey,
-            durationMs = durationMs,
-            isCurrentlyPlaying = activePlayer?.isPlaying == true,
-            nowElapsedMs = nowElapsed,
-            nowWallMs = System.currentTimeMillis(),
-            forceReset = forceReset,
-        )
-        commitPlayHistoryEvent(event)
-        syncLiveListeningSession(nowElapsed)
-        schedulePlayHistoryCheckpointIfNeeded()
-    }
-
-    private fun handlePlayHistoryResumed() {
-        val activePlayer = player ?: return
-        val currentItem = activePlayer.currentMediaItem
-        val extras = currentItem?.mediaMetadata?.extras
-        val stableKey = extras?.getString(EXTRA_STABLE_KEY)
-        val durationMs = extras?.getLong(EXTRA_DURATION_MS, 0L)?.takeIf { it > 0L }
-            ?: activePlayer.duration.takeIf { it > 0L }
-            ?: 0L
-        val nowElapsed = SystemClock.elapsedRealtime()
-        val nowWall = System.currentTimeMillis()
-        val event = if (playHistoryTracker.currentStableKey == null && !stableKey.isNullOrBlank()) {
-            playHistoryTracker.onTrackChanged(
-                stableKey = stableKey,
-                durationMs = durationMs,
-                isCurrentlyPlaying = true,
-                nowElapsedMs = nowElapsed,
-                nowWallMs = nowWall,
-            )
-        } else {
-            playHistoryTracker.onPlayingStarted(nowElapsed, nowWall)
-        }
-        commitPlayHistoryEvent(event)
-        syncLiveListeningSession(nowElapsed)
-        schedulePlayHistoryCheckpointIfNeeded()
-    }
-
-    private fun flushPlayHistoryOnPause() {
-        playHistoryJob?.cancel()
-        playHistoryJob = null
-        val nowElapsed = SystemClock.elapsedRealtime()
-        val event = playHistoryTracker.onPlayingPaused(
-            nowElapsedMs = nowElapsed,
-            nowWallMs = System.currentTimeMillis(),
-        )
-        commitPlayHistoryEvent(event)
-        syncLiveListeningSession(nowElapsed)
-    }
-
-    private fun schedulePlayHistoryCheckpointIfNeeded() {
-        playHistoryJob?.cancel()
-        playHistoryJob = null
-        val remainingMs = playHistoryTracker.remainingUntilQualificationMs(SystemClock.elapsedRealtime()) ?: return
-        playHistoryJob = serviceScope.launch {
-            if (remainingMs > 0L) {
-                delay(remainingMs)
-            }
-            val nowElapsed = SystemClock.elapsedRealtime()
-            val event = playHistoryTracker.onTimerCheckpoint(
-                nowElapsedMs = nowElapsed,
-                nowWallMs = System.currentTimeMillis(),
-            )
-            commitPlayHistoryEvent(event)
-            syncLiveListeningSession(nowElapsed)
-        }
-    }
-
-    private fun syncLiveListeningSession(nowElapsedMs: Long) {
-        val container = (application as NicheeApplication).container
-        container.playHistoryRepository.updateLiveSession(
-            playHistoryTracker.liveSessionSnapshot(nowElapsedMs),
-        )
-    }
-
-    private fun commitPlayHistoryEvent(event: PlayCommitEvent?) {
-        if (event == null) return
-        val container = (application as NicheeApplication).container
-        container.playHistoryRepository.commitEventAsync(container.appScope, event)
-    }
-
-    private fun handleSleepTimerStateChanged(timerState: SleepTimerState) {
-        sleepTimerJob?.cancel()
-        sleepTimerJob = null
-        if (timerState.mode != SleepTimerMode.COUNTDOWN) {
-            if (currentSleepFadeMultiplier != 1.0f) {
-                currentSleepFadeMultiplier = 1.0f
-                applyCurrentTrackReplayGain()
-            }
-            return
-        }
-
-        sleepTimerJob = serviceScope.launch {
-            while (true) {
-                val now = sleepTimerController.nowElapsedMs()
-                val remaining = SleepTimerEngine.remainingMs(timerState, now)
-                if (remaining <= 0L) {
-                    pauseForSleepTimer()
-                    break
-                }
-                val bypassFade = lastAudioOutputInfo?.isOriginalQualityBypassActive(currentBitPerfect) == true
-                val multiplier = SleepTimerEngine.fadeMultiplier(
-                    state = timerState,
-                    nowElapsedMs = now,
-                    bypassFadeOut = bypassFade,
-                )
-                if (multiplier != currentSleepFadeMultiplier) {
-                    currentSleepFadeMultiplier = multiplier
-                    applyCurrentTrackReplayGain()
-                }
-                val nextDelayMs = when {
-                    bypassFade -> remaining.coerceAtLeast(100L)
-                    remaining <= SleepTimerEngine.FADE_OUT_DURATION_MS + 150L -> 80L
-                    // Suspend directly until the 5-second fade window begins (0 periodic wakeups while counting down, H-08).
-                    else -> (remaining - SleepTimerEngine.FADE_OUT_DURATION_MS).coerceAtLeast(100L)
-                }
-                delay(nextDelayMs)
-            }
-        }
-    }
-
-    private fun pauseForSleepTimer() {
-        sleepTimerJob?.cancel()
-        sleepTimerJob = null
-        player?.pause()
-        sleepTimerController.cancel()
-        currentSleepFadeMultiplier = 1.0f
-        applyCurrentTrackReplayGain()
+        return stableKey to durationMs
     }
 
     private fun schedulePauseStop() {
@@ -859,7 +448,7 @@ class PlaybackService : MediaLibraryService() {
             trackPeak = trackPeak,
             albumPeak = albumPeak,
         )
-        activePlayer.volume = SleepTimerEngine.effectiveVolume(baseVolume, currentSleepFadeMultiplier)
+        activePlayer.volume = SleepTimerEngine.effectiveVolume(baseVolume, sleepTimerBridge.currentFadeMultiplier)
     }
 
     private fun handleAudioRouteChanged() {
