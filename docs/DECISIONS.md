@@ -63,3 +63,7 @@ Mẫu: ngày · quyết định · lý do. Không xoá dòng cũ; thay đổi th
 ## D-15 (2026-12-20) — Bổ sung dependency Compose UI Test (`T-41`, user đã duyệt)
 - **Quyết định:** Thêm `androidx.compose.ui:ui-test-junit4`, `androidx.test.ext:junit` vào `androidTestImplementation` và `androidx.compose.ui:ui-test-manifest` vào `debugImplementation` kèm `AndroidJUnitRunner` để chạy bộ kiểm thử giao diện đa kích thước màn hình (`ResponsiveLayoutComposeTest`) trên emulator theo yêu cầu/lịch.
 - **Lý do:** Hoàn toàn nằm ngoài cấu hình `release` (xác minh dung lượng APK release giữ nguyên `3,557,744 bytes` — tăng `0 byte`), không chặn mỗi push CI nhưng phát hiện trực tiếp lỗi bố cục đa kích thước (như lỗi ẩn nút `Lyrics` khi chia đôi màn hình điện thoại đã được phát hiện và sửa ngay trong `v1.9.1`).
+
+## D-16 (2026-12-20) — Chuẩn hoá style Kotlin bằng `.editorconfig` + `ktlint` + Lint `UnusedResources` (`T-53`, user đã duyệt)
+- **Quyết định:** Thêm `.editorconfig` chuẩn hoá Kotlin/Compose (4 spaces, LF, `max_line_length = 120`, `ktlint_code_style = android_studio`, cho phép trailing comma và tên `@Composable` PascalCase, cấm wildcard import), plugin Gradle `org.jlleitschuh.gradle.ktlint` (`15.0.1`), bật cảnh báo `UnusedResources` trong Android Lint và thêm `ktlintCheck` vào GitHub Actions CI. Không thêm `detekt` hay `CPD` theo nguyên tắc `ponytail lite`.
+- **Lý do:** Plugin chỉ chạy ở bước build/CI (`0 byte` vào release APK), tự động giữ nhất quán mã nguồn cho dự án 1 người phát triển cùng nhiều session AI mà không tạo gánh nặng bảo trì rule cấu hình nặng.

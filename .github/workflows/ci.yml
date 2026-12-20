@@ -40,8 +40,8 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Run unit tests, lint, and release R8 build
-        run: ./gradlew testDebugUnitTest lintDebug lintVitalRelease assembleRelease --stacktrace
+      - name: Run ktlint, unit tests, lint, and release R8 build
+        run: ./gradlew ktlintCheck testDebugUnitTest lintDebug lintVitalRelease assembleRelease --stacktrace
 
       - name: Upload reports on failure
         if: failure()
@@ -49,6 +49,7 @@ jobs:
         with:
           name: ci-reports
           path: |
+            app/build/reports/ktlint/
             app/build/reports/tests/testDebugUnitTest/
             app/build/reports/lint-results-*.html
           if-no-files-found: ignore
