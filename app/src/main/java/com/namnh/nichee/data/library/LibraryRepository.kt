@@ -89,7 +89,6 @@ class LibraryRepository(
         .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
 
     val rootFolderFlow: Flow<String> = preferences.rootFolderPath
-    val folderViewModesFlow: Flow<Map<String, FolderViewMode>> = preferences.folderViewModes
     val groupSubfoldersAsAlbumsFlow: Flow<Boolean> = preferences.groupSubfoldersAsAlbums
     val excludedFoldersFlow: Flow<Set<String>> = preferences.excludedFolders
     val sortModesByScopeFlow: Flow<Map<LibrarySortScope, LibrarySortMode>> =
@@ -182,10 +181,6 @@ class LibraryRepository(
 
     suspend fun setRootFolder(path: String) {
         preferences.setRootFolderPath(PathNormalizer.normalizeRelativePath(path))
-    }
-
-    suspend fun setFolderViewMode(folderPath: String, mode: FolderViewMode) {
-        preferences.setFolderViewMode(PathNormalizer.normalizeRelativePath(folderPath), mode)
     }
 
     suspend fun setGroupSubfoldersAsAlbums(enabled: Boolean) {

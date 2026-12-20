@@ -3,7 +3,6 @@ package com.namnh.nichee.feature.browser
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.albumCoverCacheKey
 import com.namnh.nichee.data.db.PlayHistoryEntity
-import com.namnh.nichee.data.library.FolderViewMode
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.scanner.PathNormalizer
 import com.namnh.nichee.domain.BrowserDestination
@@ -126,7 +125,6 @@ internal object BrowserContentAssembler {
                     parentTitle = parentLabel ?: folderDisplayName(destination.parentFolderPath, folderAliases),
                     currentFolderPath = album?.folderPath ?: destination.parentFolderPath,
                     canNavigateUp = nav.canNavigateUp,
-                    canToggleViewMode = false,
                     headerCoverUri = album?.coverTrackUri,
                     headerCoverCacheKey = album?.tracks?.firstOrNull()?.albumCoverCacheKey(),
                     trackCount = album?.trackCount ?: 0,
@@ -142,13 +140,9 @@ internal object BrowserContentAssembler {
 
             is BrowserDestination.Folder -> {
                 val isRoot = destination.path.equals(rootFolder, ignoreCase = true)
-                val mode = if (isRoot || !groupSubfoldersAsAlbums) {
-                    FolderViewMode.FOLDER_TREE
-                } else {
-                    FolderViewMode.GROUPED_ALBUMS
-                }
+                val showAsTree = isRoot || !groupSubfoldersAsAlbums
 
-                if (mode == FolderViewMode.FOLDER_TREE) {
+                if (showAsTree) {
                     val rawTree = FolderAlbumGrouper.buildFolderTree(destination.path, tracks)
                     val renamedSubfolders = rawTree.subfolders.map { node ->
                         node.copy(name = folderDisplayName(node.path, folderAliases))
@@ -173,8 +167,6 @@ internal object BrowserContentAssembler {
                         parentTitle = parentLabel,
                         currentFolderPath = destination.path,
                         canNavigateUp = nav.canNavigateUp,
-                        canToggleViewMode = !isRoot,
-                        currentFolderViewMode = FolderViewMode.FOLDER_TREE,
                         headerCoverUri = cover,
                         headerCoverCacheKey = coverKey,
                         trackCount = tree.totalTrackCount,
@@ -208,8 +200,6 @@ internal object BrowserContentAssembler {
                         parentTitle = parentLabel,
                         currentFolderPath = destination.path,
                         canNavigateUp = nav.canNavigateUp,
-                        canToggleViewMode = !isRoot,
-                        currentFolderViewMode = FolderViewMode.GROUPED_ALBUMS,
                         headerCoverUri = coverAlbum?.coverTrackUri,
                         headerCoverCacheKey = coverAlbum?.tracks?.firstOrNull()?.albumCoverCacheKey(),
                         trackCount = totalTracks,
@@ -366,7 +356,6 @@ internal object BrowserContentAssembler {
                 title = modeTitle,
                 currentFolderPath = rootFolder,
                 canNavigateUp = false,
-                canToggleViewMode = false,
                 headerCoverUri = firstTrack?.contentUri,
                 headerCoverCacheKey = firstTrack?.albumCoverCacheKey(),
                 trackCount = displayedTracks.size,
@@ -396,7 +385,6 @@ internal object BrowserContentAssembler {
                     parentTitle = labels.playlists,
                     currentFolderPath = rootFolder,
                     canNavigateUp = true,
-                    canToggleViewMode = false,
                     headerCoverUri = activePlaylist?.coverTrackUri,
                     headerCoverCacheKey = activePlaylist?.coverCacheKey,
                     trackCount = activePlaylist?.availableTracks?.size ?: 0,
@@ -422,7 +410,6 @@ internal object BrowserContentAssembler {
                 title = modeTitle,
                 currentFolderPath = rootFolder,
                 canNavigateUp = false,
-                canToggleViewMode = false,
                 headerCoverUri = coverPlaylist?.coverTrackUri,
                 headerCoverCacheKey = coverPlaylist?.coverCacheKey,
                 trackCount = sortedPlaylists.sumOf { it.availableTracks.size },
@@ -468,7 +455,6 @@ internal object BrowserContentAssembler {
                 parentTitle = parentTitle,
                 currentFolderPath = album?.folderPath ?: rootFolder,
                 canNavigateUp = true,
-                canToggleViewMode = false,
                 headerCoverUri = album?.coverTrackUri,
                 headerCoverCacheKey = album?.tracks?.firstOrNull()?.albumCoverCacheKey(),
                 trackCount = album?.trackCount ?: 0,
@@ -507,7 +493,6 @@ internal object BrowserContentAssembler {
                 parentTitle = modeTitle,
                 currentFolderPath = rootFolder,
                 canNavigateUp = true,
-                canToggleViewMode = false,
                 headerCoverUri = group?.coverTrackUri,
                 headerCoverCacheKey = group?.tracks?.firstOrNull()?.albumCoverCacheKey(),
                 trackCount = group?.trackCount ?: 0,
@@ -538,7 +523,6 @@ internal object BrowserContentAssembler {
                     title = modeTitle,
                     currentFolderPath = rootFolder,
                     canNavigateUp = false,
-                    canToggleViewMode = false,
                     headerCoverUri = firstTrack?.contentUri,
                     headerCoverCacheKey = firstTrack?.albumCoverCacheKey(),
                     trackCount = sorted.size,
@@ -572,7 +556,6 @@ internal object BrowserContentAssembler {
                     title = modeTitle,
                     currentFolderPath = rootFolder,
                     canNavigateUp = false,
-                    canToggleViewMode = false,
                     headerCoverUri = firstAlbum?.coverTrackUri,
                     headerCoverCacheKey = firstAlbum?.tracks?.firstOrNull()?.albumCoverCacheKey(),
                     trackCount = albums.sumOf { it.trackCount },
@@ -603,7 +586,6 @@ internal object BrowserContentAssembler {
                     title = modeTitle,
                     currentFolderPath = rootFolder,
                     canNavigateUp = false,
-                    canToggleViewMode = false,
                     headerCoverUri = coverGroup?.coverTrackUri,
                     headerCoverCacheKey = coverGroup?.tracks?.firstOrNull()?.albumCoverCacheKey(),
                     trackCount = tracks.size,

@@ -31,11 +31,6 @@ import kotlin.math.roundToInt
 private val Context.nicheeDataStore: DataStore<Preferences> by preferencesDataStore(name = "nichee_prefs")
 private val Context.nicheePlaybackStore: DataStore<Preferences> by preferencesDataStore(name = "nichee_playback_state")
 
-enum class FolderViewMode {
-    GROUPED_ALBUMS,
-    FOLDER_TREE,
-}
-
 enum class ReplayGainMode {
     OFF,
     TRACK,
@@ -70,11 +65,6 @@ class LibraryPreferences(
 
     val rootFolderPath: Flow<String> = dataStore.data.map { prefs ->
         prefs[KEY_ROOT_FOLDER] ?: DEFAULT_ROOT_FOLDER
-    }.distinctUntilChanged()
-
-    val folderViewModes: Flow<Map<String, FolderViewMode>> = dataStore.data.map { prefs ->
-        val raw = prefs[KEY_TREE_MODE_FOLDERS].orEmpty()
-        raw.associateWith { FolderViewMode.FOLDER_TREE }
     }.distinctUntilChanged()
 
     val replayGainMode: Flow<ReplayGainMode> = dataStore.data.map { prefs ->
@@ -192,18 +182,6 @@ class LibraryPreferences(
 
     suspend fun setRootFolderPath(path: String) {
         dataStore.edit { it[KEY_ROOT_FOLDER] = path }
-    }
-
-    suspend fun setFolderViewMode(folderPath: String, mode: FolderViewMode) {
-        dataStore.edit { prefs ->
-            val current = prefs[KEY_TREE_MODE_FOLDERS].orEmpty().toMutableSet()
-            if (mode == FolderViewMode.FOLDER_TREE) {
-                current.add(folderPath)
-            } else {
-                current.remove(folderPath)
-            }
-            prefs[KEY_TREE_MODE_FOLDERS] = current
-        }
     }
 
     suspend fun setReplayGainMode(mode: ReplayGainMode) {
@@ -428,7 +406,6 @@ class LibraryPreferences(
         }
 
         private val KEY_ROOT_FOLDER = stringPreferencesKey("root_folder_path")
-        private val KEY_TREE_MODE_FOLDERS = stringSetPreferencesKey("tree_mode_folders")
         private val KEY_REPLAY_GAIN_MODE = stringPreferencesKey("replay_gain_mode")
         private val KEY_BIT_PERFECT = booleanPreferencesKey("bit_perfect_enabled")
         private val KEY_BLUETOOTH_AUTO_RESUME = booleanPreferencesKey("bluetooth_auto_resume")

@@ -7,7 +7,6 @@ import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.albumCoverCacheKey
 import com.namnh.nichee.data.db.PlayHistoryEntity
-import com.namnh.nichee.data.library.FolderViewMode
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.library.M3uImportOutcome
@@ -500,26 +499,6 @@ class BrowserViewModel(
             }
         }
         return true
-    }
-
-    fun toggleFolderViewMode() {
-        val state = navStateFlow.value
-        val currentFolder = (state.currentDestination as? BrowserDestination.Folder)?.path ?: return
-        if (currentFolder.equals(state.rootFolder, ignoreCase = true)) return
-        val nextMode = if (_uiState.value.currentFolderViewMode == FolderViewMode.GROUPED_ALBUMS) {
-            FolderViewMode.FOLDER_TREE
-        } else {
-            FolderViewMode.GROUPED_ALBUMS
-        }
-        viewModelScope.launch {
-            libraryRepository.setFolderViewMode(currentFolder, nextMode)
-        }
-    }
-
-    fun rescanLibrary() {
-        viewModelScope.launch {
-            libraryRepository.scanLibrary()
-        }
     }
 
     fun excludeFolder(folderPath: String) {

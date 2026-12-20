@@ -117,7 +117,6 @@ import com.namnh.nichee.playback.UsbMixerMode
 fun MenuAndAudioOutputScreen(
     settingsState: SettingsUiState,
     playbackState: PlaybackUiState,
-    onSelectRootFolder: (String) -> Unit,
     onRescanLibrary: () -> Unit,
     onSelectReplayGain: (ReplayGainMode) -> Unit,
     onToggleBitPerfect: (Boolean) -> Unit,
@@ -1255,14 +1254,12 @@ private fun MenuAndAudioOutputPreview() {
                     actualOutput = ActualOutputFormat("PCM 32-bit float", 96_000, 2, true),
                     bitPerfectApiSupported = true,
                     bitPerfectSupportedByDevice = true,
-                    bitPerfectActive = false,
                     supportedUsbMixerFormats = listOf(
                         SupportedMixerFormat("PCM 24-bit", 44_100, true),
                         SupportedMixerFormat("PCM 24-bit", 96_000, true),
                     ),
                 ),
             ),
-            onSelectRootFolder = {},
             onRescanLibrary = {},
             onSelectReplayGain = {},
             onToggleBitPerfect = {},

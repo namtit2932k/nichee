@@ -173,10 +173,6 @@ class SettingsViewModel(
         }
     }
 
-    fun setRootFolder(folder: String) {
-        viewModelScope.launch { libraryRepository.setRootFolder(folder) }
-    }
-
     fun rescanLibrary() {
         EmbeddedCoverArtFetcher.clearNegativeCaches()
         viewModelScope.launch { libraryRepository.scanLibrary(force = true) }
@@ -249,31 +245,6 @@ class SettingsViewModel(
 
     fun dismissBackupFeedback() {
         backupStateFlow.value = backupStateFlow.value.first to null
-    }
-
-    fun toggleFolderIncluded(folderPath: String) {
-        viewModelScope.launch {
-            folderToggleMutex.withLock {
-                val nodes = _uiState.value.folderFilterNodes
-                val latestExcluded = libraryRepository.excludedFoldersFlow.first()
-                val nextExcluded = withContext(defaultDispatcher) {
-                    FolderExclusionHelper.toggleFolder(
-                        targetPath = folderPath,
-                        allNodes = nodes,
-                        currentExcluded = latestExcluded,
-                    )
-                }
-                libraryRepository.setExcludedFolders(nextExcluded)
-            }
-        }
-    }
-
-    fun clearExcludedFolders() {
-        viewModelScope.launch {
-            folderToggleMutex.withLock {
-                libraryRepository.setExcludedFolders(emptySet())
-            }
-        }
     }
 
     fun setPreviewRootFolder(folder: String?) {

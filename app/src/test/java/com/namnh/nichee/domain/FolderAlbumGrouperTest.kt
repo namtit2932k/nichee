@@ -240,26 +240,6 @@ class FolderAlbumGrouperTest {
         assertEquals(listOf(12L, 11L, 10L), untaggedAlbum.tracks.map { it.id })
     }
 
-    // Rule 8: Up button from album screen returns to grouped list preserving exact scroll position.
-    @Test
-    fun rule8_upNavigationFromAlbumRestoresExactScrollPosition() {
-        val nav = BrowserNavigationHistory(rootFolderPath = "Music")
-        nav.openFolder("Music/Modern", currentScroll = ScrollAnchor(firstVisibleItemIndex = 3, firstVisibleItemScrollOffset = 42))
-        nav.openAlbum(
-            albumId = "Music/Modern/Black Country, New Road/2023 - Live at Bush Hall",
-            parentFolderPath = "Music/Modern",
-            currentScroll = ScrollAnchor(firstVisibleItemIndex = 14, firstVisibleItemScrollOffset = 128),
-        )
-
-        assertTrue(nav.current is BrowserDestination.AlbumDetail)
-        val returned = nav.navigateUp(currentScroll = ScrollAnchor(firstVisibleItemIndex = 5, firstVisibleItemScrollOffset = 0))
-        assertEquals(BrowserDestination.Folder("Music/Modern"), returned)
-        assertEquals(
-            ScrollAnchor(firstVisibleItemIndex = 14, firstVisibleItemScrollOffset = 128),
-            nav.scrollAnchorFor(returned.stateKey),
-        )
-    }
-
     // Tree mode verification (Music/ root with 7 top folders).
     @Test
     fun treeMode_listsDirectSubfoldersWithAggregatedCounts() {

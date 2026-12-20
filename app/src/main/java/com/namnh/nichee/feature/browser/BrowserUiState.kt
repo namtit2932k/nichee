@@ -4,7 +4,6 @@ import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.FolderTreeContent
 import com.namnh.nichee.core.model.ScanProgress
 import com.namnh.nichee.core.model.Track
-import com.namnh.nichee.data.library.FolderViewMode
 import com.namnh.nichee.data.library.M3uImportOutcome
 import com.namnh.nichee.domain.HistoryTab
 import com.namnh.nichee.domain.LibraryBrowseMode
@@ -35,8 +34,6 @@ data class BrowserUiState(
     val parentTitle: String? = null,
     val currentFolderPath: String = "Music",
     val canNavigateUp: Boolean = false,
-    val canToggleViewMode: Boolean = false,
-    val currentFolderViewMode: FolderViewMode = FolderViewMode.GROUPED_ALBUMS,
     val headerCoverUri: String? = null,
     val headerCoverCacheKey: String? = null,
     val trackCount: Int = 0,

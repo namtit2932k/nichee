@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">nichee</string>
-    <string name="home_empty_subtitle">Pure local lossless music</string>
 
     <!-- Permissions & Scanning -->
     <string name="permission_audio_title">Music access required</string>
     <string name="permission_audio_description">nichee only reads your local music files and never edits or deletes them. Internet is only used if you turn on lyrics lookup.</string>
     <string name="permission_audio_grant">Allow music access</string>
-    <string name="scan_library">Rescan library</string>
     <string name="action_rescan">Rescan</string>
     <string name="scanning_progress">Scanning: %1$d / %2$d tracks</string>
     <string name="library_track_count">%1$d tracks</string>
@@ -28,7 +26,6 @@
     <string name="action_search">Search</string>
     <string name="action_select">Select</string>
     <string name="selection_count">%1$d selected</string>
-    <string name="action_more">More options</string>
     <string name="action_sort">Sort by</string>
     <string name="sort_default">Default</string>
     <string name="sort_name_asc">Name (A to Z)</string>
@@ -45,11 +42,8 @@
     <string name="sort_short_duration_desc">Duration ↓</string>
     <string name="sort_short_track_count_desc">Tracks ↓</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_done">Done</string>
     <string name="action_save">Save</string>
     <string name="action_reset">Reset</string>
-    <string name="view_mode_grouped">Grouped albums</string>
-    <string name="view_mode_tree">Folder tree</string>
     <string name="browse_mode_folders">Folders</string>
     <string name="browse_mode_all_tracks">All tracks</string>
     <string name="browse_mode_albums">Albums</string>
@@ -69,7 +63,6 @@
     <string name="player_pause">Pause</string>
     <string name="player_previous">Previous track</string>
     <string name="player_next">Next track</string>
-    <string name="player_shuffle">Shuffle</string>
     <string name="player_shuffle_on">Shuffle on</string>
     <string name="player_shuffle_off">Shuffle off</string>
     <string name="player_repeat_off">Repeat off</string>
@@ -133,7 +126,6 @@
     <string name="language_english">English</string>
     <string name="language_vietnamese">Tiếng Việt</string>
     <string name="menu_library_section">Music library</string>
-    <string name="menu_root_folder">Music folder</string>
     <string name="menu_music_folders_title">Music folders</string>
     <string name="menu_folders_summary">%1$s · %2$d tracks</string>
     <string name="menu_folders_summary_excluded">%1$s · %2$d hidden · %3$d tracks</string>
@@ -186,7 +178,6 @@
     <string name="output_bt_auto_resume_subtitle">Automatically continue playback when your Bluetooth headphones reconnect. Playback always pauses when disconnected.</string>
 
     <!-- Lyrics -->
-    <string name="lyrics_title">Lyrics</string>
     <string name="lyrics_swipe_up_hint">Lyrics</string>
     <string name="lyrics_tier_word">Word-synced</string>
     <string name="lyrics_tier_line">Line-synced</string>

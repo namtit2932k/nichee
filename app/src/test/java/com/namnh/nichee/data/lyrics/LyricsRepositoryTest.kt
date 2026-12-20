@@ -212,8 +212,5 @@ class LyricsRepositoryTest {
         override suspend fun upsert(entity: LyricsEntity) {
             store[entity.stableKey] = entity
         }
-        override suspend fun deleteByStableKey(stableKey: String) {
-            store.remove(stableKey)
-        }
     }
 }

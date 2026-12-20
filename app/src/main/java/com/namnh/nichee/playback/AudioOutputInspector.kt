@@ -37,7 +37,6 @@ data class AudioOutputInfo(
     val actualOutput: ActualOutputFormat = ActualOutputFormat(),
     val bitPerfectApiSupported: Boolean = false,
     val bitPerfectSupportedByDevice: Boolean = false,
-    val bitPerfectActive: Boolean = false,
     val usbMixerMode: UsbMixerMode = UsbMixerMode.SYSTEM_DEFAULT,
     val appliedUsbSampleRateHz: Int = 0,
     val requiresIntegerPcmForUsb: Boolean = false,
@@ -86,7 +85,6 @@ class AudioOutputInspector(
         val apiSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         var supportedFormats = emptyList<SupportedMixerFormat>()
         var bitPerfectDeviceSupported = false
-        var bitPerfectActive = false
         var usbMixerMode = UsbMixerMode.SYSTEM_DEFAULT
         var appliedUsbSampleRateHz = 0
         var requiresIntegerPcm = false
@@ -101,7 +99,6 @@ class AudioOutputInspector(
             )
             supportedFormats = result.supportedFormats
             bitPerfectDeviceSupported = result.hasBitPerfectOption
-            bitPerfectActive = result.appliedMode == UsbMixerMode.BIT_PERFECT
             usbMixerMode = result.appliedMode
             appliedUsbSampleRateHz = result.appliedSampleRateHz
             requiresIntegerPcm = result.requiresIntegerPcm
@@ -113,7 +110,6 @@ class AudioOutputInspector(
             actualOutput = actualOutput,
             bitPerfectApiSupported = apiSupported,
             bitPerfectSupportedByDevice = bitPerfectDeviceSupported,
-            bitPerfectActive = bitPerfectActive,
             usbMixerMode = usbMixerMode,
             appliedUsbSampleRateHz = appliedUsbSampleRateHz,
             requiresIntegerPcmForUsb = requiresIntegerPcm,

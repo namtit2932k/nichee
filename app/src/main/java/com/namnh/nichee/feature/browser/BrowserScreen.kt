@@ -1351,7 +1351,6 @@ private fun BrowserScreenGroupedPreview() {
         title = "Modern",
         parentTitle = "Music",
         canNavigateUp = true,
-        canToggleViewMode = true,
         trackCount = 312,
         totalDurationMs = 21 * 3600_000L,
         albums = listOf(

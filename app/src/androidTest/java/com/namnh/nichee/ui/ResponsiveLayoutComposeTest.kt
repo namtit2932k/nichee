@@ -210,7 +210,6 @@ class ResponsiveLayoutComposeTest {
                                 actualOutput = ActualOutputFormat("PCM 32-bit float", 48_000, 2, true),
                             ),
                         ),
-                        onSelectRootFolder = {},
                         onRescanLibrary = {},
                         onSelectReplayGain = {},
                         onToggleBitPerfect = {},

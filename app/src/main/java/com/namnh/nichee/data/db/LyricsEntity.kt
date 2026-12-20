@@ -22,7 +22,4 @@ interface LyricsDao {
 
     @Upsert
     suspend fun upsert(entity: LyricsEntity)
-
-    @Query("DELETE FROM lyrics WHERE stableKey = :stableKey")
-    suspend fun deleteByStableKey(stableKey: String)
 }

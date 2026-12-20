@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">nichee</string>
-    <string name="home_empty_subtitle">Nhạc nội bộ không nén</string>
 
     <!-- Permissions & Scanning -->
     <string name="permission_audio_title">Cần quyền đọc tệp âm thanh</string>
     <string name="permission_audio_description">nichee chỉ đọc thư viện nhạc trên máy, không sửa hay xoá tệp. Kết nối mạng chỉ dùng khi bạn bật tải lời bài hát.</string>
     <string name="permission_audio_grant">Cấp quyền đọc nhạc</string>
-    <string name="scan_library">Quét lại thư viện</string>
     <string name="action_rescan">Quét lại</string>
     <string name="scanning_progress">Đang quét: %1$d / %2$d bài</string>
     <string name="library_track_count">%1$d bài</string>
@@ -28,7 +26,6 @@
     <string name="action_search">Tìm kiếm</string>
     <string name="action_select">Chọn</string>
     <string name="selection_count">Đã chọn %1$d</string>
-    <string name="action_more">Tuỳ chọn</string>
     <string name="action_sort">Sắp xếp theo</string>
     <string name="sort_default">Mặc định</string>
     <string name="sort_name_asc">Tên (A đến Z)</string>
@@ -45,11 +42,8 @@
     <string name="sort_short_duration_desc">Thời lượng ↓</string>
     <string name="sort_short_track_count_desc">Số bài ↓</string>
     <string name="action_cancel">Huỷ</string>
-    <string name="action_done">Xong</string>
     <string name="action_save">Lưu</string>
     <string name="action_reset">Khôi phục gốc</string>
-    <string name="view_mode_grouped">Gộp album</string>
-    <string name="view_mode_tree">Cây thư mục</string>
     <string name="browse_mode_folders">Thư mục</string>
     <string name="browse_mode_all_tracks">Tất cả bài hát</string>
     <string name="browse_mode_albums">Album</string>
@@ -69,7 +63,6 @@
     <string name="player_pause">Tạm dừng</string>
     <string name="player_previous">Bài trước</string>
     <string name="player_next">Bài tiếp</string>
-    <string name="player_shuffle">Trộn bài</string>
     <string name="player_shuffle_on">Đang trộn bài</string>
     <string name="player_shuffle_off">Tắt trộn bài</string>
     <string name="player_repeat_off">Không lặp</string>
@@ -133,7 +126,6 @@
     <string name="language_english">English</string>
     <string name="language_vietnamese">Tiếng Việt</string>
     <string name="menu_library_section">Kho nhạc trên máy</string>
-    <string name="menu_root_folder">Thư mục chứa nhạc</string>
     <string name="menu_music_folders_title">Chọn thư mục nhạc</string>
     <string name="menu_folders_summary">%1$s · %2$d bài</string>
     <string name="menu_folders_summary_excluded">%1$s · đã ẩn %2$d thư mục · %3$d bài</string>
@@ -186,7 +178,6 @@
     <string name="output_bt_auto_resume_subtitle">Tự động phát tiếp bài đang nghe khi kết nối lại tai nghe Bluetooth. Khi ngắt kết nối, nhạc luôn tự tạm dừng.</string>
 
     <!-- Lyrics -->
-    <string name="lyrics_title">Lời bài hát</string>
     <string name="lyrics_swipe_up_hint">Lời bài hát</string>
     <string name="lyrics_tier_word">Chạy từng chữ</string>
     <string name="lyrics_tier_line">Chạy theo câu</string>

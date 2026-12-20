@@ -650,7 +650,6 @@ private fun MenuTabHost(
     MenuAndAudioOutputScreen(
         settingsState = settingsState,
         playbackState = playbackState,
-        onSelectRootFolder = settingsViewModel::setRootFolder,
         onRescanLibrary = settingsViewModel::rescanLibrary,
         onSelectReplayGain = settingsViewModel::setReplayGainMode,
         onToggleBitPerfect = settingsViewModel::setBitPerfectEnabled,
