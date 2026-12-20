@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -15,6 +16,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.ListenableFuture
 import com.namnh.nichee.app.MainActivity
 import com.namnh.nichee.app.NicheeApplication
@@ -23,6 +26,8 @@ import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.domain.SleepTimerEngine
 import com.namnh.nichee.domain.SleepTimerMode
 import com.namnh.nichee.domain.SleepTimerState
+import com.namnh.nichee.widget.NicheeMusicWidgetProvider
+import com.namnh.nichee.widget.WidgetStateStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +91,36 @@ class PlaybackService : MediaSessionService() {
     }
 
     private val mediaSessionCallback = object : MediaSession.Callback {
+        @OptIn(UnstableApi::class)
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                .buildUpon()
+                .add(SessionCommand(COMMAND_WIDGET_RESUME_LAST, Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands)
+                .build()
+        }
+
+        @OptIn(UnstableApi::class)
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == COMMAND_WIDGET_RESUME_LAST) {
+                return serviceScope.future {
+                    resumeLastSessionIfEmpty()
+                    SessionResult(SessionResult.RESULT_SUCCESS)
+                }
+            }
+            return super.onCustomCommand(session, controller, customCommand, args)
+        }
+
         @OptIn(UnstableApi::class)
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
@@ -180,6 +215,7 @@ class PlaybackService : MediaSessionService() {
         snapshotPersistJob?.cancel()
         outputRefreshJob?.cancel()
         persistPlaybackSnapshot(immediate = true)
+        syncWidget(isPlayingOverride = false)
         pauseTimeoutJob?.cancel()
         btAutoResumeJob?.cancel()
         sleepTimerJob?.cancel()
@@ -311,6 +347,7 @@ class PlaybackService : MediaSessionService() {
                 persistPlaybackSnapshot(immediate = true)
                 schedulePauseStop()
             }
+            syncWidget(isPlayingOverride = isPlaying)
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -318,13 +355,13 @@ class PlaybackService : MediaSessionService() {
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
             if (SleepTimerEngine.shouldStopOnTrackTransition(
                     state = sleepTimerController.state.value,
-                    newAlbumKey = trackAlbumKey(mediaItem),
                     isAutoTransition = isAutoTransition,
                 )
             ) {
                 pauseForSleepTimer()
             }
             applyCurrentTrackReplayGain()
+            syncWidget()
             // Align USB DAC mixer immediately only when bit-perfect USB DAC is active;
             // otherwise defer AudioManager Binder IPC past the 120fps cover glide so Next/Prev never hitches.
             if (currentBitPerfect && lastActiveRouteType == AudioRouteType.USB_DAC) {
@@ -641,8 +678,50 @@ class PlaybackService : MediaSessionService() {
     private fun trackBitDepth(mediaItem: MediaItem?): Int =
         mediaItem?.mediaMetadata?.extras?.getInt(EXTRA_BIT_DEPTH, 0) ?: 0
 
-    private fun trackAlbumKey(mediaItem: MediaItem?): String? =
-        mediaItem?.mediaMetadata?.extras?.getString(EXTRA_ALBUM_KEY)
+    private suspend fun resumeLastSessionIfEmpty() {
+        val activePlayer = player ?: return
+        if (activePlayer.mediaItemCount == 0) {
+            val restored = loadResumptionState() ?: return
+            val currentPlayer = player ?: return
+            if (currentPlayer.mediaItemCount == 0) {
+                currentPlayer.shuffleModeEnabled = restored.shuffleEnabled
+                currentPlayer.repeatMode = restored.repeatMode
+                currentPlayer.setMediaItems(restored.mediaItems, restored.startIndex, restored.startPositionMs)
+            }
+        }
+        val currentPlayer = player ?: return
+        if (currentPlayer.mediaItemCount > 0) {
+            if (currentPlayer.playbackState == Player.STATE_IDLE) {
+                currentPlayer.prepare()
+            }
+            currentPlayer.play()
+        }
+    }
+
+    private fun syncWidget(isPlayingOverride: Boolean? = null) {
+        val activePlayer = player
+        val item = activePlayer?.currentMediaItem
+        if (item != null) {
+            NicheeMusicWidgetProvider.updateFromPlayback(
+                context = this,
+                title = item.mediaMetadata.title?.toString().orEmpty(),
+                artist = item.mediaMetadata.artist?.toString().orEmpty(),
+                contentUri = item.localConfiguration?.uri?.toString().orEmpty(),
+                isPlaying = isPlayingOverride ?: activePlayer.isPlaying,
+            )
+        } else if (isPlayingOverride == false) {
+            val prev = WidgetStateStore.load(this)
+            if (prev.isPlaying) {
+                NicheeMusicWidgetProvider.updateFromPlayback(
+                    context = this,
+                    title = prev.title,
+                    artist = prev.artist,
+                    contentUri = prev.contentUri,
+                    isPlaying = false,
+                )
+            }
+        }
+    }
 
     private fun persistPlaybackSnapshot(immediate: Boolean = false) {
         val p = player ?: return
@@ -707,6 +786,6 @@ class PlaybackService : MediaSessionService() {
         const val EXTRA_RG_ALBUM_PEAK = "rg_album_peak"
         const val EXTRA_SAMPLE_RATE = "sample_rate"
         const val EXTRA_BIT_DEPTH = "bit_depth"
-        const val EXTRA_ALBUM_KEY = "album_key"
+        const val COMMAND_WIDGET_RESUME_LAST = "com.namnh.nichee.COMMAND_WIDGET_RESUME_LAST"
     }
 }

@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Process-scoped holder bridging UI sleep timer selection and [PlaybackService].
- * Because countdown and track/album listeners execute inside [PlaybackService], the timer
+ * Because countdown and track-end listeners execute inside [PlaybackService], the timer
  * keeps running reliably even if the screen turns off or the Activity is closed.
  */
 class SleepTimerController(
@@ -26,10 +26,6 @@ class SleepTimerController(
 
     fun startEndOfTrack() {
         _state.value = SleepTimerEngine.startEndOfTrack()
-    }
-
-    fun startEndOfAlbum(albumKey: String?) {
-        _state.value = SleepTimerEngine.startEndOfAlbum(albumKey = albumKey)
     }
 
     fun cancel() {

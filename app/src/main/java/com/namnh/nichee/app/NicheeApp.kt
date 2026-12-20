@@ -72,7 +72,6 @@ import com.namnh.nichee.feature.settings.EqualizerViewModel
 import com.namnh.nichee.feature.settings.MenuAndAudioOutputScreen
 import com.namnh.nichee.feature.settings.SettingsViewModel
 import com.namnh.nichee.playback.AudioOutputInfo
-import com.namnh.nichee.playback.PlaybackMediaItemMapper
 import com.namnh.nichee.playback.PlaybackUiState
 import com.namnh.nichee.playback.SleepTimerController
 import kotlinx.coroutines.flow.combine
@@ -92,6 +91,7 @@ fun NicheeApp(
     container: AppContainer,
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
     onChangeLanguage: (AppLanguage) -> Unit = {},
+    openNowPlayingNonce: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -141,6 +141,7 @@ fun NicheeApp(
                     container = container,
                     currentLanguage = currentLanguage,
                     onChangeLanguage = onChangeLanguage,
+                    openNowPlayingNonce = openNowPlayingNonce,
                 )
             }
         }
@@ -152,6 +153,7 @@ private fun NicheeMainContent(
     container: AppContainer,
     currentLanguage: AppLanguage,
     onChangeLanguage: (AppLanguage) -> Unit,
+    openNowPlayingNonce: Int = 0,
 ) {
     val looseLabel = stringResource(R.string.loose_tracks_label)
     val browserLabels = BrowserLocalizedLabels(
@@ -224,6 +226,13 @@ private fun NicheeMainContent(
 
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.LIBRARY) }
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+    var lastHandledOpenNowPlayingNonce by remember { mutableIntStateOf(0) }
+    LaunchedEffect(openNowPlayingNonce, playbackState.currentTrack != null) {
+        if (openNowPlayingNonce > lastHandledOpenNowPlayingNonce && playbackState.currentTrack != null) {
+            lastHandledOpenNowPlayingNonce = openNowPlayingNonce
+            isNowPlayingOpen = true
+        }
+    }
     var libraryResetNonce by remember { mutableIntStateOf(0) }
     val tabDoubleTapTracker = remember { DoubleTapTracker<MainTab>() }
     val handleSelectTab: (MainTab) -> Unit = { tab ->
@@ -288,6 +297,23 @@ private fun NicheeMainContent(
             }
         }
     }
+    val handlePlaylistTrackTap: (Long, List<Track>, Int) -> Unit = remember(container) {
+        { playlistId, tracks, idx ->
+            val tapped = tracks.getOrNull(idx)
+            val currentId = container.playbackController.state.value.currentTrack?.id
+            if (tapped != null && tapped.id == currentId && container.playbackController.isPlayingPlaylist(playlistId)) {
+                isNowPlayingOpen = true
+            } else {
+                container.playbackController.playQueue(
+                    tracks = tracks,
+                    startIndex = idx,
+                    shuffle = false,
+                    sourcePlaylistId = playlistId,
+                )
+                isNowPlayingOpen = true
+            }
+        }
+    }
     val onLoadLyrics: suspend (Track, Boolean) -> LyricsDocument? = remember(container) {
         { track, forceRefresh -> container.lyricsRepository.loadLyrics(track, forceRefresh) }
     }
@@ -315,13 +341,28 @@ private fun NicheeMainContent(
                         isCompactLandscape = isCompactLandscape,
                         libraryResetNonce = libraryResetNonce,
                         onPlayTracks = handleTrackTap,
+                        onPlayPlaylistTracks = handlePlaylistTrackTap,
+                        onAddTracksToPlaylist = { playlistId, tracks ->
+                            browserViewModel.addTracksToPlaylist(playlistId, tracks)
+                            container.playbackController.appendTracksIfPlayingPlaylist(playlistId, tracks)
+                        },
                         onShuffleAll = {
                             val tracks = browserViewModel.resolveTracksForCurrentScope()
-                            container.playbackController.playQueue(tracks, startIndex = 0, shuffle = true)
+                            container.playbackController.playQueue(
+                                tracks = tracks,
+                                startIndex = 0,
+                                shuffle = true,
+                                sourcePlaylistId = browserViewModel.activePlaylistIdIfInDetail(),
+                            )
                         },
                         onPlayAll = {
                             val tracks = browserViewModel.resolveTracksForCurrentScope()
-                            container.playbackController.playQueue(tracks, startIndex = 0, shuffle = false)
+                            container.playbackController.playQueue(
+                                tracks = tracks,
+                                startIndex = 0,
+                                shuffle = false,
+                                sourcePlaylistId = browserViewModel.activePlaylistIdIfInDetail(),
+                            )
                         },
                         onPlaySelected = {
                             val selected = browserViewModel.resolveSelectedTracks()
@@ -467,10 +508,6 @@ private fun NicheeMainContent(
                 sleepTimerRemainingMsProvider = container.sleepTimerController::remainingMs,
                 onSelectSleepTimerMinutes = container.sleepTimerController::startCountdown,
                 onSelectSleepTimerEndOfTrack = container.sleepTimerController::startEndOfTrack,
-                onSelectSleepTimerEndOfAlbum = {
-                    val albumKey = playbackState.currentTrack?.let(PlaybackMediaItemMapper::albumKeyFor)
-                    container.sleepTimerController.startEndOfAlbum(albumKey)
-                },
                 onCancelSleepTimer = container.sleepTimerController::cancel,
             )
         }
@@ -485,6 +522,8 @@ private fun LibraryTabHost(
     isCompactLandscape: Boolean,
     libraryResetNonce: Int,
     onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
+    onPlayPlaylistTracks: (Long, List<Track>, Int) -> Unit,
+    onAddTracksToPlaylist: (Long, List<Track>) -> Unit,
     onShuffleAll: () -> Unit,
     onPlayAll: () -> Unit,
     onPlaySelected: () -> Unit,
@@ -516,10 +555,11 @@ private fun LibraryTabHost(
         onSaveTrackMetadata = browserViewModel::saveTrackMetadata,
         onResetTrackMetadata = browserViewModel::resetTrackMetadata,
         onOpenPlaylist = browserViewModel::openPlaylist,
+        onPlayPlaylistTracks = onPlayPlaylistTracks,
         onCreatePlaylist = browserViewModel::createPlaylist,
         onRenamePlaylist = browserViewModel::renamePlaylist,
         onDeletePlaylist = browserViewModel::deletePlaylist,
-        onAddTracksToPlaylist = browserViewModel::addTracksToPlaylist,
+        onAddTracksToPlaylist = onAddTracksToPlaylist,
         onRemovePlaylistTrack = browserViewModel::removePlaylistTrack,
         onRemoveSelectedPlaylistEntries = browserViewModel::removeSelectedPlaylistEntries,
         onResolveSelectedTracks = browserViewModel::resolveSelectedTracks,
@@ -610,10 +650,6 @@ private fun MenuTabHost(
         sleepTimerRemainingMsProvider = sleepTimerController::remainingMs,
         onSelectSleepTimerMinutes = sleepTimerController::startCountdown,
         onSelectSleepTimerEndOfTrack = sleepTimerController::startEndOfTrack,
-        onSelectSleepTimerEndOfAlbum = {
-            val albumKey = playbackState.currentTrack?.let(PlaybackMediaItemMapper::albumKeyFor)
-            sleepTimerController.startEndOfAlbum(albumKey)
-        },
         onCancelSleepTimer = sleepTimerController::cancel,
     )
 }

@@ -226,15 +226,28 @@
     <string name="playlist_m3u_import_matched">Đã khớp %1$d bài hát trong thư viện.</string>
     <string name="playlist_m3u_import_none">Không có bài hát nào trong tệp khớp với thư viện nhạc trên máy.</string>
     <string name="playlist_m3u_import_missing_header">Không tìm thấy trong thư viện (%1$d):</string>
+    <string name="playlist_added_single">Đã thêm vào %1$s</string>
+    <string name="playlist_added_multiple">Đã thêm %1$d bài vào %2$s</string>
+    <string name="playlist_created_with_tracks">Đã tạo \"%1$s\" (%2$d bài)</string>
     <string name="action_close">Đóng</string>
+    <string name="action_set">Đặt</string>
 
     <!-- Sleep Timer -->
     <string name="sleep_timer_title">Hẹn giờ tắt nhạc</string>
     <string name="sleep_timer_off">Tắt</string>
     <string name="sleep_timer_minutes">%1$d phút</string>
     <string name="sleep_timer_end_of_track">Hết bài hiện tại</string>
-    <string name="sleep_timer_end_of_album">Hết album hiện tại</string>
+    <string name="sleep_timer_custom">Tùy chỉnh thời gian…</string>
+    <string name="sleep_timer_custom_active">Tùy chỉnh (%1$d phút)</string>
+    <string name="sleep_timer_custom_dialog_title">Tùy chỉnh hẹn giờ tắt nhạc</string>
+    <string name="sleep_timer_custom_minutes_label">Số phút (1–480)</string>
+    <string name="sleep_timer_custom_invalid">Nhập số từ 1 đến 480</string>
     <string name="sleep_timer_remaining">Còn %1$s</string>
+
+    <!-- Home Screen Widget -->
+    <string name="widget_description">Điều khiển phát nhạc nhanh và hiển thị ảnh bìa bài đang phát</string>
+    <string name="widget_idle_title">nichee</string>
+    <string name="widget_idle_subtitle">Chạm để mở thư viện nhạc</string>
 
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>

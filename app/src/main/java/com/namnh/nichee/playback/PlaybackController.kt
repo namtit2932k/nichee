@@ -50,6 +50,7 @@ internal interface PlaybackTransport {
     fun addListener(listener: Player.Listener)
     fun getMediaItemAt(index: Int): MediaItem
     fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long)
+    fun addMediaItems(mediaItems: List<MediaItem>)
     fun prepare()
     fun play()
     fun pause()
@@ -85,6 +86,7 @@ private class MediaControllerTransport(
     override fun getMediaItemAt(index: Int): MediaItem = delegate.getMediaItemAt(index)
     override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) =
         delegate.setMediaItems(mediaItems, startIndex, startPositionMs)
+    override fun addMediaItems(mediaItems: List<MediaItem>) = delegate.addMediaItems(mediaItems)
     override fun prepare() = delegate.prepare()
     override fun play() = delegate.play()
     override fun pause() = delegate.pause()
@@ -155,6 +157,8 @@ class PlaybackController internal constructor(
     private var restoreJob: Job? = null
     private var pendingPlayRequest: PendingPlayRequest? = null
     @Volatile
+    private var activeSourcePlaylistId: Long? = null
+    @Volatile
     private var tracksById: Map<Long, Track> = emptyMap()
     private var cachedQueueIds: List<Long> = emptyList()
     private var cachedQueueTracks: List<Track> = emptyList()
@@ -190,7 +194,12 @@ class PlaybackController internal constructor(
                 val pending = pendingPlayRequest
                 pendingPlayRequest = null
                 if (pending != null) {
-                    playQueue(pending.tracks, pending.startIndex, pending.shuffle)
+                    playQueue(
+                        tracks = pending.tracks,
+                        startIndex = pending.startIndex,
+                        shuffle = pending.shuffle,
+                        sourcePlaylistId = pending.sourcePlaylistId,
+                    )
                 }
                 syncFromController(checkQueueItems = true)
             } catch (e: CancellationException) {
@@ -313,11 +322,18 @@ class PlaybackController internal constructor(
         tracks: List<Track>,
         startIndex: Int = 0,
         shuffle: Boolean = false,
+        sourcePlaylistId: Long? = null,
     ) {
         if (tracks.isEmpty()) return
         restoreJob?.cancel()
+        activeSourcePlaylistId = sourcePlaylistId
         if (controller == null) {
-            pendingPlayRequest = PendingPlayRequest(tracks = tracks, startIndex = startIndex, shuffle = shuffle)
+            pendingPlayRequest = PendingPlayRequest(
+                tracks = tracks,
+                startIndex = startIndex,
+                shuffle = shuffle,
+                sourcePlaylistId = sourcePlaylistId,
+            )
             ensureConnected()
             return
         }
@@ -340,6 +356,41 @@ class PlaybackController internal constructor(
             activeController.setMediaItems(prepared.second, safeIndex, 0L)
             activeController.prepare()
             activeController.play()
+        }
+    }
+
+    fun isPlayingPlaylist(playlistId: Long): Boolean = activeSourcePlaylistId == playlistId
+
+    /**
+     * Appends newly added tracks to the live queue without interrupting playback when the user
+     * adds songs to the exact playlist currently being played.
+     */
+    fun appendTracksIfPlayingPlaylist(playlistId: Long, addedTracks: List<Track>) {
+        if (addedTracks.isEmpty() || activeSourcePlaylistId != playlistId) return
+        val pending = pendingPlayRequest
+        if (controller == null) {
+            if (pending != null && pending.sourcePlaylistId == playlistId) {
+                pendingPlayRequest = pending.copy(tracks = pending.tracks + addedTracks)
+            }
+            return
+        }
+        scope.launch {
+            queueBuildJob?.join()
+            if (activeSourcePlaylistId != playlistId) return@launch
+            val activeController = controller ?: return@launch
+            if (activeController.mediaItemCount == 0) return@launch
+            val prepared = withContext(defaultDispatcher) {
+                val mergedMap = LinkedHashMap<Long, Track>(tracksById.size + addedTracks.size)
+                mergedMap.putAll(tracksById)
+                addedTracks.forEach { mergedMap[it.id] = it }
+                val items = addedTracks.map(mediaItemMapper)
+                mergedMap to items
+            }
+            if (activeSourcePlaylistId != playlistId) return@launch
+            tracksById = prepared.first
+            catalogVersion++
+            activeController.addMediaItems(prepared.second)
+            syncFromController(checkQueueItems = true)
         }
     }
 
@@ -531,6 +582,7 @@ class PlaybackController internal constructor(
         val tracks: List<Track>,
         val startIndex: Int,
         val shuffle: Boolean,
+        val sourcePlaylistId: Long? = null,
     )
 
     companion object {

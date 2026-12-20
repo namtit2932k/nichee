@@ -1,4 +1,15 @@
 # Changelog
+## v1.7.2 (2026-12-20)
+- **Widget màn hình chính (`M12 / T-34`, hoàn tất `M12`):**
+  - Thêm widget màn hình chính xây dựng bằng `RemoteViews` thuần (`NicheeMusicWidgetProvider`, `4×1` co giãn linh hoạt, tông nền tối + điểm nhấn cam đặc trưng của `nichee`), hiển thị ảnh bìa bo góc, tên bài, nghệ sĩ và 3 nút điều khiển **Bài trước / Phát-Tạm dừng / Bài tiếp theo**; chạm vào ảnh bìa/tiêu đề mở thẳng màn hình Đang phát.
+  - Thu nhỏ ảnh bìa nhúng tối đa `144×144 px` trên nền `Dispatchers.IO` (`WidgetArtworkPolicy` + `LruCache`) để luôn giữ dung lượng giao dịch binder ở mức ~80 KB (tránh tuyệt đối `TransactionTooLargeException` với ảnh bìa FLAC độ phân giải cao).
+  - Lưu trạng thái gọn trong `WidgetStateStore` và **không khởi chạy hay giữ `PlaybackService` nền khi không phát nhạc**; chỉ kết nối `MediaController` ngắn hạn khi người dùng bấm trực tiếp nút điều khiển trên widget (hỗ trợ cả khởi phát lại phiên nghe gần nhất sau khi app bị đóng).
+- **Tinh chỉnh trải nghiệm Playlist & Hẹn giờ tắt nhạc:**
+  - **Thông báo thêm vào playlist:** hiển thị viên thông báo nổi có hiệu ứng mượt kèm phản hồi rung nhẹ (`Đã thêm vào ...` / `Đã thêm N bài vào ...` / `Đã tạo "..." (N bài)`) ngay khi thêm bài/album vào playlist.
+  - **Đồng bộ hàng đợi playlist trực tiếp:** khi đang phát một playlist và thêm bài mới vào đúng playlist đó, các bài mới tự nối vào cuối hàng đợi đang phát mà không khởi động lại bài hiện tại, giúp bấm Next sang ngay bài vừa thêm.
+  - **Hẹn giờ tắt nhạc (`Sleep Timer`):** thay mục *Hết album hiện tại* bằng **Tùy chỉnh thời gian (`Custom time…`)** cho phép nhập trực tiếp số phút (`1–480` phút), đồng thời đặt `skipPartiallyExpanded = true` và gỡ cuộn xung đột để bảng trượt mở trọn vẹn 7 dòng và vuốt đóng dứt khoát trong 1 thao tác.
+- **Kiểm chứng:** 144/144 unit test đạt (thêm `WidgetArtworkPolicyTest`, 2 test đồng bộ hàng đợi playlist trong `PlaybackControllerTest` và test kiểm tra nhập số phút tùy chỉnh trong `SleepTimerEngineTest`), `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh trực tiếp trên thiết bị thật (đăng ký `NicheeMusicWidgetProvider` với hệ thống, bảng Sleep Timer 7 dòng + hộp thoại tùy chỉnh 25 phút đếm ngược live, 0 lỗi `AndroidRuntime`, APK release `3.30 MB`).
+
 ## v1.7.1 (2026-12-20)
 - **Hẹn giờ tắt nhạc (`Sleep Timer`, `M12 / T-33`):**
   - Chạy hoàn toàn trong `PlaybackService` (tiếp tục đếm chính xác kể cả khi tắt màn hình hoặc đóng giao diện ứng dụng) với đủ các chế độ: **15 / 30 / 45 / 60 phút**, **Hết bài hiện tại (`End of current song`)**, và **Hết album hiện tại (`End of current album`)** kích hoạt theo sự kiện chuyển bài tự nhiên của `Player.Listener` (bỏ qua tua/chuyển bài thủ công).

@@ -97,6 +97,54 @@ class PlaybackControllerTest {
         assertFalse(secondFake.isPlaying)
     }
 
+    @Test
+    fun `adding track to currently playing playlist appends seamlessly to live queue`() {
+        val fake = FakePlaybackTransport()
+        val controller = newController { fake }
+
+        controller.playQueue(
+            tracks = listOf(fakeTrack(1L)),
+            startIndex = 0,
+            shuffle = false,
+            sourcePlaylistId = 42L,
+        )
+        assertEquals(listOf("1"), fake.items.map { it.mediaId })
+        assertEquals(0, fake.currentMediaItemIndex)
+        assertFalse(fake.hasNextMediaItem())
+
+        // Add track 2 to the exact active playlist -> live queue updates without restarting track 1
+        controller.appendTracksIfPlayingPlaylist(playlistId = 42L, addedTracks = listOf(fakeTrack(2L)))
+
+        assertEquals(1, fake.setMediaItemsCallCount)
+        assertEquals(listOf("1", "2"), fake.items.map { it.mediaId })
+        assertEquals(0, fake.currentMediaItemIndex)
+        assertTrue(fake.hasNextMediaItem())
+
+        // Pressing Next moves straight to newly added track 2
+        controller.skipNext()
+        assertEquals(1, fake.currentMediaItemIndex)
+    }
+
+    @Test
+    fun `adding track to another playlist does not modify current queue`() {
+        val fake = FakePlaybackTransport()
+        val controller = newController { fake }
+
+        controller.playQueue(
+            tracks = listOf(fakeTrack(1L)),
+            startIndex = 0,
+            shuffle = false,
+            sourcePlaylistId = 42L,
+        )
+        controller.appendTracksIfPlayingPlaylist(playlistId = 99L, addedTracks = listOf(fakeTrack(2L)))
+        assertEquals(listOf("1"), fake.items.map { it.mediaId })
+
+        // Playing a normal album clears sourcePlaylistId so playlist edits don't pollute album playback
+        controller.playQueue(tracks = listOf(fakeTrack(10L)), startIndex = 0, shuffle = false)
+        controller.appendTracksIfPlayingPlaylist(playlistId = 42L, addedTracks = listOf(fakeTrack(3L)))
+        assertEquals(listOf("10"), fake.items.map { it.mediaId })
+    }
+
     private fun newController(connector: suspend () -> PlaybackTransport): PlaybackController =
         PlaybackController(
             transportConnector = connector,
@@ -159,6 +207,10 @@ class PlaybackControllerTest {
             items.addAll(mediaItems)
             currentMediaItemIndex = startIndex
             currentPosition = startPositionMs
+        }
+
+        override fun addMediaItems(mediaItems: List<MediaItem>) {
+            items.addAll(mediaItems)
         }
 
         override fun prepare() {

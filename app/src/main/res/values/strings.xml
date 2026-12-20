@@ -226,15 +226,28 @@
     <string name="playlist_m3u_import_matched">Matched %1$d tracks from your library.</string>
     <string name="playlist_m3u_import_none">No tracks in this file matched your music library.</string>
     <string name="playlist_m3u_import_missing_header">Not found in library (%1$d):</string>
+    <string name="playlist_added_single">Added to %1$s</string>
+    <string name="playlist_added_multiple">Added %1$d tracks to %2$s</string>
+    <string name="playlist_created_with_tracks">Created \"%1$s\" (%2$d tracks)</string>
     <string name="action_close">Close</string>
+    <string name="action_set">Set</string>
 
     <!-- Sleep Timer -->
     <string name="sleep_timer_title">Sleep timer</string>
     <string name="sleep_timer_off">Off</string>
     <string name="sleep_timer_minutes">%1$d minutes</string>
     <string name="sleep_timer_end_of_track">End of current song</string>
-    <string name="sleep_timer_end_of_album">End of current album</string>
+    <string name="sleep_timer_custom">Custom time…</string>
+    <string name="sleep_timer_custom_active">Custom (%1$d min)</string>
+    <string name="sleep_timer_custom_dialog_title">Custom sleep timer</string>
+    <string name="sleep_timer_custom_minutes_label">Minutes (1–480)</string>
+    <string name="sleep_timer_custom_invalid">Enter a number from 1 to 480</string>
     <string name="sleep_timer_remaining">%1$s remaining</string>
+
+    <!-- Home Screen Widget -->
+    <string name="widget_description">Quick playback controls and current track artwork</string>
+    <string name="widget_idle_title">nichee</string>
+    <string name="widget_idle_subtitle">Tap to open library</string>
 
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>

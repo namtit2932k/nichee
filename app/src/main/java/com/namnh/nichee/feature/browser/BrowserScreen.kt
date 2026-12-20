@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -12,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -32,12 +35,16 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.clip
@@ -56,11 +63,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
@@ -80,6 +91,7 @@ import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.LibrarySortMode
 import com.namnh.nichee.domain.PlaylistSummary
 import com.namnh.nichee.domain.ScrollAnchor
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -109,6 +121,7 @@ fun BrowserScreen(
     onSaveTrackMetadata: (Long, String, String, String, Int, String, Int) -> Unit = { _, _, _, _, _, _, _ -> },
     onResetTrackMetadata: (Long) -> Unit = {},
     onOpenPlaylist: (Long, ScrollAnchor) -> Unit = { _, _ -> },
+    onPlayPlaylistTracks: (Long, List<Track>, Int) -> Unit = { _, tracks, idx -> onPlayTracks(tracks, idx, false) },
     onCreatePlaylist: (String, List<Track>) -> Unit = { _, _ -> },
     onRenamePlaylist: (Long, String) -> Unit = { _, _ -> },
     onDeletePlaylist: (Long) -> Unit = {},
@@ -147,6 +160,22 @@ fun BrowserScreen(
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var tracksPendingPlaylistAdd by remember { mutableStateOf<List<Track>?>(null) }
     var showSortDialog by remember { mutableStateOf(false) }
+    var playlistFeedbackMessage by remember { mutableStateOf<String?>(null) }
+    var playlistFeedbackNonce by remember { mutableIntStateOf(0) }
+    val haptic = LocalHapticFeedback.current
+    val resources = LocalResources.current
+
+    LaunchedEffect(playlistFeedbackNonce) {
+        if (playlistFeedbackNonce > 0) {
+            delay(2_200L)
+            playlistFeedbackMessage = null
+        }
+    }
+    val showPlaylistFeedback: (String) -> Unit = { msg ->
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        playlistFeedbackMessage = msg
+        playlistFeedbackNonce++
+    }
 
     val defaultImportedPlaylistName = stringResource(R.string.playlist_imported_default_name)
     val m3uPickerLauncher = rememberLauncherForActivityResult(
@@ -221,12 +250,13 @@ fun BrowserScreen(
 
     // Entire page (header + chips + list) lives inside AnimatedContent so each level
     // carries its own opaque background, header height, and scroll state with zero jump.
+    Box(modifier = modifier.fillMaxSize()) {
     AnimatedContent(
         targetState = state,
         contentKey = { it.destinationKey },
         transitionSpec = { NicheeMotion.browserPageTransition() },
         label = "browser_level_transition",
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) { pageState ->
@@ -686,7 +716,11 @@ fun BrowserScreen(
                                                         onToggleSelectKey(selKey)
                                                     } else {
                                                         val playIdx = playableIndexByEntryId[item.entryId] ?: 0
-                                                        onPlayTracks(playableTracks, playIdx, false)
+                                                        if (playlist != null) {
+                                                            onPlayPlaylistTracks(playlist.id, playableTracks, playIdx)
+                                                        } else {
+                                                            onPlayTracks(playableTracks, playIdx, false)
+                                                        }
                                                     }
                                                 },
                                                 onLongClick = {
@@ -705,6 +739,44 @@ fun BrowserScreen(
                 }
             }
         }
+    }
+
+    AnimatedVisibility(
+        visible = playlistFeedbackMessage != null,
+        enter = fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 },
+        exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 2 },
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+    ) {
+        val message = playlistFeedbackMessage.orEmpty()
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+            shadowElevation = 6.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
     }
 
     val targetFolderMenu = folderMenuTarget
@@ -923,10 +995,28 @@ fun BrowserScreen(
             onSelectPlaylist = { playlistId ->
                 onAddTracksToPlaylist(playlistId, pendingTracksToAdd)
                 if (state.isSelectionMode) onClearSelection()
+                val playlistName = state.playlists.firstOrNull { it.id == playlistId }?.name.orEmpty()
+                if (playlistName.isNotBlank()) {
+                    val msg = if (pendingTracksToAdd.size == 1) {
+                        resources.getString(R.string.playlist_added_single, playlistName)
+                    } else {
+                        resources.getString(R.string.playlist_added_multiple, pendingTracksToAdd.size, playlistName)
+                    }
+                    showPlaylistFeedback(msg)
+                }
             },
             onCreateNewWithTracks = { newName ->
+                val cleanName = newName.trim()
                 onCreatePlaylist(newName, pendingTracksToAdd)
                 if (state.isSelectionMode) onClearSelection()
+                if (cleanName.isNotBlank()) {
+                    val msg = if (pendingTracksToAdd.size == 1) {
+                        resources.getString(R.string.playlist_added_single, cleanName)
+                    } else {
+                        resources.getString(R.string.playlist_created_with_tracks, cleanName, pendingTracksToAdd.size)
+                    }
+                    showPlaylistFeedback(msg)
+                }
             },
             onDismiss = { tracksPendingPlaylistAdd = null },
         )

@@ -185,7 +185,6 @@ fun NowPlayingScreen(
     sleepTimerRemainingMsProvider: () -> Long = { 0L },
     onSelectSleepTimerMinutes: (Int) -> Unit = {},
     onSelectSleepTimerEndOfTrack: () -> Unit = {},
-    onSelectSleepTimerEndOfAlbum: () -> Unit = {},
     onCancelSleepTimer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -562,7 +561,6 @@ fun NowPlayingScreen(
             remainingMsProvider = sleepTimerRemainingMsProvider,
             onSelectMinutes = onSelectSleepTimerMinutes,
             onSelectEndOfTrack = onSelectSleepTimerEndOfTrack,
-            onSelectEndOfAlbum = onSelectSleepTimerEndOfAlbum,
             onCancelTimer = onCancelSleepTimer,
             onDismiss = { showSleepTimer = false },
         )

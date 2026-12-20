@@ -4,14 +4,12 @@ enum class SleepTimerMode {
     OFF,
     COUNTDOWN,
     END_OF_TRACK,
-    END_OF_ALBUM,
 }
 
 data class SleepTimerState(
     val mode: SleepTimerMode = SleepTimerMode.OFF,
     val durationMinutes: Int = 0,
     val endElapsedMs: Long = 0L,
-    val targetAlbumKey: String? = null,
 ) {
     val isActive: Boolean
         get() = mode != SleepTimerMode.OFF
@@ -19,31 +17,32 @@ data class SleepTimerState(
 
 /**
  * Pure-Kotlin sleep timer state & fade-out calculator driven by a monotonic clock (elapsedRealtime)
- * so all countdown, ReplayGain-aware fade-out, USB DAC bypass, and end-of-track/album transitions
- * can be verified deterministically with a fake clock.
+ * so all countdown, custom duration validation, ReplayGain-aware fade-out, USB DAC bypass, and
+ * end-of-track transitions can be verified deterministically with a fake clock.
  */
 object SleepTimerEngine {
     const val FADE_OUT_DURATION_MS: Long = 5_000L
+    const val MIN_CUSTOM_MINUTES: Int = 1
+    const val MAX_CUSTOM_MINUTES: Int = 480
 
     val PRESET_MINUTES: List<Int> = listOf(15, 30, 45, 60)
 
+    fun parseCustomMinutes(raw: String): Int? {
+        val value = raw.trim().toIntOrNull() ?: return null
+        return value.takeIf { it in MIN_CUSTOM_MINUTES..MAX_CUSTOM_MINUTES }
+    }
+
     fun startCountdown(minutes: Int, nowElapsedMs: Long): SleepTimerState {
-        val safeMinutes = minutes.coerceAtLeast(1)
+        val safeMinutes = minutes.coerceIn(MIN_CUSTOM_MINUTES, MAX_CUSTOM_MINUTES)
         return SleepTimerState(
             mode = SleepTimerMode.COUNTDOWN,
             durationMinutes = safeMinutes,
             endElapsedMs = nowElapsedMs + safeMinutes * 60_000L,
-            targetAlbumKey = null,
         )
     }
 
     fun startEndOfTrack(): SleepTimerState = SleepTimerState(
         mode = SleepTimerMode.END_OF_TRACK,
-    )
-
-    fun startEndOfAlbum(albumKey: String?): SleepTimerState = SleepTimerState(
-        mode = SleepTimerMode.END_OF_ALBUM,
-        targetAlbumKey = albumKey?.takeIf { it.isNotBlank() },
     )
 
     fun remainingMs(state: SleepTimerState, nowElapsedMs: Long): Long {
@@ -87,24 +86,11 @@ object SleepTimerEngine {
      */
     fun shouldStopOnTrackTransition(
         state: SleepTimerState,
-        newAlbumKey: String?,
         isAutoTransition: Boolean,
-    ): Boolean {
-        if (!isAutoTransition) return false
-        return when (state.mode) {
-            SleepTimerMode.END_OF_TRACK -> true
-            SleepTimerMode.END_OF_ALBUM -> {
-                val target = state.targetAlbumKey
-                target != null && !target.equals(newAlbumKey.orEmpty(), ignoreCase = true)
-            }
-            SleepTimerMode.OFF,
-            SleepTimerMode.COUNTDOWN,
-            -> false
-        }
-    }
+    ): Boolean = isAutoTransition && state.mode == SleepTimerMode.END_OF_TRACK
 
     fun shouldStopOnPlaybackEnded(state: SleepTimerState): Boolean =
-        state.mode == SleepTimerMode.END_OF_TRACK || state.mode == SleepTimerMode.END_OF_ALBUM
+        state.mode == SleepTimerMode.END_OF_TRACK
 
     fun formatCountdown(remainingMs: Long): String {
         val totalSec = ((remainingMs + 999L) / 1000L).coerceAtLeast(0L)

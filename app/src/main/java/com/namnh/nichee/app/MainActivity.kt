@@ -1,6 +1,7 @@
 package com.namnh.nichee.app
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -12,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,12 +26,21 @@ import com.namnh.nichee.core.ui.theme.shouldUseDarkTheme
 import com.namnh.nichee.data.library.AppThemeMode
 
 class MainActivity : ComponentActivity() {
+    private var openNowPlayingNonce by mutableIntStateOf(0)
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocaleManager.wrapContext(newBase))
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWidgetOpenIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleWidgetOpenIntent(intent)
         AppLocaleManager.clearPlatformLocaleOverrideIfSet(this)
         requestHighestRefreshRate()
         enableEdgeToEdge(
@@ -70,6 +81,7 @@ class MainActivity : ComponentActivity() {
                     NicheeApp(
                         container = container,
                         currentLanguage = currentLanguage,
+                        openNowPlayingNonce = openNowPlayingNonce,
                         onChangeLanguage = { language ->
                             if (currentLanguage != language) {
                                 AppLocaleManager.setLanguage(this@MainActivity, language)
@@ -110,5 +122,16 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) {
             // Fallback to default display mode on unsupported devices
         }
+    }
+
+    private fun handleWidgetOpenIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_NOW_PLAYING, false) == true) {
+            intent.removeExtra(EXTRA_OPEN_NOW_PLAYING)
+            openNowPlayingNonce++
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_NOW_PLAYING = "com.namnh.nichee.EXTRA_OPEN_NOW_PLAYING"
     }
 }

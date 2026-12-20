@@ -3,6 +3,7 @@ package com.namnh.nichee.domain
 import com.namnh.nichee.playback.SleepTimerController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,38 +59,27 @@ class SleepTimerEngineTest {
     }
 
     @Test
-    fun `end of track and end of album stop only on automatic track transitions`() {
+    fun `end of track stops only on automatic track transitions`() {
         val endTrack = SleepTimerEngine.startEndOfTrack()
-        assertFalse(SleepTimerEngine.shouldStopOnTrackTransition(endTrack, "albumA", isAutoTransition = false))
-        assertTrue(SleepTimerEngine.shouldStopOnTrackTransition(endTrack, "albumA", isAutoTransition = true))
+        assertFalse(SleepTimerEngine.shouldStopOnTrackTransition(endTrack, isAutoTransition = false))
+        assertTrue(SleepTimerEngine.shouldStopOnTrackTransition(endTrack, isAutoTransition = true))
         assertTrue(SleepTimerEngine.shouldStopOnPlaybackEnded(endTrack))
 
-        val endAlbum = SleepTimerEngine.startEndOfAlbum("music/classic/queen|greatest hits")
-        // Same album automatic next track -> keep playing
-        assertFalse(
-            SleepTimerEngine.shouldStopOnTrackTransition(
-                state = endAlbum,
-                newAlbumKey = "music/classic/queen|greatest hits",
-                isAutoTransition = true,
-            ),
-        )
-        // Different album on manual skip -> keep playing
-        assertFalse(
-            SleepTimerEngine.shouldStopOnTrackTransition(
-                state = endAlbum,
-                newAlbumKey = "music/classic/bowie|best of bowie",
-                isAutoTransition = false,
-            ),
-        )
-        // Different album on automatic transition -> pause cleanly
-        assertTrue(
-            SleepTimerEngine.shouldStopOnTrackTransition(
-                state = endAlbum,
-                newAlbumKey = "music/classic/bowie|best of bowie",
-                isAutoTransition = true,
-            ),
-        )
-        assertTrue(SleepTimerEngine.shouldStopOnPlaybackEnded(endAlbum))
+        val countdown = SleepTimerEngine.startCountdown(minutes = 25, nowElapsedMs = 0L)
+        assertFalse(SleepTimerEngine.shouldStopOnTrackTransition(countdown, isAutoTransition = true))
+        assertFalse(SleepTimerEngine.shouldStopOnPlaybackEnded(countdown))
+    }
+
+    @Test
+    fun `parseCustomMinutes accepts 1 to 480 and rejects invalid inputs`() {
+        assertEquals(1, SleepTimerEngine.parseCustomMinutes("1"))
+        assertEquals(25, SleepTimerEngine.parseCustomMinutes(" 25 "))
+        assertEquals(480, SleepTimerEngine.parseCustomMinutes("480"))
+        assertNull(SleepTimerEngine.parseCustomMinutes(""))
+        assertNull(SleepTimerEngine.parseCustomMinutes("0"))
+        assertNull(SleepTimerEngine.parseCustomMinutes("-5"))
+        assertNull(SleepTimerEngine.parseCustomMinutes("481"))
+        assertNull(SleepTimerEngine.parseCustomMinutes("12m"))
     }
 
     @Test

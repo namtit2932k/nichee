@@ -231,6 +231,9 @@ class BrowserViewModel(
         }
     }
 
+    fun activePlaylistIdIfInDetail(): Long? =
+        _uiState.value.takeIf { it.screenMode == BrowserScreenMode.PLAYLIST_DETAIL }?.activePlaylist?.id
+
     fun openPlaylist(playlistId: Long, currentScroll: ScrollAnchor) {
         clearSelection()
         navStateFlow.update { state ->
