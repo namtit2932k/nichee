@@ -474,6 +474,72 @@ class EqualizerAudioSinkTest {
         }
     }
 
+    @Test
+    fun `gapless handleDiscontinuity preserves EQ filter state without boundary click`() {
+        val fakeSink = RecordingAudioSink()
+        val controller = EqualizerSinkController()
+        val eqSink = EqualizerAudioSink(fakeSink, controller)
+        val sampleRate = 48_000
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = sampleRate)
+
+        controller.updateConfig(
+            EqualizerConfig(
+                enabled = true,
+                preampDb = -3.0f,
+                bandGainsDb = listOf(6.0f, 4.0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
+            ),
+        )
+
+        val freqHz = 220.0
+        val frames = 1024
+        val b0 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = 0, frames = frames, amplitude = 0.5)
+        assertTrue(eqSink.handleBuffer(b0, 0L, 1))
+        val lastBeforeGapless = lastLeftFloat(fakeSink.lastWrittenBytes)
+
+        // Simulate ExoPlayer gapless transition between two same-format FLAC tracks
+        eqSink.handleDiscontinuity()
+
+        val b1 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = frames, frames = frames, amplitude = 0.5)
+        assertTrue(eqSink.handleBuffer(b1, 21_333L, 1))
+        val jump = maxBoundaryJumpLeft(lastBeforeGapless, fakeSink.lastWrittenBytes)
+        assertTrue("Gapless handleDiscontinuity caused EQ click: jump=$jump exceeds 0.04", jump <= 0.04)
+    }
+
+    @Test
+    fun `live preamp jump while EQ is active ramps smoothly without step click`() {
+        val fakeSink = RecordingAudioSink()
+        val controller = EqualizerSinkController()
+        val eqSink = EqualizerAudioSink(fakeSink, controller)
+        val sampleRate = 48_000
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = sampleRate)
+
+        val bandBoost = listOf(0f, 0f, 0f, 0f, 0f, 3.0f, 0f, 0f, 0f, 0f)
+        controller.updateConfig(EqualizerConfig(enabled = true, preampDb = 0.0f, bandGainsDb = bandBoost))
+
+        val freqHz = 220.0
+        val frames = 2048
+        val b0 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = 0, frames = frames, amplitude = 0.6)
+        assertTrue(eqSink.handleBuffer(b0, 0L, 1))
+        val lastBeforeSwitch = lastLeftFloat(fakeSink.lastWrittenBytes)
+
+        // Abrupt preset/preamp change from 0 dB to -12 dB while audio is near peak
+        controller.updateConfig(EqualizerConfig(enabled = true, preampDb = -12.0f, bandGainsDb = bandBoost))
+        val b1 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = frames, frames = frames, amplitude = 0.6)
+        val inRms = measureStereoRms(b1.duplicate(), C.ENCODING_PCM_FLOAT, skipFrames = 600)
+        assertTrue(eqSink.handleBuffer(b1, 42_666L, 1))
+
+        val jump = maxBoundaryJumpLeft(lastBeforeSwitch, fakeSink.lastWrittenBytes)
+        assertTrue("Live preamp switch caused step click: jump=$jump exceeds 0.04", jump <= 0.04)
+
+        val outRms = measureStereoRms(
+            ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+            C.ENCODING_PCM_FLOAT,
+            skipFrames = 600,
+        )
+        // Steady-state after 5ms ramp should reflect the -12 dB preamp (~0 dB band gain at 220 Hz)
+        assertEquals(-12.0, 20.0 * log10(outRms / inRms), 0.35)
+    }
+
     private fun encodeStereoSinePhase(
         freqHz: Double,
         sampleRate: Int,

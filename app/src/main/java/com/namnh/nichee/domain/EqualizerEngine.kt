@@ -314,6 +314,9 @@ class EqualizerDspBank {
     private var sampleRateHz: Int = 48_000
     private var channelCount: Int = 2
     private var preampLinear: Double = 1.0
+    private var targetPreampLinear: Double = 1.0
+    private var preampStepPerFrame: Double = 0.0
+    private var preampRampFramesRemaining: Int = 0
     private var activeFilters: Array<BiquadCoefficients> = emptyArray()
     private var z1: DoubleArray = DoubleArray(0)
     private var z2: DoubleArray = DoubleArray(0)
@@ -338,22 +341,48 @@ class EqualizerDspBank {
 
         this.sampleRateHz = safeRate
         this.channelCount = safeChannels
-        this.preampLinear = 10.0.pow(config.activePreampDb.toDouble() / 20.0)
+        val desiredPreamp = 10.0.pow(config.activePreampDb.toDouble() / 20.0)
         this.activeFilters = filters
 
         if (layoutChanged || resetStates) {
+            this.preampLinear = desiredPreamp
+            this.targetPreampLinear = desiredPreamp
+            this.preampStepPerFrame = 0.0
+            this.preampRampFramesRemaining = 0
             val totalSlots = filters.size * safeChannels
             z1 = DoubleArray(totalSlots)
             z2 = DoubleArray(totalSlots)
+        } else if (abs(desiredPreamp - this.preampLinear) > 1e-6) {
+            // Smooth ~5 ms linear preamp slew on live preset/preamp changes to avoid audible step clicks.
+            val rampFrames = (safeRate / 200).coerceIn(64, 1024)
+            this.targetPreampLinear = desiredPreamp
+            this.preampStepPerFrame = (desiredPreamp - this.preampLinear) / rampFrames.toDouble()
+            this.preampRampFramesRemaining = rampFrames
+        } else {
+            this.preampLinear = desiredPreamp
+            this.targetPreampLinear = desiredPreamp
+            this.preampStepPerFrame = 0.0
+            this.preampRampFramesRemaining = 0
         }
     }
 
     fun resetState() {
         z1.fill(0.0)
         z2.fill(0.0)
+        preampLinear = targetPreampLinear
+        preampStepPerFrame = 0.0
+        preampRampFramesRemaining = 0
     }
 
     fun processSample(input: Double, channel: Int): Double {
+        if (channel == 0 && preampRampFramesRemaining > 0) {
+            preampRampFramesRemaining--
+            preampLinear = if (preampRampFramesRemaining == 0) {
+                targetPreampLinear
+            } else {
+                preampLinear + preampStepPerFrame
+            }
+        }
         var x = input * preampLinear
         val filters = activeFilters
         val chCount = channelCount

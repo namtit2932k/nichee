@@ -234,10 +234,10 @@ class EqualizerAudioSink(
     }
 
     override fun handleDiscontinuity() {
-        // Do NOT clear pending buffers: Media3 DefaultAudioSink.handleDiscontinuity() retains inputBuffer.
+        // Do NOT clear pending buffers (Media3 DefaultAudioSink retains inputBuffer) and do NOT reset
+        // biquad z1/z2 states so gapless same-format track transitions stay phase-continuous under EQ.
         clearRampState()
         hasProcessedAnyBuffer = false
-        dspBank.resetState()
         super.handleDiscontinuity()
     }
 
