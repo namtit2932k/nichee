@@ -3,7 +3,6 @@ package com.namnh.nichee.feature.settings
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.OpenableColumns
-import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -88,6 +87,7 @@ import androidx.compose.ui.unit.sp
 import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.LocalHapticFeedbackEnabled
 import com.namnh.nichee.core.ui.NicheePillButton
+import com.namnh.nichee.core.ui.performNicheeHapticTick
 import com.namnh.nichee.core.ui.nicheeAmbientBackdrop
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.domain.BiquadCoefficients
@@ -983,9 +983,7 @@ private fun HorizontalGainSlider(
                                 lastStep = step
                                 val now = SystemClock.uptimeMillis()
                                 if (now - lastHapticMs >= HAPTIC_MIN_INTERVAL_MS || step == 0) {
-                                    if (latestHapticsEnabled) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    }
+                                    performNicheeHapticTick(view, latestHapticsEnabled)
                                     lastHapticMs = now
                                 }
                                 latestOnValueChange(step / 10f)
@@ -998,9 +996,7 @@ private fun HorizontalGainSlider(
                         val tappedDb = EqualizerDefaults.MIN_GAIN_DB + frac * totalRange
                         val step = (tappedDb * 10f).roundToInt().coerceIn(-120, 120)
                         if (step != lastStep) {
-                            if (latestHapticsEnabled) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            }
+                            performNicheeHapticTick(view, latestHapticsEnabled)
                             latestOnValueChange(step / 10f)
                         }
                     }
@@ -1144,9 +1140,7 @@ private fun VerticalBandSlider(
                                     lastStep = step
                                     val now = SystemClock.uptimeMillis()
                                     if (now - lastHapticMs >= HAPTIC_MIN_INTERVAL_MS || step == 0) {
-                                        if (latestHapticsEnabled) {
-                                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                        }
+                                        performNicheeHapticTick(view, latestHapticsEnabled)
                                         lastHapticMs = now
                                     }
                                     latestOnGainChange(step / 10f)
@@ -1159,9 +1153,7 @@ private fun VerticalBandSlider(
                             val tappedDb = EqualizerDefaults.MIN_GAIN_DB + frac * totalRange
                             val step = (tappedDb * 10f).roundToInt().coerceIn(-120, 120)
                             if (step != lastStep) {
-                                if (latestHapticsEnabled) {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                }
+                                performNicheeHapticTick(view, latestHapticsEnabled)
                                 latestOnGainChange(step / 10f)
                             }
                         }

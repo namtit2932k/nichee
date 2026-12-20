@@ -1,5 +1,8 @@
 package com.namnh.nichee.core.ui
 
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -58,7 +61,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -203,7 +206,8 @@ fun NicheeCircleIconButton(
         animationSpec = tween(durationMillis = 120),
         label = "circle_btn_flash",
     )
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticFeedbackEnabled.current
     val flashColor = if (accentFilled) Color.White else cs.primary
     Box(
         contentAlignment = Alignment.Center,
@@ -225,7 +229,7 @@ fun NicheeCircleIconButton(
                 interactionSource = interactionSource,
                 indication = ripple(bounded = true, color = flashColor),
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    performNicheeHapticClick(view, hapticsEnabled)
                     onClick()
                 },
             ),
@@ -296,6 +300,30 @@ val LocalHapticFeedbackEnabled = compositionLocalOf { true }
 
 object NoOpHapticFeedback : HapticFeedback {
     override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+}
+
+/**
+ * Fires a universally supported button/scrub click haptic (`VIRTUAL_KEY`) so both linear motors
+ * and basic ERM motors (common on tablets where `TEXT_HANDLE_MOVE` has 0ms/no fallback) vibrate cleanly.
+ */
+fun performNicheeHapticClick(view: View, enabled: Boolean) {
+    if (!enabled) return
+    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+}
+
+/**
+ * Fires a crisp light tick haptic for fine slider steps (Equalizer 0.1 dB ticks), using
+ * `SEGMENT_FREQUENT_TICK` on Android 14+ (which includes prebaked TICK fallback on ERM motors)
+ * and `KEYBOARD_TAP` on older API levels.
+ */
+fun performNicheeHapticTick(view: View, enabled: Boolean) {
+    if (!enabled) return
+    val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+    } else {
+        HapticFeedbackConstants.KEYBOARD_TAP
+    }
+    view.performHapticFeedback(constant)
 }
 
 /**

@@ -44,13 +44,14 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.namnh.nichee.core.ui.LocalHapticFeedbackEnabled
+import com.namnh.nichee.core.ui.performNicheeHapticClick
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.playback.PlaybackPositionState
 import kotlinx.coroutines.flow.StateFlow
@@ -249,7 +250,8 @@ fun ScrollingWaveformSeekBar(
         ),
         label = "waveform_scrub_focus",
     )
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    val latestHapticsEnabled by rememberUpdatedState(LocalHapticFeedbackEnabled.current)
     val latestOnScrubbingChanged by rememberUpdatedState(onScrubbingChanged)
 
     LaunchedEffect(isScrubbing) {
@@ -357,7 +359,7 @@ fun ScrollingWaveformSeekBar(
                     detectHorizontalDragGestures(
                         onDragStart = {
                             isScrubbing = true
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            performNicheeHapticClick(view, latestHapticsEnabled)
                             scrubFractionState.floatValue = (smoothPosState.doubleValue / latestDuration.toDouble())
                                 .toFloat()
                                 .coerceIn(0f, 1f)
@@ -371,7 +373,7 @@ fun ScrollingWaveformSeekBar(
                             val targetMs = (scrubFractionState.floatValue * latestDuration).toLong().coerceIn(0L, latestDuration)
                             clock.commitSeek(targetMs)
                             latestOnSeekTo(targetMs)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            performNicheeHapticClick(view, latestHapticsEnabled)
                             isScrubbing = false
                         },
                         onDragCancel = {

@@ -100,8 +100,8 @@ object FolderAlbumGrouper {
         if (groupedEntries.isEmpty()) return emptyList()
 
         // Step 1b: Tag-aware sibling merge — if two or more sibling leaf folders under the same album parent
-        // (relSegments.size >= 3, e.g. Artist/Album/SubA & Artist/Album/SubB) share the exact same non-blank
-        // ALBUM tag, fold them into the parent folder as one multi-part album so arbitrary disc names never split.
+        // (relSegments.size >= 2, e.g. Album/Greatest Hits I & II or Artist/Album/SubA & SubB) share the exact same
+        // non-blank ALBUM tag, fold them into the parent folder as one multi-part album so arbitrary disc names never split.
         mergeSameAlbumTagSiblings(currentSegments, groupedEntries, relSegmentsByFolder)
 
         // Track which top-level folders under currentFolder have child album folders (Rule 6 detection).
@@ -346,7 +346,7 @@ object FolderAlbumGrouper {
     ) {
         val childrenByParent = LinkedHashMap<String, MutableList<String>>()
         for ((folderPath, relSegs) in relSegmentsByFolder) {
-            if (relSegs.size >= 3) {
+            if (relSegs.size >= 2) {
                 val parentPath = (currentSegments + relSegs.dropLast(1)).joinToString("/")
                 childrenByParent.getOrPut(parentPath) { ArrayList() }.add(folderPath)
             }

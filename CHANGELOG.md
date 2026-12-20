@@ -1,4 +1,15 @@
 # Changelog
+## v1.6.8 (2026-12-20)
+- **Khắc phục phản hồi rung (Haptic feedback) trên các thiết bị motor rung tiêu chuẩn:**
+  - Chuyển thao tác chạm nút (`Play`, `Shuffle`) sang `HapticFeedbackConstants.VIRTUAL_KEY` (`performNicheeHapticClick`) và nấc kéo liên tục (thanh sóng âm `WaveformSeekBar`, thanh gạt `Equalizer`) sang `SEGMENT_FREQUENT_TICK` trên API 34+ / `KEYBOARD_TAP` trên API cũ hơn (`performNicheeHapticTick`), thay cho `TextHandleMove` vốn bị bỏ qua hoàn toàn trên các thiết bị có motor rung cơ bản không hỗ trợ effect/primitive nâng cao.
+  - Vẫn tôn trọng tuyệt đối công tắc `Haptic feedback` trong mục `Misc` của Cài đặt.
+- **Khắc phục chuyển đổi ngôn ngữ Tiếng Việt trên các bản ROM giới hạn locale khu vực:**
+  - Bổ sung cơ chế tự phát hiện khi `Resources` gốc của hệ thống ghi đè locale đã chọn (ví dụ ép `vi` về locale khu vực mặc định của ROM), tự động nạp bảng chuỗi `i18n/strings_vi.xml` được sinh trực tiếp từ `values-vi/strings.xml` ngay lúc build (1 nguồn chân lý duy nhất) qua `LocalizedOverrideResources` gắn vào `LocalResources` của Compose.
+  - Chuyển đổi `English ↔ Tiếng Việt` phản hồi tức thì không cần tái tạo Activity, không nháy màn hình và giữ nguyên toàn bộ `ActivityResultRegistryOwner`.
+- **Sửa lỗi gộp album nhiều đĩa nằm trực tiếp dưới thư mục thể loại:**
+  - Hạ ngưỡng độ sâu đường dẫn tương đối trong `FolderAlbumGrouper.mergeSameAlbumTagSiblings()` từ `>= 3` xuống `>= 2` tầng con, giúp các bộ album nhiều đĩa (như `Genre/Album Box/Disc 1` & `Disc 2` có cùng thẻ Album) được gộp gọn thành 1 album duy nhất thay vì tách làm 2 khi duyệt trong thư mục cha.
+- **Kiểm chứng:** 114/114 unit test đạt (thêm `FolderAlbumGrouperTest` và `AppLocaleManagerTest`), `lintDebug` & `lintVitalRelease` sạch lỗi, xác minh trực tiếp cả 3 bản sửa lỗi (rung thực tế từ `vibrator_manager`, chuyển đổi `Tiếng Việt ↔ English` tức thì, gộp đủ 1 album nhiều đĩa) trên máy tính bảng thật.
+
 ## v1.6.7 (2026-12-14)
 - **Bổ sung mục `Misc` (`Khác`) ở dưới cùng trong Cài đặt:**
   - **Gộp thư mục con theo album (`Group subfolders by album`):** bật/tắt việc gộp trực tiếp album bên trong thư mục con (chỉ áp dụng cho chế độ duyệt `Folders`, tắt để duyệt theo đúng cây thư mục gốc — thay thế gọn gàng cho tuỳ chọn trước đây trong menu 3 chấm).

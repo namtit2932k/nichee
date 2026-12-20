@@ -1,5 +1,29 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
+
+abstract class GenerateLocaleFallbackAssetTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceStringsXml: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copyStrings() {
+        val target = outputDir.get().file("i18n/strings_vi.xml").asFile
+        target.parentFile.mkdirs()
+        sourceStringsXml.get().asFile.copyTo(target, overwrite = true)
+    }
+}
 
 plugins {
     alias(libs.plugins.android.application)
@@ -16,8 +40,8 @@ android {
         applicationId = "com.namnh.nichee"
         minSdk = 24
         targetSdk = 37
-        versionCode = 32
-        versionName = "1.6.7"
+        versionCode = 33
+        versionName = "1.6.8"
     }
 
     signingConfigs {
@@ -88,6 +112,19 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val taskName = "generate${variant.name.replaceFirstChar { it.uppercase() }}LocaleFallbackAssets"
+        val taskProvider = tasks.register<GenerateLocaleFallbackAssetTask>(taskName) {
+            sourceStringsXml.set(layout.projectDirectory.file("src/main/res/values-vi/strings.xml"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            taskProvider,
+            GenerateLocaleFallbackAssetTask::outputDir,
+        )
     }
 }
 

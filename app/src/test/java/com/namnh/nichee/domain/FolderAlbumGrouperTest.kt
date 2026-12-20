@@ -296,6 +296,38 @@ class FolderAlbumGrouperTest {
     }
 
     @Test
+    fun mergeSameAlbumTagSiblings_foldsDirectSubfolderMultiDiscAlbumUnderGenreFolder() {
+        val sharedAlbum = "The Platinum Collection: Greatest Hits I, II & III"
+        val tracks = listOf(
+            track(
+                id = 1,
+                folder = "Music/Classic/Queen - The Platinum Collection/Greatest Hits I",
+                file = "01 Bohemian Rhapsody.flac",
+                albumArtist = "Queen",
+                artist = "Queen",
+                album = sharedAlbum,
+                discNo = 1,
+                trackNo = 1,
+            ),
+            track(
+                id = 2,
+                folder = "Music/Classic/Queen - The Platinum Collection/Greatest Hits II",
+                file = "01 A Kind Of Magic.flac",
+                albumArtist = "Queen",
+                artist = "Queen",
+                album = sharedAlbum,
+                discNo = 2,
+                trackNo = 1,
+            ),
+        )
+        val albums = FolderAlbumGrouper.groupAlbums("Music/Classic", tracks)
+        assertEquals(1, albums.size)
+        assertEquals(sharedAlbum, albums[0].title)
+        assertEquals("Queen", albums[0].artistName)
+        assertEquals(listOf(1L, 2L), albums[0].tracks.map { it.id })
+    }
+
+    @Test
     fun technicalLineFormatter_formatsFlacHiResCorrectly() {
         val hiRes = track(1, folder = "Music/Modern/A/B", file = "01.flac").copy(
             formatLabel = "FLAC",
