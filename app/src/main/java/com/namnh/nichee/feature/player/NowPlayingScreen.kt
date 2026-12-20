@@ -587,15 +587,6 @@ private fun SleepTimerTopBarButton(
         lastVisibleBadge = badgeLabel
     }
 
-    val pillColor by animateColorAsState(
-        targetValue = if (state.isActive) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-        label = "sleep_timer_pill_bg",
-    )
     val iconTint by animateColorAsState(
         targetValue = if (state.isActive) {
             MaterialTheme.colorScheme.primary
@@ -608,7 +599,7 @@ private fun SleepTimerTopBarButton(
 
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = pillColor,
+        color = Color.Transparent,
         modifier = modifier
             .height(if (compact) 36.dp else 44.dp)
             .clip(RoundedCornerShape(999.dp))

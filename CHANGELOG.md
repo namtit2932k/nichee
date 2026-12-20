@@ -1,4 +1,8 @@
 # Changelog
+## v1.7.5 (2026-12-20)
+- **Tối giản nút đếm ngược Hẹn giờ trên màn hình Đang phát (`Now Playing`):** bỏ nền viên thuốc màu cam quanh đồng hồ đếm ngược, giữ biểu tượng mặt trăng và thời gian đếm ngược trượt mượt trên nền trong suốt gọn sạch đồng điệu với thanh tiêu đề.
+- **Kiểm chứng:** 144/144 unit test đạt, `lintDebug` & `lintVitalRelease` 0 lỗi, đã cài đặt bản release `3.31 MB` lên thiết bị thật.
+
 ## v1.7.4 (2026-12-20)
 - **Sửa triệt để nút Hẹn giờ tắt nhạc trên màn hình Đang phát (`Now Playing`):**
   - Chừa khoảng trống vùng đầu (`112dp`) cho dải vuốt mép trái của `DismissibleOverlaySheet` để không bao giờ che và nuốt thao tác chạm ở góc trái trên màn hình Đang phát, đồng thời nâng chiều cao thanh trên lên `48dp` cho vùng bấm rộng chuẩn.
