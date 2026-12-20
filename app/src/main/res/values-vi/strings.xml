@@ -242,6 +242,8 @@
     <string name="sleep_timer_unit_hours">Giờ</string>
     <string name="sleep_timer_unit_minutes">Phút</string>
     <string name="sleep_timer_unit_seconds">Giây</string>
+    <string name="sleep_timer_stops_in">Tắt sau %1$s</string>
+    <string name="sleep_timer_end_short">1 bài</string>
     <string name="sleep_timer_remaining">Còn %1$s</string>
 
     <!-- Home Screen Widget -->

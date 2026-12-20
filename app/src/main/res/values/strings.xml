@@ -242,6 +242,8 @@
     <string name="sleep_timer_unit_hours">Hours</string>
     <string name="sleep_timer_unit_minutes">Minutes</string>
     <string name="sleep_timer_unit_seconds">Seconds</string>
+    <string name="sleep_timer_stops_in">Stops in %1$s</string>
+    <string name="sleep_timer_end_short">1 song</string>
     <string name="sleep_timer_remaining">%1$s remaining</string>
 
     <!-- Home Screen Widget -->

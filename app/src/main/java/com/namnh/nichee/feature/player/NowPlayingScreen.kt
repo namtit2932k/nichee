@@ -1,6 +1,7 @@
 package com.namnh.nichee.feature.player
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -12,6 +13,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
@@ -96,6 +101,7 @@ import com.namnh.nichee.core.ui.SleepTimerSheet
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.core.ui.albumCoverCacheKey
 import com.namnh.nichee.core.ui.rememberDismissibleOverlaySheetState
+import com.namnh.nichee.core.ui.rememberSleepTimerBadgeLabel
 import com.namnh.nichee.core.ui.sheetVerticalDismissDrag
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.core.ui.theme.NicheeTheme
@@ -309,33 +315,23 @@ fun NowPlayingScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (isCompactHeight) 32.dp else 40.dp)
-                            .padding(horizontal = 12.dp),
+                            .height(if (isCompactHeight) 38.dp else 48.dp)
+                            .padding(horizontal = 10.dp),
                     ) {
-                        IconButton(
+                        SleepTimerTopBarButton(
+                            state = sleepTimerState,
+                            remainingMsProvider = sleepTimerRemainingMsProvider,
+                            compact = isCompactHeight,
                             onClick = { showSleepTimer = true },
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .size(if (isCompactHeight) 34.dp else 44.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Bedtime,
-                                contentDescription = stringResource(R.string.sleep_timer_title),
-                                tint = if (sleepTimerState.isActive) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(if (isCompactHeight) 20.dp else 22.dp),
-                            )
-                        }
+                            modifier = Modifier.align(Alignment.CenterStart),
+                        )
                         Crossfade(
                             targetState = modeFeedbackRes,
                             animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
                             label = "now_playing_top_status",
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 48.dp)
+                                .padding(horizontal = if (sleepTimerState.isActive) 92.dp else 48.dp)
                                 .align(Alignment.Center),
                         ) { feedbackRes ->
                             val isFeedback = feedbackRes != null
@@ -566,6 +562,102 @@ fun NowPlayingScreen(
             onCancelTimer = onCancelSleepTimer,
             onDismiss = { showSleepTimer = false },
         )
+    }
+}
+
+/**
+ * Sleep timer button in the Now Playing top bar.
+ * Expands smoothly into a pill displaying the live tabular countdown when active, and retracts
+ * cleanly back to the standalone moon icon when cancelled or finished.
+ */
+@Composable
+private fun SleepTimerTopBarButton(
+    state: SleepTimerState,
+    remainingMsProvider: () -> Long,
+    compact: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val badgeLabel = rememberSleepTimerBadgeLabel(
+        state = state,
+        remainingMsProvider = remainingMsProvider,
+    )
+    var lastVisibleBadge by remember { mutableStateOf("") }
+    if (badgeLabel.isNotEmpty()) {
+        lastVisibleBadge = badgeLabel
+    }
+
+    val pillColor by animateColorAsState(
+        targetValue = if (state.isActive) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "sleep_timer_pill_bg",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (state.isActive) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "sleep_timer_icon_tint",
+    )
+
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = pillColor,
+        modifier = modifier
+            .height(if (compact) 36.dp else 44.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                start = if (compact) 8.dp else 10.dp,
+                end = if (state.isActive) 12.dp else (if (compact) 8.dp else 10.dp),
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Bedtime,
+                contentDescription = stringResource(R.string.sleep_timer_title),
+                tint = iconTint,
+                modifier = Modifier.size(if (compact) 20.dp else 22.dp),
+            )
+            AnimatedVisibility(
+                visible = state.isActive && lastVisibleBadge.isNotEmpty(),
+                enter = expandHorizontally(
+                    animationSpec = spring(
+                        dampingRatio = 0.84f,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    expandFrom = Alignment.Start,
+                ) + fadeIn(tween(durationMillis = 220, easing = FastOutSlowInEasing)),
+                exit = shrinkHorizontally(
+                    animationSpec = spring(
+                        dampingRatio = 0.90f,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    shrinkTowards = Alignment.Start,
+                ) + fadeOut(tween(durationMillis = 180, easing = FastOutSlowInEasing)),
+            ) {
+                Text(
+                    text = lastVisibleBadge,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum",
+                        fontSize = if (compact) 12.sp else 13.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+        }
     }
 }
 

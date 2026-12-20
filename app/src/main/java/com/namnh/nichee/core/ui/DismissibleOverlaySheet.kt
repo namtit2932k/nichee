@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -356,6 +357,9 @@ fun DismissibleOverlaySheet(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
+                    // Leave the top header bar uncovered so top-left controls (e.g. Sleep timer)
+                    // always receive 100% of taps without competing with the edge-drag strip.
+                    .padding(top = LEFT_EDGE_TOP_EXCLUSION_DP.dp)
                     .width(LEFT_EDGE_STRIP_WIDTH_DP.dp)
                     .pointerInput(state) {
                         detectHorizontalDragGestures(
@@ -375,6 +379,7 @@ private const val MAX_DRAG_CORNER_RADIUS_DP = 28f
 private const val MAX_SCRIM_ALPHA = 0.72f
 private const val UPWARD_DRAG_DAMPING = 0.25f
 private const val LEFT_EDGE_STRIP_WIDTH_DP = 34
+private const val LEFT_EDGE_TOP_EXCLUSION_DP = 112
 private const val FLING_DISMISS_VELOCITY_PX = 900f
 private const val MAX_CORNER_SHAPE_BUCKETS = 28
 private val CACHED_CORNER_SHAPES: Array<RoundedCornerShape> = Array(MAX_CORNER_SHAPE_BUCKETS + 1) { dp ->

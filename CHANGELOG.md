@@ -1,4 +1,13 @@
 # Changelog
+## v1.7.4 (2026-12-20)
+- **Sửa triệt để nút Hẹn giờ tắt nhạc trên màn hình Đang phát (`Now Playing`):**
+  - Chừa khoảng trống vùng đầu (`112dp`) cho dải vuốt mép trái của `DismissibleOverlaySheet` để không bao giờ che và nuốt thao tác chạm ở góc trái trên màn hình Đang phát, đồng thời nâng chiều cao thanh trên lên `48dp` cho vùng bấm rộng chuẩn.
+- **Hiển thị đếm ngược trượt mượt ngay cạnh nút Hẹn giờ trên `Now Playing`:**
+  - Khi bật hẹn giờ, biểu tượng mặt trăng tự nở mượt thành viên thuốc màu cam dịu hiển thị đồng hồ đếm ngược trực tiếp bằng số cố định độ rộng (`tnum`, không rung giật theo giây) hoặc nhãn `1 bài` (`1 song`), và tự trượt thu gọn mượt về lại biểu tượng mặt trăng khi hết giờ hoặc huỷ hẹn giờ.
+- **Đánh bóng toàn diện hộp thoại bánh xe `Custom` (`Tùy chỉnh`):**
+  - Tinh chỉnh nền tối sâu không bị đục màu, viền mảnh sắc nét, thêm dòng tóm tắt động **`Tắt sau ...`** (`Stops in ...`) ngay dưới tiêu đề, nút xác nhận `✓` trong vòng tròn nhấn cam, dấu `:` ngăn cách 3 cột `Giờ : Phút : Giây`, khung chọn kính mờ viền cam nhẹ và dải mờ gradient trên/dưới giúp số cuộn tan mượt vào nền.
+- **Kiểm chứng:** 144/144 unit test đạt, `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh trực tiếp trên thiết bị thật (bấm trúng 100% ở mép cực trái nút Sleep Timer, chụp kiểm tra giao diện bánh xe `Custom` mới và viên thuốc đếm ngược `19:59` trên Now Playing, 0 lỗi `AndroidRuntime`, APK release `3.31 MB`).
+
 ## v1.7.3 (2026-12-20)
 - **Bộ chọn bánh xe 3 cột `Giờ : Phút : Giây` có khấc rung cho Hẹn giờ tắt nhạc:**
   - Rút gọn nhãn mục và tiêu đề hộp thoại thành **`Custom`** (**`Tùy chỉnh`**).
