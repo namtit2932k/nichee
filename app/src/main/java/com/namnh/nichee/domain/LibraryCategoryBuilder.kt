@@ -6,6 +6,7 @@ import com.namnh.nichee.core.model.Track
 enum class LibraryBrowseMode {
     FOLDERS,
     PLAYLISTS,
+    HISTORY,
     ALL_TRACKS,
     ALBUMS,
     ARTISTS,

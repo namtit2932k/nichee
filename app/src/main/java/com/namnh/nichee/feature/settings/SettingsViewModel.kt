@@ -7,10 +7,12 @@ import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.core.ui.EmbeddedCoverArtFetcher
 import com.namnh.nichee.data.library.LibraryRepository
+import com.namnh.nichee.data.library.PlayHistoryRepository
 import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.data.scanner.PathNormalizer
 import com.namnh.nichee.domain.FolderExclusionHelper
 import com.namnh.nichee.domain.FolderFilterNode
+import com.namnh.nichee.domain.ListeningStatsSummary
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -40,11 +43,13 @@ data class SettingsUiState(
     val folderFilterNodes: List<FolderFilterNode> = emptyList(),
     val previewRootDirectTrackCount: Int = 0,
     val excludedFolders: Set<String> = emptySet(),
+    val listeningStats: ListeningStatsSummary = ListeningStatsSummary(),
 )
 
 class SettingsViewModel(
     private val libraryRepository: LibraryRepository,
     private val libraryPreferences: LibraryPreferences,
+    private val playHistoryRepository: PlayHistoryRepository? = null,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
@@ -80,7 +85,8 @@ class SettingsViewModel(
             val miscPrefsFlow = combine(
                 libraryPreferences.groupSubfoldersAsAlbums,
                 libraryPreferences.hapticFeedbackEnabled,
-            ) { groupAlbums, haptics -> groupAlbums to haptics }
+                playHistoryRepository?.summaryFlow ?: flowOf(ListeningStatsSummary()),
+            ) { groupAlbums, haptics, stats -> Triple(groupAlbums, haptics, stats) }
 
             val uiPrefsFlow = combine(
                 libraryPreferences.onlineLyricsEnabled,
@@ -93,7 +99,7 @@ class SettingsViewModel(
                 @Suppress("UNCHECKED_CAST")
                 val folderFilter = values[4] as Triple<List<FolderFilterNode>, Int, Set<String>>
                 @Suppress("UNCHECKED_CAST")
-                val misc = values[5] as Pair<Boolean, Boolean>
+                val misc = values[5] as Triple<Boolean, Boolean, ListeningStatsSummary>
                 UiPrefsBundle(
                     onlineLyrics = values[0] as Boolean,
                     neteaseLyrics = values[1] as Boolean,
@@ -101,6 +107,7 @@ class SettingsViewModel(
                     bluetoothAutoResume = values[3] as Boolean,
                     groupSubfoldersAsAlbums = misc.first,
                     hapticFeedbackEnabled = misc.second,
+                    listeningStats = misc.third,
                     folderNodes = folderFilter.first,
                     previewRootDirectTrackCount = folderFilter.second,
                     excludedFolders = folderFilter.third,
@@ -137,6 +144,7 @@ class SettingsViewModel(
                     folderFilterNodes = uiPrefs.folderNodes,
                     previewRootDirectTrackCount = uiPrefs.previewRootDirectTrackCount,
                     excludedFolders = uiPrefs.excludedFolders,
+                    listeningStats = uiPrefs.listeningStats,
                 )
             }
                 .flowOn(defaultDispatcher)
@@ -187,6 +195,11 @@ class SettingsViewModel(
         viewModelScope.launch { libraryPreferences.setHapticFeedbackEnabled(enabled) }
     }
 
+    fun clearListeningHistory() {
+        val repo = playHistoryRepository ?: return
+        viewModelScope.launch { repo.clearHistory() }
+    }
+
     fun toggleFolderIncluded(folderPath: String) {
         viewModelScope.launch {
             folderToggleMutex.withLock {
@@ -233,6 +246,7 @@ class SettingsViewModel(
         val bluetoothAutoResume: Boolean,
         val groupSubfoldersAsAlbums: Boolean,
         val hapticFeedbackEnabled: Boolean,
+        val listeningStats: ListeningStatsSummary,
         val folderNodes: List<FolderFilterNode>,
         val previewRootDirectTrackCount: Int,
         val excludedFolders: Set<String>,

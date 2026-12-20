@@ -6,19 +6,23 @@ import androidx.lifecycle.viewModelScope
 import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.albumCoverCacheKey
+import com.namnh.nichee.data.db.PlayHistoryEntity
 import com.namnh.nichee.data.library.FolderViewMode
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.library.M3uImportOutcome
+import com.namnh.nichee.data.library.PlayHistoryRepository
 import com.namnh.nichee.data.library.PlaylistRepository
 import com.namnh.nichee.domain.BrowserDestination
 import com.namnh.nichee.domain.FolderAlbumGrouper
+import com.namnh.nichee.domain.HistoryTab
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryBuilder
 import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.LibrarySortMode
 import com.namnh.nichee.domain.LibrarySortScope
 import com.namnh.nichee.domain.LibrarySorter
+import com.namnh.nichee.domain.ListeningStatsAssembler
 import com.namnh.nichee.domain.MetadataOverrideApplier
 import com.namnh.nichee.domain.PlaylistSummary
 import com.namnh.nichee.domain.ScrollAnchor
@@ -36,6 +40,7 @@ import kotlinx.coroutines.launch
 data class BrowserLocalizedLabels(
     val looseTracks: String = FolderAlbumGrouper.DEFAULT_LOOSE_TRACKS_LABEL,
     val playlists: String = "Playlists",
+    val history: String = "History",
     val allTracks: String = "All tracks",
     val albums: String = "Albums",
     val artists: String = "Artists",
@@ -49,6 +54,7 @@ data class BrowserLocalizedLabels(
 class BrowserViewModel(
     private val libraryRepository: LibraryRepository,
     private val playlistRepository: PlaylistRepository? = null,
+    private val playHistoryRepository: PlayHistoryRepository? = null,
     initialLabels: BrowserLocalizedLabels = BrowserLocalizedLabels(),
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
@@ -78,6 +84,8 @@ class BrowserViewModel(
             }
 
             val playlistsFlow = playlistRepository?.playlistsFlow ?: flowOf(emptyList())
+            val historyFlow = playHistoryRepository?.entriesFlow ?: flowOf(emptyList())
+            val playlistsAndHistoryFlow = combine(playlistsFlow, historyFlow) { p, h -> p to h }
 
             // Heavy grouping / sorting pipeline runs off Main and never re-runs on selection or scan ticks.
             val contentFlow = combine(
@@ -87,7 +95,7 @@ class BrowserViewModel(
                 navStateFlow,
                 labelsFlow,
                 overridesFlow,
-                playlistsFlow,
+                playlistsAndHistoryFlow,
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 val tracks = values[0] as List<Track>
@@ -98,7 +106,9 @@ class BrowserViewModel(
                 @Suppress("UNCHECKED_CAST")
                 val overrides = values[5] as Triple<Map<String, String>, Set<Long>, Map<LibrarySortScope, LibrarySortMode>>
                 @Suppress("UNCHECKED_CAST")
-                val playlists = values[6] as List<PlaylistSummary>
+                val playlistsAndHistory = values[6] as Pair<List<PlaylistSummary>, List<PlayHistoryEntity>>
+                val playlists = playlistsAndHistory.first
+                val historyRows = playlistsAndHistory.second
 
                 cachedTracks = tracks
                 latestPersistedSortModes = overrides.third
@@ -126,6 +136,7 @@ class BrowserViewModel(
                     folderAliases = overrides.first,
                     overriddenTrackIds = overrides.second,
                     playlists = playlists,
+                    historyRows = historyRows,
                 ).let { state ->
                     if (state.playlists.isEmpty() && playlists.isNotEmpty()) {
                         state.copy(playlists = playlists)
@@ -562,6 +573,20 @@ class BrowserViewModel(
         }
     }
 
+    fun selectHistoryTab(tab: HistoryTab) {
+        clearSelection()
+        navStateFlow.update { current ->
+            if (current.activeHistoryTab == tab) current else current.copy(activeHistoryTab = tab)
+        }
+    }
+
+    fun clearListeningHistory() {
+        val repo = playHistoryRepository ?: return
+        viewModelScope.launch {
+            repo.clearHistory()
+        }
+    }
+
     fun resolveTracksForCurrentScope(): List<Track> {
         val state = _uiState.value
         val looseTracksLabel = labelsFlow.value.looseTracks
@@ -572,6 +597,7 @@ class BrowserViewModel(
             BrowserScreenMode.CATEGORY_GROUPS -> state.categoryGroups.flatMap { it.tracks }
             BrowserScreenMode.PLAYLISTS -> state.playlists.flatMap { it.availableTracks }
             BrowserScreenMode.PLAYLIST_DETAIL -> state.activePlaylist?.availableTracks.orEmpty()
+            BrowserScreenMode.HISTORY -> state.flatTracks
             BrowserScreenMode.TREE -> {
                 val folder = state.currentFolderPath
                 val scoped = FolderAlbumGrouper.groupAlbums(
@@ -611,6 +637,9 @@ class BrowserViewModel(
                     .filter { "pitem:${it.entryId}" in keys }
                     .mapNotNull { it.track }
             }
+            BrowserScreenMode.HISTORY -> {
+                state.flatTracks.filter { "track:${it.id}" in keys }
+            }
             BrowserScreenMode.TREE -> {
                 val tracks = ArrayList<Track>()
                 state.treeContent?.subfolders.orEmpty()
@@ -643,6 +672,7 @@ class BrowserViewModel(
         folderAliases: Map<String, String>,
         overriddenTrackIds: Set<Long>,
         playlists: List<PlaylistSummary>,
+        historyRows: List<PlayHistoryEntity>,
     ): BrowserUiState {
         val looseTracksLabel = labels.looseTracks
         if (nav.browseMode != LibraryBrowseMode.FOLDERS) {
@@ -655,6 +685,7 @@ class BrowserViewModel(
                 folderAliases = folderAliases,
                 overriddenTrackIds = overriddenTrackIds,
                 playlists = playlists,
+                historyRows = historyRows,
             )
         }
         val destination = nav.currentDestination
@@ -795,17 +826,60 @@ class BrowserViewModel(
         folderAliases: Map<String, String>,
         overriddenTrackIds: Set<Long>,
         playlists: List<PlaylistSummary>,
+        historyRows: List<PlayHistoryEntity>,
     ): BrowserUiState {
         val browseMode = nav.browseMode
         val looseTracksLabel = labels.looseTracks
         val modeTitle = when (browseMode) {
             LibraryBrowseMode.PLAYLISTS -> labels.playlists
+            LibraryBrowseMode.HISTORY -> labels.history
             LibraryBrowseMode.ALL_TRACKS -> labels.allTracks
             LibraryBrowseMode.ALBUMS -> labels.albums
             LibraryBrowseMode.ARTISTS -> labels.artists
             LibraryBrowseMode.GENRES -> labels.genres
             LibraryBrowseMode.YEARS -> labels.years
             LibraryBrowseMode.FOLDERS -> folderDisplayName(rootFolder, folderAliases)
+        }
+
+        if (browseMode == LibraryBrowseMode.HISTORY) {
+            val stats = ListeningStatsAssembler.summarize(historyRows)
+            val activeTab = nav.activeHistoryTab
+            val historyEntries = when (activeTab) {
+                HistoryTab.RECENTLY_PLAYED -> ListeningStatsAssembler.recentlyPlayed(tracks, historyRows)
+                HistoryTab.MOST_PLAYED -> ListeningStatsAssembler.mostPlayed(tracks, historyRows)
+                HistoryTab.RECENTLY_ADDED -> emptyList()
+            }
+            val displayedTracks = when (activeTab) {
+                HistoryTab.RECENTLY_PLAYED,
+                HistoryTab.MOST_PLAYED,
+                -> historyEntries.map { it.track }
+                HistoryTab.RECENTLY_ADDED -> ListeningStatsAssembler.recentlyAdded(tracks)
+            }
+            val firstTrack = displayedTracks.firstOrNull()
+            val rootAnchor = nav.categoryScrollAnchors["cat:HISTORY"] ?: ScrollAnchor()
+            return BrowserUiState(
+                destinationKey = "cat:HISTORY",
+                browseMode = browseMode,
+                showBrowseModeBar = true,
+                screenMode = BrowserScreenMode.HISTORY,
+                title = modeTitle,
+                currentFolderPath = rootFolder,
+                canNavigateUp = false,
+                canToggleViewMode = false,
+                headerCoverUri = firstTrack?.contentUri,
+                headerCoverCacheKey = firstTrack?.albumCoverCacheKey(),
+                trackCount = displayedTracks.size,
+                totalDurationMs = displayedTracks.sumOf { it.durationMs },
+                flatTracks = displayedTracks,
+                activeHistoryTab = activeTab,
+                historyStats = stats,
+                historyEntries = historyEntries,
+                pendingScrollAnchor = rootAnchor,
+                folderAliases = folderAliases,
+                overriddenTrackIds = overriddenTrackIds,
+                sortMode = LibrarySortMode.DEFAULT,
+                sortGeneration = nav.sortGeneration,
+            )
         }
 
         if (browseMode == LibraryBrowseMode.PLAYLISTS) {
@@ -1047,6 +1121,7 @@ class BrowserViewModel(
 
             LibraryBrowseMode.FOLDERS,
             LibraryBrowseMode.PLAYLISTS,
+            LibraryBrowseMode.HISTORY,
             -> BrowserUiState()
         }
     }
@@ -1073,6 +1148,7 @@ class BrowserViewModel(
         val activeCategoryGroupId: String? = null,
         val activeCategoryAlbumId: String? = null,
         val activePlaylistId: Long? = null,
+        val activeHistoryTab: HistoryTab = HistoryTab.RECENTLY_PLAYED,
         val categoryScrollAnchors: Map<String, ScrollAnchor> = emptyMap(),
         val sortGeneration: Int = 0,
         val optimisticSortModes: Map<LibrarySortScope, LibrarySortMode> = emptyMap(),

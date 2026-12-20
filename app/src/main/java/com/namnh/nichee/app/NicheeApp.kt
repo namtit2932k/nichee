@@ -159,6 +159,7 @@ private fun NicheeMainContent(
     val browserLabels = BrowserLocalizedLabels(
         looseTracks = looseLabel,
         playlists = stringResource(R.string.browse_mode_playlists),
+        history = stringResource(R.string.browse_mode_history),
         allTracks = stringResource(R.string.browse_mode_all_tracks),
         albums = stringResource(R.string.browse_mode_albums),
         artists = stringResource(R.string.browse_mode_artists),
@@ -174,6 +175,7 @@ private fun NicheeMainContent(
                 BrowserViewModel(
                     libraryRepository = container.libraryRepository,
                     playlistRepository = container.playlistRepository,
+                    playHistoryRepository = container.playHistoryRepository,
                     initialLabels = browserLabels,
                     defaultDispatcher = container.defaultDispatcher,
                 )
@@ -197,6 +199,7 @@ private fun NicheeMainContent(
                 SettingsViewModel(
                     libraryRepository = container.libraryRepository,
                     libraryPreferences = container.libraryPreferences,
+                    playHistoryRepository = container.playHistoryRepository,
                     defaultDispatcher = container.defaultDispatcher,
                 )
             }
@@ -566,6 +569,8 @@ private fun LibraryTabHost(
         onResolveSelectedTracks = browserViewModel::resolveSelectedTracks,
         onImportM3u = browserViewModel::importM3u,
         onDismissM3uImportOutcome = browserViewModel::dismissM3uImportOutcome,
+        onSelectHistoryTab = browserViewModel::selectHistoryTab,
+        onClearListeningHistory = browserViewModel::clearListeningHistory,
         libraryResetNonce = libraryResetNonce,
     )
 }
@@ -653,6 +658,7 @@ private fun MenuTabHost(
         onSelectSleepTimerSeconds = sleepTimerController::startCountdownSeconds,
         onSelectSleepTimerEndOfTrack = sleepTimerController::startEndOfTrack,
         onCancelSleepTimer = sleepTimerController::cancel,
+        onClearListeningHistory = settingsViewModel::clearListeningHistory,
     )
 }
 

@@ -21,6 +21,7 @@ enum class LibrarySortMode {
 enum class LibrarySortScope {
     FOLDERS,
     PLAYLISTS,
+    HISTORY,
     ALL_TRACKS,
     ALBUMS,
     ARTISTS,
@@ -33,6 +34,7 @@ enum class LibrarySortScope {
         fun fromBrowseMode(mode: LibraryBrowseMode): LibrarySortScope = when (mode) {
             LibraryBrowseMode.FOLDERS -> FOLDERS
             LibraryBrowseMode.PLAYLISTS -> PLAYLISTS
+            LibraryBrowseMode.HISTORY -> HISTORY
             LibraryBrowseMode.ALL_TRACKS -> ALL_TRACKS
             LibraryBrowseMode.ALBUMS -> ALBUMS
             LibraryBrowseMode.ARTISTS -> ARTISTS

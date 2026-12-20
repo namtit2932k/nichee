@@ -150,6 +150,7 @@ fun TrackRow(
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    trailingBadge: String? = null,
 ) {
     val highlightBg = if (isCurrent) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)
@@ -173,8 +174,30 @@ fun TrackRow(
                 cacheKey = track.albumCoverCacheKey(),
             )
         },
-        trailing = if (isCurrent) {
-            { PlayingEqualizerBars(isPlaying = isPlaying) }
+        trailing = if (isCurrent || !trailingBadge.isNullOrBlank()) {
+            {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (!trailingBadge.isNullOrBlank()) {
+                        Text(
+                            text = trailingBadge,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .background(
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                                )
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                    if (isCurrent) {
+                        PlayingEqualizerBars(isPlaying = isPlaying)
+                    }
+                }
+            }
         } else {
             null
         },

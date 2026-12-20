@@ -157,7 +157,9 @@ fun BrowserHeader(
                         onClick = onShuffleAll,
                     )
                     SelectEnterChip(onClick = onToggleSelect)
-                    if (state.screenMode != BrowserScreenMode.PLAYLIST_DETAIL) {
+                    if (state.screenMode != BrowserScreenMode.PLAYLIST_DETAIL &&
+                        state.screenMode != BrowserScreenMode.HISTORY
+                    ) {
                         SortModeTextButton(
                             sortMode = state.sortMode,
                             onClick = onOpenSort,
@@ -353,7 +355,9 @@ fun BrowserHeader(
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     SelectEnterChip(onClick = onToggleSelect)
-                    if (state.screenMode != BrowserScreenMode.PLAYLIST_DETAIL) {
+                    if (state.screenMode != BrowserScreenMode.PLAYLIST_DETAIL &&
+                        state.screenMode != BrowserScreenMode.HISTORY
+                    ) {
                         SortModeTextButton(
                             sortMode = state.sortMode,
                             onClick = onOpenSort,

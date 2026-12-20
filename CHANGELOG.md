@@ -1,4 +1,12 @@
 # Changelog
+## v1.8.2 (2026-12-20)
+- **Lịch sử & Thống kê nghe 100% offline (`M13 / T-37`, Room `v8`):**
+  - Thêm bảng `play_history` trong Room `v8` (`MIGRATION_7_8`, xuất schema `8.json`, có chỉ mục `lastPlayedAtMs` và `(playCount, lastPlayedAtMs)`) khóa theo `stableKey` để giữ trọn lượt nghe kể cả khi MediaStore đổi ID hoặc khi nghe các bài ảo `.cue` (`#cue:nn`), hoàn toàn offline trên thiết bị.
+  - Thêm máy trạng thái `PlayHistoryTracker` thuần Kotlin chạy trong `PlaybackService` bằng bộ hẹn giờ một lần (không polling tiêu pin): chỉ tính lượt phát khi thời gian nghe thực tế đạt `min(30 giây, 50% thời lượng bài)` — tua nhanh qua bài không bao giờ bị tính nhầm, tạm dừng/phát tiếp được cộng dồn chính xác và lặp lại bài tự đặt lại cho lượt mới.
+  - Thêm mục duyệt **`Lịch sử`** (`History`) trên thanh chế độ thư viện gồm thẻ thống kê gọn (tổng lượt nghe, số bài đã nghe, tổng thời gian nghe) và 3 tab lọc **`Nghe gần đây`** (`Recently played`), **`Nghe nhiều`** (`Most played`, kèm huy hiệu số lượt phát) và **`Mới thêm`** (`Recently added`).
+  - Thêm nút **`Xóa lịch sử nghe`** (`Clear listening history`) kèm hộp thoại xác nhận trong `Cài đặt → Khác` (`Settings → Misc`) và ngay trên thẻ thống kê của mục `Lịch sử` (tuyệt đối không đụng vào tệp nhạc gốc hay playlist).
+- **Kiểm chứng:** 163/163 unit test đạt (thêm `PlayHistoryAndStatsTest` phủ ngưỡng 30s/50%, chống tính nhầm khi tua/bỏ qua, cộng dồn tạm dừng/phát tiếp, lặp bài, giữ trạng thái khi recreate player, xếp hạng `Recently Played`/`Most Played`/`Recently Added` theo `stableKey` và kiểm chứng schema Room `8.json`), `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh trực tiếp nâng cấp cài đè Room `v7 → v8`, giao diện `History` và `Settings → Misc` trên thiết bị thật với 0 lỗi `AndroidRuntime` (APK release `3.34 MB`).
+
 ## v1.8.1 (2026-12-20)
 - **Hỗ trợ Ảnh bìa thư mục (`M13 / T-36`, `D-13`, không xin thêm quyền):**
   - Mở rộng `EmbeddedCoverArtFetcher` thành chuỗi tải ảnh bìa chỉ đọc 3 tầng: (1) ảnh nhúng trong tệp nhạc (`MediaMetadataRetriever`), (2) ảnh bìa thư mục qua `ContentResolver.loadThumbnail` (API 29+, chạy trong `MediaProvider` không cần thêm quyền `READ_MEDIA_IMAGES`), và (3) bộ khớp tên `FolderCoverMatcher` thuần Kotlin (`cover.*` → `folder.*` → `front.*` → `album*.*` → `artwork/jacket.*` → `*_cover.*`/`*_front.*` → ảnh duy nhất hợp lệ, luôn loại trừ tệp ẩn và thư mục `.thumbnails`).

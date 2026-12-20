@@ -39,9 +39,11 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -131,6 +133,7 @@ fun MenuAndAudioOutputScreen(
     onSelectSleepTimerSeconds: (Int) -> Unit = {},
     onSelectSleepTimerEndOfTrack: () -> Unit = {},
     onCancelSleepTimer: () -> Unit = {},
+    onClearListeningHistory: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val outputInfo = playbackState.audioOutputInfo
@@ -139,6 +142,7 @@ fun MenuAndAudioOutputScreen(
     var showThemePicker by remember { mutableStateOf(false) }
     var showLanguagePicker by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
     val sleepTimerSummary = rememberSleepTimerSummary(
         state = sleepTimerState,
         remainingMsProvider = sleepTimerRemainingMsProvider,
@@ -423,13 +427,33 @@ fun MenuAndAudioOutputScreen(
             )
         }
 
-        // Section 5: Misc (Sleep timer, folders subfolder grouping, and global haptic feedback)
+        // Section 5: Misc (Sleep timer, listening history, folder grouping, and global haptic feedback)
         SectionCard(title = stringResource(R.string.menu_misc_section)) {
             SettingsPickerRow(
                 icon = Icons.Rounded.Bedtime,
                 title = stringResource(R.string.sleep_timer_title),
                 summary = sleepTimerSummary,
                 onClick = { showSleepTimer = true },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            val historySummary = if (settingsState.listeningStats.totalPlays > 0) {
+                stringResource(
+                    R.string.history_summary_counts,
+                    settingsState.listeningStats.totalPlays,
+                    settingsState.listeningStats.uniqueTracksPlayed,
+                )
+            } else {
+                stringResource(R.string.history_summary_empty)
+            }
+            SettingsPickerRow(
+                icon = Icons.Rounded.History,
+                title = stringResource(R.string.history_clear_title),
+                summary = historySummary,
+                onClick = {
+                    if (settingsState.listeningStats.totalPlays > 0) {
+                        showClearHistoryDialog = true
+                    }
+                },
             )
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant,
@@ -507,6 +531,32 @@ fun MenuAndAudioOutputScreen(
             onSelectEndOfTrack = onSelectSleepTimerEndOfTrack,
             onCancelTimer = onCancelSleepTimer,
             onDismiss = { showSleepTimer = false },
+        )
+    }
+
+    if (showClearHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            title = { Text(text = stringResource(R.string.history_clear_title)) },
+            text = { Text(text = stringResource(R.string.history_clear_confirm_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onClearListeningHistory()
+                        showClearHistoryDialog = false
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.history_clear_action),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryDialog = false }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
         )
     }
 }

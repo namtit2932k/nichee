@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
@@ -23,6 +24,8 @@ import com.namnh.nichee.app.MainActivity
 import com.namnh.nichee.app.NicheeApplication
 import com.namnh.nichee.data.library.LastPlaybackSnapshot
 import com.namnh.nichee.data.library.ReplayGainMode
+import com.namnh.nichee.domain.PlayCommitEvent
+import com.namnh.nichee.domain.PlayHistoryTracker
 import com.namnh.nichee.domain.SleepTimerEngine
 import com.namnh.nichee.domain.SleepTimerMode
 import com.namnh.nichee.domain.SleepTimerState
@@ -60,6 +63,8 @@ class PlaybackService : MediaSessionService() {
     private var snapshotPersistJob: Job? = null
     private var outputRefreshJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private var playHistoryJob: Job? = null
+    private val playHistoryTracker = PlayHistoryTracker()
     private var currentSleepFadeMultiplier: Float = 1.0f
     private var cachedSnapshotQueueIds: List<Long> = emptyList()
     private var cachedSnapshotFirstId: Long = -1L
@@ -219,6 +224,8 @@ class PlaybackService : MediaSessionService() {
         pauseTimeoutJob?.cancel()
         btAutoResumeJob?.cancel()
         sleepTimerJob?.cancel()
+        playHistoryJob?.cancel()
+        flushPlayHistoryOnPause()
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         val activePlayer = player
         player = null
@@ -343,7 +350,9 @@ class PlaybackService : MediaSessionService() {
             if (isPlaying) {
                 pauseTimeoutJob?.cancel()
                 pauseTimeoutJob = null
+                handlePlayHistoryResumed()
             } else {
+                flushPlayHistoryOnPause()
                 persistPlaybackSnapshot(immediate = true)
                 schedulePauseStop()
             }
@@ -353,6 +362,10 @@ class PlaybackService : MediaSessionService() {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val isAutoTransition = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            handlePlayHistoryTransition(
+                mediaItem = mediaItem,
+                forceReset = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT,
+            )
             if (SleepTimerEngine.shouldStopOnTrackTransition(
                     state = sleepTimerController.state.value,
                     isAutoTransition = isAutoTransition,
@@ -391,10 +404,95 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED &&
-                SleepTimerEngine.shouldStopOnPlaybackEnded(sleepTimerController.state.value)
-            ) {
-                sleepTimerController.cancel()
+            if (playbackState == Player.STATE_ENDED) {
+                flushPlayHistoryOnPause()
+                if (SleepTimerEngine.shouldStopOnPlaybackEnded(sleepTimerController.state.value)) {
+                    sleepTimerController.cancel()
+                }
+            }
+        }
+    }
+
+    private fun handlePlayHistoryTransition(mediaItem: MediaItem?, forceReset: Boolean) {
+        playHistoryJob?.cancel()
+        playHistoryJob = null
+        val activePlayer = player
+        val extras = mediaItem?.mediaMetadata?.extras
+        val stableKey = extras?.getString(EXTRA_STABLE_KEY)
+        val durationMs = extras?.getLong(EXTRA_DURATION_MS, 0L)?.takeIf { it > 0L }
+            ?: activePlayer?.duration?.takeIf { it > 0L }
+            ?: 0L
+        val event = playHistoryTracker.onTrackChanged(
+            stableKey = stableKey,
+            durationMs = durationMs,
+            isCurrentlyPlaying = activePlayer?.isPlaying == true,
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+            nowWallMs = System.currentTimeMillis(),
+            forceReset = forceReset,
+        )
+        commitPlayHistoryEvent(event)
+        schedulePlayHistoryCheckpointIfNeeded()
+    }
+
+    private fun handlePlayHistoryResumed() {
+        val activePlayer = player ?: return
+        val currentItem = activePlayer.currentMediaItem
+        val extras = currentItem?.mediaMetadata?.extras
+        val stableKey = extras?.getString(EXTRA_STABLE_KEY)
+        val durationMs = extras?.getLong(EXTRA_DURATION_MS, 0L)?.takeIf { it > 0L }
+            ?: activePlayer.duration.takeIf { it > 0L }
+            ?: 0L
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowWall = System.currentTimeMillis()
+        val event = if (playHistoryTracker.currentStableKey == null && !stableKey.isNullOrBlank()) {
+            playHistoryTracker.onTrackChanged(
+                stableKey = stableKey,
+                durationMs = durationMs,
+                isCurrentlyPlaying = true,
+                nowElapsedMs = nowElapsed,
+                nowWallMs = nowWall,
+            )
+        } else {
+            playHistoryTracker.onPlayingStarted(nowElapsed, nowWall)
+        }
+        commitPlayHistoryEvent(event)
+        schedulePlayHistoryCheckpointIfNeeded()
+    }
+
+    private fun flushPlayHistoryOnPause() {
+        playHistoryJob?.cancel()
+        playHistoryJob = null
+        val event = playHistoryTracker.onPlayingPaused(
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+            nowWallMs = System.currentTimeMillis(),
+        )
+        commitPlayHistoryEvent(event)
+    }
+
+    private fun schedulePlayHistoryCheckpointIfNeeded() {
+        playHistoryJob?.cancel()
+        playHistoryJob = null
+        val remainingMs = playHistoryTracker.remainingUntilQualificationMs(SystemClock.elapsedRealtime()) ?: return
+        playHistoryJob = serviceScope.launch {
+            if (remainingMs > 0L) {
+                delay(remainingMs)
+            }
+            val event = playHistoryTracker.onTimerCheckpoint(
+                nowElapsedMs = SystemClock.elapsedRealtime(),
+                nowWallMs = System.currentTimeMillis(),
+            )
+            commitPlayHistoryEvent(event)
+        }
+    }
+
+    private fun commitPlayHistoryEvent(event: PlayCommitEvent?) {
+        if (event == null) return
+        val container = (application as NicheeApplication).container
+        container.appScope.launch(Dispatchers.IO) {
+            try {
+                container.playHistoryRepository.applyCommitEvent(event)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to persist play history event: ${e.message}")
             }
         }
     }
@@ -786,6 +884,8 @@ class PlaybackService : MediaSessionService() {
         const val EXTRA_RG_ALBUM_PEAK = "rg_album_peak"
         const val EXTRA_SAMPLE_RATE = "sample_rate"
         const val EXTRA_BIT_DEPTH = "bit_depth"
+        const val EXTRA_STABLE_KEY = "stable_key"
+        const val EXTRA_DURATION_MS = "duration_ms"
         const val COMMAND_WIDGET_RESUME_LAST = "com.namnh.nichee.COMMAND_WIDGET_RESUME_LAST"
     }
 }

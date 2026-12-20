@@ -86,6 +86,7 @@ import com.namnh.nichee.core.ui.TrackRow
 import com.namnh.nichee.core.ui.nicheeFilterChipBorder
 import com.namnh.nichee.core.ui.nicheeFilterChipColors
 import com.namnh.nichee.core.ui.theme.NicheeTheme
+import com.namnh.nichee.domain.HistoryTab
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.LibrarySortMode
@@ -131,6 +132,8 @@ fun BrowserScreen(
     onResolveSelectedTracks: () -> List<Track> = { emptyList() },
     onImportM3u: (Uri, String) -> Unit = { _, _ -> },
     onDismissM3uImportOutcome: () -> Unit = {},
+    onSelectHistoryTab: (HistoryTab) -> Unit = {},
+    onClearListeningHistory: () -> Unit = {},
     libraryResetNonce: Int = 0,
     modifier: Modifier = Modifier,
 ) {
@@ -158,6 +161,7 @@ fun BrowserScreen(
     var playlistRenameTarget by remember { mutableStateOf<PlaylistSummary?>(null) }
     var playlistDeleteTarget by remember { mutableStateOf<PlaylistSummary?>(null) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
     var tracksPendingPlaylistAdd by remember { mutableStateOf<List<Track>?>(null) }
     var showSortDialog by remember { mutableStateOf(false) }
     var playlistFeedbackMessage by remember { mutableStateOf<String?>(null) }
@@ -457,9 +461,10 @@ fun BrowserScreen(
                 )
             }
 
-            val isEmptyPlaylistScreen = pageState.screenMode == BrowserScreenMode.PLAYLISTS ||
-                pageState.screenMode == BrowserScreenMode.PLAYLIST_DETAIL
-            if (!isEmptyPlaylistScreen && pageState.trackCount == 0 && !pageState.scanProgress.isScanning) {
+            val isCustomEmptyScreen = pageState.screenMode == BrowserScreenMode.PLAYLISTS ||
+                pageState.screenMode == BrowserScreenMode.PLAYLIST_DETAIL ||
+                pageState.screenMode == BrowserScreenMode.HISTORY
+            if (!isCustomEmptyScreen && pageState.trackCount == 0 && !pageState.scanProgress.isScanning) {
                 EmptyStateMessage(text = stringResource(R.string.library_empty, pageState.title))
             } else {
                 AnimatedContent(
@@ -731,6 +736,70 @@ fun BrowserScreen(
                                             )
                                         }
                                     }
+                                }
+                            }
+
+                            BrowserScreenMode.HISTORY -> {
+                                item(key = "history_header_panel", contentType = "history_header") {
+                                    HistoryHeaderPanel(
+                                        stats = sortedPageState.historyStats,
+                                        activeTab = sortedPageState.activeHistoryTab,
+                                        onSelectTab = onSelectHistoryTab,
+                                        onRequestClearHistory = { showClearHistoryDialog = true },
+                                    )
+                                }
+                                val historyTracks = sortedPageState.flatTracks
+                                if (historyTracks.isEmpty()) {
+                                    val emptyRes = when (sortedPageState.activeHistoryTab) {
+                                        HistoryTab.RECENTLY_PLAYED -> R.string.history_empty_recently_played
+                                        HistoryTab.MOST_PLAYED -> R.string.history_empty_most_played
+                                        HistoryTab.RECENTLY_ADDED -> R.string.history_empty_recently_added
+                                    }
+                                    item(key = "history_empty_${sortedPageState.activeHistoryTab.name}", contentType = "empty") {
+                                        EmptyStateMessage(text = stringResource(emptyRes))
+                                    }
+                                } else if (sortedPageState.activeHistoryTab == HistoryTab.MOST_PLAYED) {
+                                    val entries = sortedPageState.historyEntries
+                                    itemsIndexed(
+                                        items = entries,
+                                        key = { _, entry -> "hist_most:${entry.track.id}" },
+                                        contentType = { _, _ -> "track_row" },
+                                    ) { index, entry ->
+                                        val track = entry.track
+                                        val itemKey = "track:${track.id}"
+                                        val isCurrent = track.id == activeTrackId
+                                        TrackRow(
+                                            track = track,
+                                            isCurrent = isCurrent,
+                                            isPlaying = isCurrent && isPlaying,
+                                            isSelectionMode = sortedPageState.isSelectionMode,
+                                            isSelected = itemKey in sortedPageState.selectedKeys,
+                                            trailingBadge = stringResource(R.string.history_play_count_badge, entry.playCount),
+                                            onClick = {
+                                                if (sortedPageState.isSelectionMode) {
+                                                    onToggleSelectKey(itemKey)
+                                                } else {
+                                                    onPlayTracks(historyTracks, index, false)
+                                                }
+                                            },
+                                            onLongClick = {
+                                                if (!sortedPageState.isSelectionMode) {
+                                                    trackMenuTarget = track to null
+                                                }
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    trackListItems(
+                                        tracks = historyTracks,
+                                        activeTrackId = activeTrackId,
+                                        isPlaying = isPlaying,
+                                        isSelectionMode = sortedPageState.isSelectionMode,
+                                        selectedKeys = sortedPageState.selectedKeys,
+                                        onToggleSelectKey = onToggleSelectKey,
+                                        onPlayTracks = onPlayTracks,
+                                        onEditTrack = { trackMenuTarget = it to null },
+                                    )
                                 }
                             }
                         }
@@ -1022,6 +1091,16 @@ fun BrowserScreen(
         )
     }
 
+    if (showClearHistoryDialog) {
+        ClearListeningHistoryDialog(
+            onConfirm = {
+                onClearListeningHistory()
+                showClearHistoryDialog = false
+            },
+            onDismiss = { showClearHistoryDialog = false },
+        )
+    }
+
     val importOutcome = state.lastM3uImportOutcome
     if (importOutcome != null) {
         M3uImportResultDialog(
@@ -1230,6 +1309,7 @@ private const val SCROLL_TO_TOP_PREJUMP_INDEX = 18
 private val BROWSE_MODE_STRIP_ITEMS = listOf(
     LibraryBrowseMode.FOLDERS to R.string.browse_mode_folders,
     LibraryBrowseMode.PLAYLISTS to R.string.browse_mode_playlists,
+    LibraryBrowseMode.HISTORY to R.string.browse_mode_history,
     LibraryBrowseMode.ALL_TRACKS to R.string.browse_mode_all_tracks,
     LibraryBrowseMode.ALBUMS to R.string.browse_mode_albums,
     LibraryBrowseMode.ARTISTS to R.string.browse_mode_artists,

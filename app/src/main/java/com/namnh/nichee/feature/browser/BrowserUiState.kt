@@ -6,9 +6,12 @@ import com.namnh.nichee.core.model.ScanProgress
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.library.FolderViewMode
 import com.namnh.nichee.data.library.M3uImportOutcome
+import com.namnh.nichee.domain.HistoryTab
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.LibrarySortMode
+import com.namnh.nichee.domain.ListeningStatsSummary
+import com.namnh.nichee.domain.PlayedTrackEntry
 import com.namnh.nichee.domain.PlaylistSummary
 import com.namnh.nichee.domain.ScrollAnchor
 
@@ -20,6 +23,7 @@ enum class BrowserScreenMode {
     CATEGORY_GROUPS,
     PLAYLISTS,
     PLAYLIST_DETAIL,
+    HISTORY,
 }
 
 data class BrowserUiState(
@@ -45,6 +49,9 @@ data class BrowserUiState(
     val playlists: List<PlaylistSummary> = emptyList(),
     val activePlaylist: PlaylistSummary? = null,
     val lastM3uImportOutcome: M3uImportOutcome? = null,
+    val activeHistoryTab: HistoryTab = HistoryTab.RECENTLY_PLAYED,
+    val historyStats: ListeningStatsSummary = ListeningStatsSummary(),
+    val historyEntries: List<PlayedTrackEntry> = emptyList(),
     val isSelectionMode: Boolean = false,
     val selectedKeys: Set<String> = emptySet(),
     val scanProgress: ScanProgress = ScanProgress(),

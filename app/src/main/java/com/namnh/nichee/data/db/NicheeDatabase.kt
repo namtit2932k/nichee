@@ -16,8 +16,9 @@ import com.namnh.nichee.data.scanner.PathNormalizer
         TrackOverrideEntity::class,
         PlaylistEntity::class,
         PlaylistTrackEntity::class,
+        PlayHistoryEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class NicheeDatabase : RoomDatabase() {
@@ -25,6 +26,7 @@ abstract class NicheeDatabase : RoomDatabase() {
     abstract fun lyricsDao(): LyricsDao
     abstract fun metadataOverrideDao(): MetadataOverrideDao
     abstract fun playlistDao(): PlaylistDao
+    abstract fun playHistoryDao(): PlayHistoryDao
 
     companion object {
         private const val DATABASE_NAME = "nichee_library.db"
@@ -270,6 +272,33 @@ abstract class NicheeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS play_history (
+                        stableKey TEXT NOT NULL PRIMARY KEY,
+                        playCount INTEGER NOT NULL,
+                        lastPlayedAtMs INTEGER NOT NULL,
+                        totalPlayedMs INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS index_play_history_lastPlayedAtMs
+                    ON play_history(lastPlayedAtMs)
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS index_play_history_playCount_lastPlayedAtMs
+                    ON play_history(playCount, lastPlayedAtMs)
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun create(context: Context): NicheeDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -283,6 +312,7 @@ abstract class NicheeDatabase : RoomDatabase() {
                     MIGRATION_4_5,
                     MIGRATION_5_6,
                     MIGRATION_6_7,
+                    MIGRATION_7_8,
                 )
                 .build()
     }

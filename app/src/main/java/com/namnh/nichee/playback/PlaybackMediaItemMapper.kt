@@ -21,6 +21,8 @@ object PlaybackMediaItemMapper {
             track.replayGainAlbumPeak?.let { putFloat(PlaybackService.EXTRA_RG_ALBUM_PEAK, it) }
             putInt(PlaybackService.EXTRA_SAMPLE_RATE, track.sampleRateHz)
             putInt(PlaybackService.EXTRA_BIT_DEPTH, track.bitDepth)
+            putString(PlaybackService.EXTRA_STABLE_KEY, track.stableKey)
+            putLong(PlaybackService.EXTRA_DURATION_MS, track.durationMs)
         }
         val metadataBuilder = MediaMetadata.Builder()
             .setTitle(track.title)

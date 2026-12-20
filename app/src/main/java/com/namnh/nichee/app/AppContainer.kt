@@ -4,6 +4,7 @@ import android.content.Context
 import com.namnh.nichee.data.db.NicheeDatabase
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.LibraryRepository
+import com.namnh.nichee.data.library.PlayHistoryRepository
 import com.namnh.nichee.data.library.PlaylistRepository
 import com.namnh.nichee.data.lyrics.LyricsRepository
 import com.namnh.nichee.data.scanner.AudioMetadataReader
@@ -65,6 +66,15 @@ class AppContainer(
             context = context,
             playlistDao = database.playlistDao(),
             libraryRepository = libraryRepository,
+            repoScope = appScope,
+            ioDispatcher = ioDispatcher,
+            defaultDispatcher = defaultDispatcher,
+        )
+    }
+
+    val playHistoryRepository: PlayHistoryRepository by lazy {
+        PlayHistoryRepository(
+            playHistoryDao = database.playHistoryDao(),
             repoScope = appScope,
             ioDispatcher = ioDispatcher,
             defaultDispatcher = defaultDispatcher,

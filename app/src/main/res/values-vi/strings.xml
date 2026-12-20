@@ -251,6 +251,24 @@
     <string name="widget_idle_title">nichee</string>
     <string name="widget_idle_subtitle">Chạm để mở thư viện nhạc</string>
 
+    <!-- Listening History & Offline Stats -->
+    <string name="browse_mode_history">Lịch sử</string>
+    <string name="history_tab_recently_played">Nghe gần đây</string>
+    <string name="history_tab_most_played">Nghe nhiều</string>
+    <string name="history_tab_recently_added">Mới thêm</string>
+    <string name="history_stats_plays">Lượt nghe</string>
+    <string name="history_stats_tracks">Bài đã nghe</string>
+    <string name="history_stats_time">Thời gian nghe</string>
+    <string name="history_play_count_badge">%1$dx</string>
+    <string name="history_empty_recently_played">Các bài hát bạn nghe từ 30 giây trở lên sẽ tự động hiện ở đây.</string>
+    <string name="history_empty_most_played">Danh sách bài nghe nhiều nhất sẽ hiện ở đây khi bạn nghe nhạc.</string>
+    <string name="history_empty_recently_added">Chưa có bài hát nào trong thư viện.</string>
+    <string name="history_clear_title">Xóa lịch sử nghe</string>
+    <string name="history_clear_confirm_message">Toàn bộ lượt nghe và thống kê nghe offline sẽ bị xóa. Tệp nhạc gốc và playlist của bạn hoàn toàn không bị ảnh hưởng.</string>
+    <string name="history_clear_action">Xóa</string>
+    <string name="history_summary_empty">Chưa có lịch sử nghe</string>
+    <string name="history_summary_counts">%1$d lượt nghe · %2$d bài</string>
+
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>
     <string name="about_developer">Phát triển bởi %1$s</string>

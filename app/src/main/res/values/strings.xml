@@ -251,6 +251,24 @@
     <string name="widget_idle_title">nichee</string>
     <string name="widget_idle_subtitle">Tap to open library</string>
 
+    <!-- Listening History & Offline Stats -->
+    <string name="browse_mode_history">History</string>
+    <string name="history_tab_recently_played">Recently played</string>
+    <string name="history_tab_most_played">Most played</string>
+    <string name="history_tab_recently_added">Recently added</string>
+    <string name="history_stats_plays">Plays</string>
+    <string name="history_stats_tracks">Tracks</string>
+    <string name="history_stats_time">Listening time</string>
+    <string name="history_play_count_badge">%1$dx</string>
+    <string name="history_empty_recently_played">Songs you listen to for at least 30 seconds will appear here.</string>
+    <string name="history_empty_most_played">Your most played tracks will appear here as you listen.</string>
+    <string name="history_empty_recently_added">No tracks found in your library yet.</string>
+    <string name="history_clear_title">Clear listening history</string>
+    <string name="history_clear_confirm_message">This will erase all offline play counts and listening history. Your music files and playlists will not be touched.</string>
+    <string name="history_clear_action">Clear</string>
+    <string name="history_summary_empty">No listening history yet</string>
+    <string name="history_summary_counts">%1$d plays · %2$d tracks</string>
+
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>
     <string name="about_developer">Developed by %1$s</string>
