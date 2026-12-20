@@ -228,6 +228,14 @@
     <string name="playlist_m3u_import_missing_header">Not found in library (%1$d):</string>
     <string name="action_close">Close</string>
 
+    <!-- Sleep Timer -->
+    <string name="sleep_timer_title">Sleep timer</string>
+    <string name="sleep_timer_off">Off</string>
+    <string name="sleep_timer_minutes">%1$d minutes</string>
+    <string name="sleep_timer_end_of_track">End of current song</string>
+    <string name="sleep_timer_end_of_album">End of current album</string>
+    <string name="sleep_timer_remaining">%1$s remaining</string>
+
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>
     <string name="about_developer">Developed by %1$s</string>

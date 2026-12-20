@@ -228,6 +228,14 @@
     <string name="playlist_m3u_import_missing_header">Không tìm thấy trong thư viện (%1$d):</string>
     <string name="action_close">Đóng</string>
 
+    <!-- Sleep Timer -->
+    <string name="sleep_timer_title">Hẹn giờ tắt nhạc</string>
+    <string name="sleep_timer_off">Tắt</string>
+    <string name="sleep_timer_minutes">%1$d phút</string>
+    <string name="sleep_timer_end_of_track">Hết bài hiện tại</string>
+    <string name="sleep_timer_end_of_album">Hết album hiện tại</string>
+    <string name="sleep_timer_remaining">Còn %1$s</string>
+
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>
     <string name="about_developer">Phát triển bởi %1$s</string>

@@ -10,6 +10,7 @@ import com.namnh.nichee.data.scanner.AudioMetadataReader
 import com.namnh.nichee.data.scanner.MediaStoreScanner
 import com.namnh.nichee.playback.EqualizerSinkController
 import com.namnh.nichee.playback.PlaybackController
+import com.namnh.nichee.playback.SleepTimerController
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,8 @@ class AppContainer(
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + defaultDispatcher)
 
     val equalizerSinkController: EqualizerSinkController = EqualizerSinkController()
+
+    val sleepTimerController: SleepTimerController = SleepTimerController()
 
     val database: NicheeDatabase by lazy { NicheeDatabase.create(context) }
 

@@ -20,6 +20,9 @@ import com.namnh.nichee.app.MainActivity
 import com.namnh.nichee.app.NicheeApplication
 import com.namnh.nichee.data.library.LastPlaybackSnapshot
 import com.namnh.nichee.data.library.ReplayGainMode
+import com.namnh.nichee.domain.SleepTimerEngine
+import com.namnh.nichee.domain.SleepTimerMode
+import com.namnh.nichee.domain.SleepTimerState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +54,8 @@ class PlaybackService : MediaSessionService() {
     private var btAutoResumeJob: Job? = null
     private var snapshotPersistJob: Job? = null
     private var outputRefreshJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    private var currentSleepFadeMultiplier: Float = 1.0f
     private var cachedSnapshotQueueIds: List<Long> = emptyList()
     private var cachedSnapshotFirstId: Long = -1L
     private var cachedSnapshotLastId: Long = -1L
@@ -64,6 +69,8 @@ class PlaybackService : MediaSessionService() {
     private var currentBluetoothAutoResume = false
     private val equalizerSinkController: EqualizerSinkController
         get() = (application as NicheeApplication).container.equalizerSinkController
+    private val sleepTimerController: SleepTimerController
+        get() = (application as NicheeApplication).container.sleepTimerController
     private var lastAppliedUsbMixerKey = ""
     private var lastActiveRouteType: AudioRouteType? = null
     private var lastAudioOutputInfo: AudioOutputInfo? = null
@@ -149,6 +156,13 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        // Observe sleep timer inside the service so countdown + fade-out keep running when UI is closed.
+        serviceScope.launch {
+            sleepTimerController.state.collect { timerState ->
+                handleSleepTimerStateChanged(timerState)
+            }
+        }
+
         lastActiveRouteType = refreshAudioOutputAndAlignSink().routeType
     }
 
@@ -168,6 +182,7 @@ class PlaybackService : MediaSessionService() {
         persistPlaybackSnapshot(immediate = true)
         pauseTimeoutJob?.cancel()
         btAutoResumeJob?.cancel()
+        sleepTimerJob?.cancel()
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         val activePlayer = player
         player = null
@@ -299,6 +314,16 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val isAutoTransition = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            if (SleepTimerEngine.shouldStopOnTrackTransition(
+                    state = sleepTimerController.state.value,
+                    newAlbumKey = trackAlbumKey(mediaItem),
+                    isAutoTransition = isAutoTransition,
+                )
+            ) {
+                pauseForSleepTimer()
+            }
             applyCurrentTrackReplayGain()
             // Align USB DAC mixer immediately only when bit-perfect USB DAC is active;
             // otherwise defer AudioManager Binder IPC past the 120fps cover glide so Next/Prev never hitches.
@@ -327,6 +352,63 @@ class PlaybackService : MediaSessionService() {
         override fun onRepeatModeChanged(repeatMode: Int) {
             persistPlaybackSnapshot(immediate = false)
         }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED &&
+                SleepTimerEngine.shouldStopOnPlaybackEnded(sleepTimerController.state.value)
+            ) {
+                sleepTimerController.cancel()
+            }
+        }
+    }
+
+    private fun handleSleepTimerStateChanged(timerState: SleepTimerState) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        if (timerState.mode != SleepTimerMode.COUNTDOWN) {
+            if (currentSleepFadeMultiplier != 1.0f) {
+                currentSleepFadeMultiplier = 1.0f
+                applyCurrentTrackReplayGain()
+            }
+            return
+        }
+
+        sleepTimerJob = serviceScope.launch {
+            while (true) {
+                val now = sleepTimerController.nowElapsedMs()
+                val remaining = SleepTimerEngine.remainingMs(timerState, now)
+                if (remaining <= 0L) {
+                    pauseForSleepTimer()
+                    break
+                }
+                val bypassFade = lastAudioOutputInfo?.isOriginalQualityBypassActive(currentBitPerfect) == true
+                val multiplier = SleepTimerEngine.fadeMultiplier(
+                    state = timerState,
+                    nowElapsedMs = now,
+                    bypassFadeOut = bypassFade,
+                )
+                if (multiplier != currentSleepFadeMultiplier) {
+                    currentSleepFadeMultiplier = multiplier
+                    applyCurrentTrackReplayGain()
+                }
+                val nextDelayMs = if (!bypassFade && remaining <= SleepTimerEngine.FADE_OUT_DURATION_MS + 150L) {
+                    80L
+                } else {
+                    val untilFade = (remaining - SleepTimerEngine.FADE_OUT_DURATION_MS).coerceAtLeast(100L)
+                    minOf(untilFade, 1_000L)
+                }
+                delay(nextDelayMs)
+            }
+        }
+    }
+
+    private fun pauseForSleepTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        player?.pause()
+        sleepTimerController.cancel()
+        currentSleepFadeMultiplier = 1.0f
+        applyCurrentTrackReplayGain()
     }
 
     private fun schedulePauseStop() {
@@ -349,7 +431,7 @@ class PlaybackService : MediaSessionService() {
         val trackPeak = extras?.takeIf { it.containsKey(EXTRA_RG_TRACK_PEAK) }?.getFloat(EXTRA_RG_TRACK_PEAK)
         val albumPeak = extras?.takeIf { it.containsKey(EXTRA_RG_ALBUM_PEAK) }?.getFloat(EXTRA_RG_ALBUM_PEAK)
 
-        val volume = ReplayGainCalculator.computeVolumeForOutput(
+        val baseVolume = ReplayGainCalculator.computeVolumeForOutput(
             mode = currentReplayGainMode,
             originalQualitySettingEnabled = currentBitPerfect,
             outputInfo = lastAudioOutputInfo,
@@ -358,7 +440,7 @@ class PlaybackService : MediaSessionService() {
             trackPeak = trackPeak,
             albumPeak = albumPeak,
         )
-        activePlayer.volume = volume
+        activePlayer.volume = SleepTimerEngine.effectiveVolume(baseVolume, currentSleepFadeMultiplier)
     }
 
     private fun handleAudioRouteChanged() {
@@ -559,6 +641,9 @@ class PlaybackService : MediaSessionService() {
     private fun trackBitDepth(mediaItem: MediaItem?): Int =
         mediaItem?.mediaMetadata?.extras?.getInt(EXTRA_BIT_DEPTH, 0) ?: 0
 
+    private fun trackAlbumKey(mediaItem: MediaItem?): String? =
+        mediaItem?.mediaMetadata?.extras?.getString(EXTRA_ALBUM_KEY)
+
     private fun persistPlaybackSnapshot(immediate: Boolean = false) {
         val p = player ?: return
         val count = p.mediaItemCount
@@ -622,5 +707,6 @@ class PlaybackService : MediaSessionService() {
         const val EXTRA_RG_ALBUM_PEAK = "rg_album_peak"
         const val EXTRA_SAMPLE_RATE = "sample_rate"
         const val EXTRA_BIT_DEPTH = "bit_depth"
+        const val EXTRA_ALBUM_KEY = "album_key"
     }
 }

@@ -1,4 +1,11 @@
 # Changelog
+## v1.7.1 (2026-12-20)
+- **Hẹn giờ tắt nhạc (`Sleep Timer`, `M12 / T-33`):**
+  - Chạy hoàn toàn trong `PlaybackService` (tiếp tục đếm chính xác kể cả khi tắt màn hình hoặc đóng giao diện ứng dụng) với đủ các chế độ: **15 / 30 / 45 / 60 phút**, **Hết bài hiện tại (`End of current song`)**, và **Hết album hiện tại (`End of current album`)** kích hoạt theo sự kiện chuyển bài tự nhiên của `Player.Listener` (bỏ qua tua/chuyển bài thủ công).
+  - Giảm âm lượng mượt trong 5 giây cuối (`fade-out`) nhân đúng với hệ số ReplayGain hiện hành và khôi phục lại ngay mức âm lượng gốc sau khi tạm dừng hoặc huỷ hẹn giờ; tự động **bỏ qua fade-out số** (tạm dừng sạch tại đúng thời điểm hết giờ) khi chế độ giữ chất lượng gốc USB-C DAC đang hoạt động (`D-11`).
+  - Bổ sung 2 điểm truy cập đồng bộ dùng chung `SleepTimerSheet`: biểu tượng mặt trăng ở góc trái thanh trên màn hình **Đang phát (`Now Playing`)** (đổi màu cam khi đang chạy) và dòng **Hẹn giờ tắt nhạc (`Sleep timer`)** trong **Cài đặt → Khác (`Misc`)** hiển thị đếm ngược theo từng giây.
+- **Kiểm chứng:** 138/138 unit test đạt (thêm `SleepTimerEngineTest` với đồng hồ giả kiểm tra đếm ngược, fade-out nhân ReplayGain, bypass USB DAC, chuyển bài/album tự động vs thủ công), `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh trực tiếp trên thiết bị thật (đếm ngược live trong `PlaybackService`, trạng thái active & reset, 0 lỗi `AndroidRuntime`, APK release `3.28 MB`).
+
 ## v1.7.0 (2026-12-20)
 - **Playlist nội bộ & nhập tệp `.m3u/.m3u8` (`M12 / T-32`, Room `v6`):**
   - Thêm chế độ duyệt **`Playlists` (`Playlist`)** ngay cạnh `Folders` với đầy đủ thao tác tạo mới, đổi tên, xoá playlist và sắp xếp theo tên/thời lượng/số bài.

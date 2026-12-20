@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -82,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Track
@@ -90,6 +92,7 @@ import com.namnh.nichee.core.ui.NicheeMotion
 import com.namnh.nichee.core.ui.OverlaySheetVisibility
 import com.namnh.nichee.core.ui.PlayPauseCircleButton
 import com.namnh.nichee.core.ui.SheetDragHandle
+import com.namnh.nichee.core.ui.SleepTimerSheet
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.core.ui.albumCoverCacheKey
 import com.namnh.nichee.core.ui.rememberDismissibleOverlaySheetState
@@ -99,6 +102,7 @@ import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.data.lyrics.LyricsCandidate
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.LyricsDocument
+import com.namnh.nichee.domain.SleepTimerState
 import com.namnh.nichee.playback.PlaybackPositionState
 import com.namnh.nichee.playback.PlaybackUiState
 import kotlinx.coroutines.delay
@@ -177,11 +181,19 @@ fun NowPlayingScreen(
     onLoadLyrics: suspend (Track, Boolean) -> LyricsDocument? = { _, _ -> null },
     onSearchLyrics: suspend (String) -> List<LyricsCandidate> = { emptyList() },
     onSelectLyricsCandidate: suspend (Track, LyricsCandidate) -> LyricsDocument? = { _, _ -> null },
+    sleepTimerStateFlow: StateFlow<SleepTimerState> = MutableStateFlow(SleepTimerState()),
+    sleepTimerRemainingMsProvider: () -> Long = { 0L },
+    onSelectSleepTimerMinutes: (Int) -> Unit = {},
+    onSelectSleepTimerEndOfTrack: () -> Unit = {},
+    onSelectSleepTimerEndOfAlbum: () -> Unit = {},
+    onCancelSleepTimer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val track = playbackState.currentTrack ?: return
+    val sleepTimerState by sleepTimerStateFlow.collectAsStateWithLifecycle()
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
+    var showSleepTimer by remember { mutableStateOf(false) }
     var isScrubbingWaveform by remember { mutableStateOf(false) }
     val scrubDimState = animateFloatAsState(
         targetValue = if (isScrubbingWaveform) 1f else 0f,
@@ -300,6 +312,23 @@ fun NowPlayingScreen(
                             .height(if (isCompactHeight) 32.dp else 40.dp)
                             .padding(horizontal = 12.dp),
                     ) {
+                        IconButton(
+                            onClick = { showSleepTimer = true },
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .size(if (isCompactHeight) 34.dp else 44.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bedtime,
+                                contentDescription = stringResource(R.string.sleep_timer_title),
+                                tint = if (sleepTimerState.isActive) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(if (isCompactHeight) 20.dp else 22.dp),
+                            )
+                        }
                         Crossfade(
                             targetState = modeFeedbackRes,
                             animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
@@ -524,6 +553,18 @@ fun NowPlayingScreen(
             },
             onMoveItem = onMoveQueueItem,
             onRemoveIndex = onRemoveQueueIndex,
+        )
+    }
+
+    if (showSleepTimer) {
+        SleepTimerSheet(
+            state = sleepTimerState,
+            remainingMsProvider = sleepTimerRemainingMsProvider,
+            onSelectMinutes = onSelectSleepTimerMinutes,
+            onSelectEndOfTrack = onSelectSleepTimerEndOfTrack,
+            onSelectEndOfAlbum = onSelectSleepTimerEndOfAlbum,
+            onCancelTimer = onCancelSleepTimer,
+            onDismiss = { showSleepTimer = false },
         )
     }
 }

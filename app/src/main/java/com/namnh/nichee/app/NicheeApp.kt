@@ -72,7 +72,9 @@ import com.namnh.nichee.feature.settings.EqualizerViewModel
 import com.namnh.nichee.feature.settings.MenuAndAudioOutputScreen
 import com.namnh.nichee.feature.settings.SettingsViewModel
 import com.namnh.nichee.playback.AudioOutputInfo
+import com.namnh.nichee.playback.PlaybackMediaItemMapper
 import com.namnh.nichee.playback.PlaybackUiState
+import com.namnh.nichee.playback.SleepTimerController
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -356,6 +358,7 @@ private fun NicheeMainContent(
                     MainTab.MENU -> MenuTabHost(
                         settingsViewModel = settingsViewModel,
                         playbackState = playbackState,
+                        sleepTimerController = container.sleepTimerController,
                         currentLanguage = currentLanguage,
                         onSelectLanguage = onChangeLanguage,
                     )
@@ -460,6 +463,15 @@ private fun NicheeMainContent(
                 onLoadLyrics = onLoadLyrics,
                 onSearchLyrics = onSearchLyrics,
                 onSelectLyricsCandidate = onSelectLyricsCandidate,
+                sleepTimerStateFlow = container.sleepTimerController.state,
+                sleepTimerRemainingMsProvider = container.sleepTimerController::remainingMs,
+                onSelectSleepTimerMinutes = container.sleepTimerController::startCountdown,
+                onSelectSleepTimerEndOfTrack = container.sleepTimerController::startEndOfTrack,
+                onSelectSleepTimerEndOfAlbum = {
+                    val albumKey = playbackState.currentTrack?.let(PlaybackMediaItemMapper::albumKeyFor)
+                    container.sleepTimerController.startEndOfAlbum(albumKey)
+                },
+                onCancelSleepTimer = container.sleepTimerController::cancel,
             )
         }
     }
@@ -571,10 +583,12 @@ private fun SearchTabHost(
 private fun MenuTabHost(
     settingsViewModel: SettingsViewModel,
     playbackState: PlaybackUiState,
+    sleepTimerController: SleepTimerController,
     currentLanguage: AppLanguage,
     onSelectLanguage: (AppLanguage) -> Unit,
 ) {
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val sleepTimerState by sleepTimerController.state.collectAsStateWithLifecycle()
     MenuAndAudioOutputScreen(
         settingsState = settingsState,
         playbackState = playbackState,
@@ -592,6 +606,15 @@ private fun MenuTabHost(
         onSaveFolderSelection = settingsViewModel::saveFolderSelection,
         currentLanguage = currentLanguage,
         onSelectLanguage = onSelectLanguage,
+        sleepTimerState = sleepTimerState,
+        sleepTimerRemainingMsProvider = sleepTimerController::remainingMs,
+        onSelectSleepTimerMinutes = sleepTimerController::startCountdown,
+        onSelectSleepTimerEndOfTrack = sleepTimerController::startEndOfTrack,
+        onSelectSleepTimerEndOfAlbum = {
+            val albumKey = playbackState.currentTrack?.let(PlaybackMediaItemMapper::albumKeyFor)
+            sleepTimerController.startEndOfAlbum(albumKey)
+        },
+        onCancelSleepTimer = sleepTimerController::cancel,
     )
 }
 

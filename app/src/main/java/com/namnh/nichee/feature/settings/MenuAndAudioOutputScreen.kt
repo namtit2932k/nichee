@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -80,9 +81,11 @@ import com.namnh.nichee.R
 import com.namnh.nichee.app.AppLanguage
 import com.namnh.nichee.core.ui.EmptyStateMessage
 import com.namnh.nichee.core.ui.NicheePillButton
+import com.namnh.nichee.core.ui.SleepTimerSheet
 import com.namnh.nichee.core.ui.nicheeAmbientBackdrop
 import com.namnh.nichee.core.ui.nicheeFilterChipBorder
 import com.namnh.nichee.core.ui.nicheeFilterChipColors
+import com.namnh.nichee.core.ui.rememberSleepTimerSummary
 import com.namnh.nichee.core.ui.theme.LightBackground
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.core.ui.theme.NicheeTheme
@@ -95,6 +98,7 @@ import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.FolderExclusionHelper
 import com.namnh.nichee.domain.FolderFilterNode
 import com.namnh.nichee.domain.FolderSelectionState
+import com.namnh.nichee.domain.SleepTimerState
 import com.namnh.nichee.playback.ActualOutputFormat
 import com.namnh.nichee.playback.AudioOutputInfo
 import com.namnh.nichee.playback.AudioRouteType
@@ -121,6 +125,12 @@ fun MenuAndAudioOutputScreen(
     onSaveFolderSelection: (String, Set<String>) -> Unit = { _, _ -> },
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
     onSelectLanguage: (AppLanguage) -> Unit = {},
+    sleepTimerState: SleepTimerState = SleepTimerState(),
+    sleepTimerRemainingMsProvider: () -> Long = { 0L },
+    onSelectSleepTimerMinutes: (Int) -> Unit = {},
+    onSelectSleepTimerEndOfTrack: () -> Unit = {},
+    onSelectSleepTimerEndOfAlbum: () -> Unit = {},
+    onCancelSleepTimer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val outputInfo = playbackState.audioOutputInfo
@@ -128,6 +138,11 @@ fun MenuAndAudioOutputScreen(
     var showFolderPicker by remember { mutableStateOf(false) }
     var showThemePicker by remember { mutableStateOf(false) }
     var showLanguagePicker by remember { mutableStateOf(false) }
+    var showSleepTimer by remember { mutableStateOf(false) }
+    val sleepTimerSummary = rememberSleepTimerSummary(
+        state = sleepTimerState,
+        remainingMsProvider = sleepTimerRemainingMsProvider,
+    )
 
     val themeLabelRes = when (settingsState.themeMode) {
         AppThemeMode.ORANGE_DARK -> R.string.theme_orange_dark
@@ -408,8 +423,18 @@ fun MenuAndAudioOutputScreen(
             )
         }
 
-        // Section 5: Misc (Folders subfolder grouping & global haptic feedback)
+        // Section 5: Misc (Sleep timer, folders subfolder grouping, and global haptic feedback)
         SectionCard(title = stringResource(R.string.menu_misc_section)) {
+            SettingsPickerRow(
+                icon = Icons.Rounded.Bedtime,
+                title = stringResource(R.string.sleep_timer_title),
+                summary = sleepTimerSummary,
+                onClick = { showSleepTimer = true },
+            )
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
             SettingSwitchRow(
                 title = stringResource(R.string.menu_misc_group_albums_title),
                 subtitle = stringResource(R.string.menu_misc_group_albums_subtitle),
@@ -470,6 +495,18 @@ fun MenuAndAudioOutputScreen(
                 showLanguagePicker = false
             },
             onDismiss = { showLanguagePicker = false },
+        )
+    }
+
+    if (showSleepTimer) {
+        SleepTimerSheet(
+            state = sleepTimerState,
+            remainingMsProvider = sleepTimerRemainingMsProvider,
+            onSelectMinutes = onSelectSleepTimerMinutes,
+            onSelectEndOfTrack = onSelectSleepTimerEndOfTrack,
+            onSelectEndOfAlbum = onSelectSleepTimerEndOfAlbum,
+            onCancelTimer = onCancelSleepTimer,
+            onDismiss = { showSleepTimer = false },
         )
     }
 }

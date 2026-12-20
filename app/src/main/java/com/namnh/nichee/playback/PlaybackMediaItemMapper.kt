@@ -21,6 +21,7 @@ object PlaybackMediaItemMapper {
             track.replayGainAlbumPeak?.let { putFloat(PlaybackService.EXTRA_RG_ALBUM_PEAK, it) }
             putInt(PlaybackService.EXTRA_SAMPLE_RATE, track.sampleRateHz)
             putInt(PlaybackService.EXTRA_BIT_DEPTH, track.bitDepth)
+            putString(PlaybackService.EXTRA_ALBUM_KEY, albumKeyFor(track))
         }
         val metadataBuilder = MediaMetadata.Builder()
             .setTitle(track.title)
@@ -53,4 +54,7 @@ object PlaybackMediaItemMapper {
             .setMediaMetadata(metadataBuilder.build())
             .build()
     }
+
+    fun albumKeyFor(track: Track): String =
+        "${track.relativeFolderPath.trim().lowercase()}|${track.album.trim().lowercase()}"
 }
