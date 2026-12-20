@@ -26,7 +26,7 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 
 ## M5: Đường ra âm thanh (v0.5.x)
 - [x] T-13 DONE Spike: in ra định dạng USB DAC và điện thoại hỗ trợ trên máy thật. NT: ghi kết quả vào DECISIONS, đề xuất làm hay không. (Đã kiểm chứng trực tiếp với USB-C Hi-Res DAC trên Android 17: `getSupportedMixerAttributes()` trả về 18 định dạng duy nhất `PCM 16/24/32-bit` × `44.1/48/88.2/96/176.4/192 kHz`, toàn bộ `MIXER_BEHAVIOR_DEFAULT` khớp với `mixerBehaviors: 0` của cổng `hifi_playback`; đã ghi `DECISIONS.md`.)
-- [x] T-14 DONE Bit-perfect USB (nếu T-13 khả thi), màn thông tin đường ra. NT: `dumpsys media.audio_flinger` khớp sample rate của file 44.1 và 96 kHz. (Đã kiểm chứng trực tiếp với USB-C DAC rời ở `v0.5.1`: bật công tắc kích hoạt luồng USB HAL riêng khớp chuẩn `44100 Hz / PCM 16-bit`, `96000 Hz / PCM 24-bit`, và `192000 Hz / PCM 24-bit` không bị resample 48 kHz; tự tắt ReplayGain và hiển thị đúng trạng thái trên màn Đường ra âm thanh.)
+- [x] T-14 DONE Bit-perfect USB (nếu T-13 khả thi), màn thông tin đường ra. NT: `dumpsys media.audio_flinger` khớp sample rate của file 44.1 và 96 kHz. (Đã kiểm chứng trực tiếp với USB-C DAC rời ở `v0.5.1`: bật công tắc kích hoạt luồng USB HAL riêng khớp chuẩn `44100 Hz / PCM 16-bit`, `96000 Hz / PCM 24-bit`, và `192000 Hz / PCM 24-bit` không bị resample 48 kHz; tự tắt ReplayGain và hiển thị đúng trạng thái trên màn Đường ra âm thanh. *Đính chính từ `v1.6.2` / `D-11`: `MIXER_BEHAVIOR_BIT_PERFECT` chỉ gắn cho nguồn 16-bit khớp chuẩn sample rate, còn nguồn 24/32-bit giữ `PCM_FLOAT` + `HIFI_NATIVE_RATE` để không bị hạ bit depth.*)
 - [ ] T-15 DOING Ma trận test: DAC, tai nghe dây, Bluetooth; emulator API 24, 29, 34, 37 và một tablet. (Đã xác minh trên máy thật Android 17: USB-C DAC rời 44.1/96/192 kHz và tai nghe Bluetooth ở cả AAC 44.1 kHz lẫn LDAC 32-bit/96 kHz + nút điều khiển phần cứng/AVRCP/đánh thức nền; 0 lỗi `NewApi`/`InlinedApi` cho minSdk 24 → compileSdk 37; kiểm tra Tablet dọc `800×1280` & ngang `1280×800`; còn thiếu emulator API 24/29/34.)
 
 ## M6: Tối ưu & đánh bóng trải nghiệm cốt lõi (v0.6.x)
@@ -57,21 +57,48 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 - [x] T-30 DONE **10-band Graphic EQ + Preamp + Preset:** thay thế hoàn toàn màn hình chờ bằng giao diện thẻ đồng bộ Settings, đồ thị đáp ứng trực tiếp 65× nhanh hơn, 10 thanh kéo có khấc `0.1 dB` kèm rung phản hồi + chạm số để nhập tay (tự hoàn về số cũ nếu sai), Preamp, 8 cấu hình mẫu sẵn + mục **Saved presets** riêng biệt ghi nguyên tử không nháy, và khoá đồng bộ toàn bộ khi tắt công tắc EQ (`v1.6.0`).
 - [x] T-31 DONE **Parametric EQ & nhập AutoEQ (`.txt`):** parser thuần Kotlin (`AutoEqParser`) hỗ trợ `PK / LSC / HSC` và `Preamp` từ `autoeq.app`, đặt gọn 1 nút `Import .txt` duy nhất trong tab `AutoEQ` (`v1.6.0`).
 
+## M11.5: Củng cố nền tảng (v1.6.9 – v1.6.11)
+- [ ] T-42 DOING **GitHub Actions CI** (`.github/workflows/ci.yml`): tự chạy `testDebugUnitTest`, `lintDebug`, `lintVitalRelease`, `assembleRelease` (kiểm tra R8, không đưa keystore vào CI, cache Gradle, tự cài `platforms;android-37.2` + `build-tools;37.0.0`) mỗi push/PR lên `main`. NT: CI xanh trên `main`; thử làm hỏng test phải báo đỏ rồi hoàn tác xanh lại.
+- [ ] T-43 TODO **Khóa bài hát ổn định (Room `v5`)** (`D-11`): thêm cột `stableKey = lowercase(normalizedRelativeFolderPath + "/" + fileName)` (không đưa `fileSize`) trên `tracks`, giữ `tracks.id` cho URI/runtime, chuyển `track_overrides` và `lyrics` sang khóa theo `stableKey` (migration `v4 → v5` không mất dữ liệu); bật `exportSchema = true` và thêm `testImplementation("androidx.room:room-testing")` để test migration tự động. NT: unit test migration pass; giả lập đổi MediaStore ID, override & lyrics vẫn gắn đúng bài.
+- [ ] T-44 TODO **Sửa B-01, B-03, B-04** (mỗi bug một commit kèm unit test): phân biệt lỗi mạng vs không tìm thấy lyrics (`B-01`), chặn vòng lặp recreate player khi integer fallback sang float (`B-03`), thu hẹp rule R8 `androidx.media3.**` và đo kích thước APK (`B-04`).
+- [ ] T-45 TODO **Kiểm thử máy thật B-02, B-06, B-07 & đính chính tài liệu B-08:** thử đọc sidecar `.lrc` cạnh bài trên Android 13+, nghe thử đổi preset/gapless khi bật EQ, kiểm tra DAC chỉ khai báo bit-perfect; ghi kết quả trung tính vào `DECISIONS.md` (không ghi model thiết bị).
+- [ ] T-46 TODO **Chốt quyền riêng tư Lyrics (`B-05`, `D-11`):** chuyển NetEase YRC sang tắt mặc định (opt-in), giữ LRCLIB bật mặc định, cập nhật `README.md` nêu rõ metadata gửi đi và cách tắt hoàn toàn.
+- [ ] T-47 TODO **Sửa B-09, B-10, B-11** (mỗi bug một commit): thêm điều kiện cùng `albumArtist`/`artist` cho `mergeSameAlbumTagSiblings` + test âm (`B-09`), thêm unit test canh gác cú pháp `values-vi/strings.xml` (`B-10`), trung tính hoá ghi chú thiết bị/vùng ROM trong KDoc & `CHANGELOG.md` (`B-11`).
+
 ## M12: Tiện ích nghe hàng ngày — Playlist, Hẹn giờ & Widget (v1.7.x)
-- [ ] T-32 TODO **Playlist nội bộ (Room DB `v4`) & đọc `.m3u/.m3u8`:** tạo/đổi tên/xoá playlist, thêm từ menu nhấn giữ hoặc chế độ `Select` (`[×] N selected`), hỗ trợ đọc file `.m3u/.m3u8` có sẵn (chỉ đọc, tuyệt đối không sửa file gốc).
-- [ ] T-33 TODO **Hẹn giờ tắt nhạc (Sleep Timer):** chọn nhanh 15 / 30 / 45 / 60 phút, hết bài hiện tại hoặc hết album hiện tại, kèm giảm âm lượng êm (fade-out 5 giây) trước khi tạm dừng.
-- [ ] T-34 TODO **Widget màn hình chính & Quick Settings Tile:** widget OLED tối giản hiện ảnh bìa, tên bài, Play/Pause/Prev/Next cho màn hình chính.
+- [ ] T-32 TODO **Playlist nội bộ (Room `v6`) & đọc `.m3u/.m3u8`:** tham chiếu bài bằng `stableKey` của `T-43`; tạo/đổi tên/xoá playlist, thêm từ menu nhấn giữ hoặc chế độ `Select`; nhập `.m3u/.m3u8` qua `ACTION_OPEN_DOCUMENT` (chỉ đọc, không thêm quyền), liệt kê rõ bài không tìm thấy thay vì bỏ qua im lặng. NT: xoá file ngoài app rồi quét lại, playlist đánh dấu bài thiếu và không crash.
+- [ ] T-33 TODO **Hẹn giờ tắt nhạc (Sleep Timer):** chạy trong `PlaybackService` (`15 / 30 / 45 / 60 phút`, hết bài hiện tại, hết album hiện tại theo listener chuyển bài); fade-out 5 giây nhân đúng gain ReplayGain và khôi phục sau đó, tự bỏ fade-out khi chế độ chất lượng gốc USB DAC đang hoạt động (`D-11`). NT: unit test với đồng hồ giả + test tắt màn hình thực tế.
+- [ ] T-34 TODO **Widget màn hình chính (`RemoteViews` thuần, bỏ Quick Settings Tile theo `D-11`):** hiển thị ảnh bìa đã thu nhỏ (tránh vượt giới hạn binder), tên bài, Play/Pause/Prev/Next mà không giữ service chạy khi không phát.
 
 ## M13: Định dạng & Quản lý thư viện chuyên sâu (v1.8.x)
-- [ ] T-35 TODO **Hỗ trợ Album 1 file FLAC + `.cue`:** parser CUE sheet thuần Kotlin trong `domain/` (+ unit test) để hiển thị & tua từng bài ảo theo mốc thời gian mà không cần cắt file gốc.
-- [ ] T-36 TODO **Ảnh bìa thư mục (`cover.jpg` / `folder.jpg` / `front.png`):** fallback cho các album chưa nhúng ảnh vào tag (hỏi user về quyền đọc ảnh trước khi triển khai theo `docs/ARCHITECTURE.md`).
-- [ ] T-37 TODO **Lịch sử & Thống kê nghe 100% offline:** thêm mục `Recently Played`, `Most Played`, `Recently Added` lưu cục bộ trong Room DB.
-- [ ] T-38 TODO **Sao lưu & Khôi phục cấu hình (Export/Import JSON):** xuất/nhập 1 tệp JSON gọn chứa toàn bộ tên thư mục đã đổi, tag chỉnh sửa nội bộ, thư mục ẩn, playlist và preset EQ để chuyển máy không mất dữ liệu.
+- [ ] T-35 TODO **Album 1 file FLAC + `.cue`:** bước 1 đọc `CUESHEET` nhúng trong tag FLAC (không cần quyền mới); bước 2 đọc `.cue` cạnh file theo kết quả `B-02`; dùng `MediaItem.ClippingConfiguration` + album ReplayGain (không cắt file gốc, thêm cột/bảng Room cho bài ảo). NT: parser CUE thuần Kotlin có test (`INDEX 00/01`, Unicode), tua đúng mốc và gapless giữa các bài ảo.
+- [ ] T-36 TODO **Ảnh bìa thư mục (`cover.jpg` / `folder.jpg` / `front.png`):** spike `contentResolver.loadThumbnail` trước trên máy thật; chỉ hỏi thêm `READ_MEDIA_IMAGES` nếu không đủ; cache bìa theo album giữ cuộn mượt 120fps.
+- [ ] T-37 TODO **Lịch sử & Thống kê nghe 100% offline:** `Recently Played`, `Most Played`, `Recently Added` khóa theo `stableKey` (`T-43`), ghi từ `PlaybackService` khi phát đủ ngưỡng (30 giây hoặc 50% bài, tua qua không tính), có nút xoá lịch sử.
+- [ ] T-38 TODO **Sao lưu & Khôi phục JSON:** dùng `CreateDocument` / `OpenDocument` (không thêm quyền), chứa tên thư mục đổi, tag chỉnh sửa nội bộ, thư mục ẩn, playlist, preset EQ, cài đặt chính; khóa theo `stableKey`, có schema version, bỏ qua trường lạ, nhập trong 1 transaction nguyên tử và không chứa thông tin thiết bị.
 
 ## M14: Độ bền, Đa thiết bị & Tự động hoá kiểm thử (v1.9.x – v2.0)
-- [ ] T-39 TODO **Hoàn thiện ma trận tương thích (tiếp T-15):** kiểm thử **Android Auto** (`MediaLibraryService` duyệt thư mục/album trên xe) và emulator **API 24 / 29 / 34** (phần Bluetooth AAC/LDAC, nút điều khiển & tự tạm dừng/phát tiếp đã hoàn tất và xác minh thực tế ở `v1.5.6`).
-- [ ] T-40 TODO **Spike USB DAC nâng cao:** đánh giá tính cần thiết của custom USB Audio Class driver (cho máy HAL không hỗ trợ `MIXER_BEHAVIOR_BIT_PERFECT` hoặc DSD/DoP) so với độ gọn nhẹ hiện tại (~3.86 MB).
-- [ ] T-41 TODO **Compose UI Test & GitHub Actions CI:** tự động chạy `testDebugUnitTest` + `lintDebug` trên mỗi push/PR và bổ sung Compose UI test kiểm tra responsive đa kích thước.
+- [ ] T-39 TODO **Hoàn thiện ma trận tương thích (tiếp T-15):** emulator API 24 / 29 / 34 và **Android Auto** (nâng `MediaSessionService` sang `MediaLibraryService`, kiểm thử trên Desktop Head Unit).
+- [ ] T-40 TODO **Spike đường ra integer PCM 24/32-bit & USB (`D-11`):** ưu tiên đánh giá custom `AudioSink` ghi thẳng `AudioTrack` (`ENCODING_PCM_24BIT_PACKED` / `ENCODING_PCM_32BIT`, API 31+) trước; chỉ xét tự viết USB Audio Class driver hoặc DSD/DoP nếu cách 1 không đủ. Xuất tài liệu đo vào `DECISIONS.md`, không viết code sản phẩm trong spike.
+- [ ] T-41 TODO **Compose UI Test:** kiểm tra bố cục đa kích thước màn hình trên emulator theo yêu cầu hoặc theo lịch, không chặn mỗi push.
+
+## Backlog (không chặn milestone)
+- Tách các file UI lớn (`EqualizerScreen`, `NowPlayingScreen`, `MenuAndAudioOutputScreen`) khi có task chạm tới, không refactor riêng lẻ.
+- Rà soát accessibility (`contentDescription`, vùng chạm tối thiểu `48dp`, kiểm thử TalkBack).
+- Baseline Profile tối ưu thời gian khởi động lạnh (hỏi duyệt dependency khi làm).
+- Hộp chẩn đoán cục bộ cho phép người dùng tự xuất log lỗi ra file (100% offline).
+- Ghi mã SHA-256 của release APK vào ghi chú phát hành GitHub.
 
 ## Bugs
-(chưa có)
+| ID | Mô tả | Mức | Cần máy thật | Trạng thái |
+|---|---|---|---|---|
+| B-01 | Mất mạng bị lưu vào `negativeLookupIds` như "bài không có lyrics" | P1 | Không | TODO (`T-44`) |
+| B-02 | Sidecar `.lrc` cạnh bài hát có thể không đọc được trên Android 13+ | P1 | Có | TODO (`T-45`) |
+| B-03 | Tạo player integer lỗi fallback sang float nhưng mixer vẫn giữ `BIT_PERFECT`, có thể lặp recreate | P2 | Không | TODO (`T-44`) |
+| B-04 | `-keep class androidx.media3.** { *; }` làm R8 giảm hiệu quả | P3 | Không | TODO (`T-44`) |
+| B-05 | Lyrics online & NetEase bật mặc định, README chưa nêu rõ dữ liệu gửi đi | P2 | Không | TODO (`T-46`) |
+| B-06 | Đổi preset/preamp khi EQ đang bật chưa có ramp; chuyển bài gapless khi bật EQ reset state | P3 | Có | TODO (`T-45`) |
+| B-07 | DAC chỉ khai báo mixer bit-perfect: nguồn 24-bit về `SYSTEM_DEFAULT` có thể bị resample | P2 | Có | TODO (`T-45`) |
+| B-08 | `ROADMAP`/`HANDOFF`/`DECISIONS` lệch thực tế (`T-14` bit-perfect 24-bit) | P3 | Không | DONE (`D-11`) |
+| B-09 | `mergeSameAlbumTagSiblings` độ sâu 2 chưa kiểm tra cùng nghệ sĩ album (phòng ngừa gộp nhầm tên chung) | P3 | Không | TODO (`T-47`) |
+| B-10 | Parser fallback ngôn ngữ chưa có unit test canh gác cú pháp XML chưa hỗ trợ (`plurals`, `xliff`, `\uXXXX`) | P3 | Không | TODO (`T-47`) |
+| B-11 | KDoc `AppLocaleManager` & `CHANGELOG.md` còn nhắc vùng ROM / loại thiết bị cụ thể | P3 | Không | TODO (`T-47`) |
