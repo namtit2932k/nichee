@@ -1,4 +1,13 @@
 # Changelog
+## v1.7.0 (2026-12-20)
+- **Playlist nội bộ & nhập tệp `.m3u/.m3u8` (`M12 / T-32`, Room `v6`):**
+  - Thêm chế độ duyệt **`Playlists` (`Playlist`)** ngay cạnh `Folders` với đầy đủ thao tác tạo mới, đổi tên, xoá playlist và sắp xếp theo tên/thời lượng/số bài.
+  - Lưu playlist trong bảng `playlists` và `playlist_tracks` (Room `v5 → v6`, `MIGRATION_5_6`, xuất schema `6.json`), tham chiếu bài hát hoàn toàn bằng `stableKey` để không mất bài khi MediaStore đổi ID.
+  - Thêm bài vào playlist từ mọi nơi trong Thư viện: nhấn giữ bài hát/album (`Add to playlist` / `Edit info`) hoặc từ chế độ **`Select`** (`[×] N selected` → nút thêm vào playlist, có thể tạo playlist mới ngay trong hộp thoại); trong chi tiết playlist hỗ trợ bỏ bài lẻ hoặc bỏ nhiều bài cùng lúc.
+  - Nhập `.m3u` / `.m3u8` chỉ đọc qua trình chọn tệp hệ thống (`ACTION_OPEN_DOCUMENT`, không xin thêm quyền), hỗ trợ cả đường dẫn tương đối lẫn tuyệt đối (Android/PC, UTF-8 BOM, `#EXTINF`, `file://`), tự hiển thị hộp thoại báo cáo số bài khớp và **liệt kê rõ từng bài không tìm thấy** (không bỏ qua im lặng).
+  - Xử lý an toàn khi tệp nhạc bị xoá ngoài app: bài thiếu được đánh dấu nổi bật với nhãn `"File missing from library"` và nút gỡ nhanh, không crash; nút `Play` / `Shuffle` tự bỏ qua bài thiếu và phát mượt các bài còn lại.
+- **Kiểm chứng:** 134/134 unit test đạt (thêm `M3uPlaylistParserTest` và `PlaylistAssemblerAndMigrationTest`), `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh trực tiếp nâng cấp cài đè Room `v5 → v6` và luồng tạo/xoá playlist trên thiết bị thật (APK release `3.27 MB`).
+
 ## v1.6.11 (2026-12-20)
 - **Khóa bài hát ổn định `stableKey` & nâng cấp Room DB `v4 → v5` (`T-43`, `D-11`):**
   - Bổ sung trường `stableKey = lowercase(normalizedRelativeFolderPath + "/" + fileName)` (không phụ thuộc MediaStore ID dễ thay đổi và không đưa `fileSize` để chỉnh sửa tag/ảnh bìa ngoài app không làm mất liên kết) trên `Track` và bảng `tracks` kèm chỉ mục `index_tracks_stableKey`.

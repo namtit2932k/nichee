@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
@@ -68,6 +70,8 @@ fun BrowserHeader(
     onPlaySelected: () -> Unit = {},
     onClearSelection: () -> Unit = onToggleSelect,
     onOpenSort: () -> Unit = {},
+    onAddSelectedToPlaylist: (() -> Unit)? = null,
+    onRemoveSelectedFromPlaylist: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     compactLandscape: Boolean = false,
 ) {
@@ -89,6 +93,12 @@ fun BrowserHeader(
                         selectedCount = state.selectedKeys.size,
                         onCancel = onClearSelection,
                         onPlaySelected = onPlaySelected,
+                        onAddSelectedToPlaylist = onAddSelectedToPlaylist,
+                        onRemoveSelectedFromPlaylist = if (state.screenMode == BrowserScreenMode.PLAYLIST_DETAIL) {
+                            onRemoveSelectedFromPlaylist
+                        } else {
+                            null
+                        },
                     )
                 } else {
                     if (state.canNavigateUp) {
@@ -147,10 +157,12 @@ fun BrowserHeader(
                         onClick = onShuffleAll,
                     )
                     SelectEnterChip(onClick = onToggleSelect)
-                    SortModeTextButton(
-                        sortMode = state.sortMode,
-                        onClick = onOpenSort,
-                    )
+                    if (state.screenMode != BrowserScreenMode.PLAYLIST_DETAIL) {
+                        SortModeTextButton(
+                            sortMode = state.sortMode,
+                            onClick = onOpenSort,
+                        )
+                    }
                 }
             }
         }
@@ -320,6 +332,12 @@ fun BrowserHeader(
                         selectedCount = state.selectedKeys.size,
                         onCancel = onClearSelection,
                         onPlaySelected = onPlaySelected,
+                        onAddSelectedToPlaylist = onAddSelectedToPlaylist,
+                        onRemoveSelectedFromPlaylist = if (state.screenMode == BrowserScreenMode.PLAYLIST_DETAIL) {
+                            onRemoveSelectedFromPlaylist
+                        } else {
+                            null
+                        },
                     )
                 } else {
                     NicheeCircleIconButton(
@@ -335,10 +353,12 @@ fun BrowserHeader(
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     SelectEnterChip(onClick = onToggleSelect)
-                    SortModeTextButton(
-                        sortMode = state.sortMode,
-                        onClick = onOpenSort,
-                    )
+                    if (state.screenMode != BrowserScreenMode.PLAYLIST_DETAIL) {
+                        SortModeTextButton(
+                            sortMode = state.sortMode,
+                            onClick = onOpenSort,
+                        )
+                    }
                 }
             }
         }
@@ -413,6 +433,8 @@ private fun RowScope.SelectionHeaderRowContent(
     selectedCount: Int,
     onCancel: () -> Unit,
     onPlaySelected: () -> Unit,
+    onAddSelectedToPlaylist: (() -> Unit)? = null,
+    onRemoveSelectedFromPlaylist: (() -> Unit)? = null,
 ) {
     NicheeCircleIconButton(
         icon = Icons.Rounded.Close,
@@ -429,6 +451,20 @@ private fun RowScope.SelectionHeaderRowContent(
         modifier = Modifier.weight(1f),
     )
     val enabled = selectedCount > 0
+    if (onRemoveSelectedFromPlaylist != null && enabled) {
+        NicheeCircleIconButton(
+            icon = Icons.Rounded.DeleteOutline,
+            contentDescription = stringResource(R.string.playlist_remove_from_action),
+            onClick = onRemoveSelectedFromPlaylist,
+        )
+    }
+    if (onAddSelectedToPlaylist != null && enabled) {
+        NicheeCircleIconButton(
+            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+            contentDescription = stringResource(R.string.playlist_add_action),
+            onClick = onAddSelectedToPlaylist,
+        )
+    }
     val playContainer = if (enabled) {
         MaterialTheme.colorScheme.primary
     } else {

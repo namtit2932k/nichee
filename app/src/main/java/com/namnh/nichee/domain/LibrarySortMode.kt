@@ -20,6 +20,7 @@ enum class LibrarySortMode {
  */
 enum class LibrarySortScope {
     FOLDERS,
+    PLAYLISTS,
     ALL_TRACKS,
     ALBUMS,
     ARTISTS,
@@ -31,6 +32,7 @@ enum class LibrarySortScope {
     companion object {
         fun fromBrowseMode(mode: LibraryBrowseMode): LibrarySortScope = when (mode) {
             LibraryBrowseMode.FOLDERS -> FOLDERS
+            LibraryBrowseMode.PLAYLISTS -> PLAYLISTS
             LibraryBrowseMode.ALL_TRACKS -> ALL_TRACKS
             LibraryBrowseMode.ALBUMS -> ALBUMS
             LibraryBrowseMode.ARTISTS -> ARTISTS
@@ -120,5 +122,23 @@ object LibrarySorter {
             compareBy<LibraryCategoryGroup> { if (it.minYear > 0) it.minYear else Int.MAX_VALUE }
                 .thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
         )
+    }
+
+    fun sortPlaylists(
+        playlists: List<PlaylistSummary>,
+        mode: LibrarySortMode,
+    ): List<PlaylistSummary> = when (mode) {
+        LibrarySortMode.DEFAULT -> playlists
+        LibrarySortMode.NAME_ASC -> playlists.sortedWith { a, b -> NaturalSort.compare(a.name, b.name) }
+        LibrarySortMode.NAME_DESC -> playlists.sortedWith { a, b -> NaturalSort.compare(b.name, a.name) }
+        LibrarySortMode.DURATION_DESC -> playlists.sortedWith(
+            compareByDescending<PlaylistSummary> { it.totalDurationMs }
+                .thenComparator { a, b -> NaturalSort.compare(a.name, b.name) },
+        )
+        LibrarySortMode.TRACK_COUNT_DESC -> playlists.sortedWith(
+            compareByDescending<PlaylistSummary> { it.totalItemCount }
+                .thenComparator { a, b -> NaturalSort.compare(a.name, b.name) },
+        )
+        LibrarySortMode.YEAR_DESC, LibrarySortMode.YEAR_ASC -> playlists
     }
 }

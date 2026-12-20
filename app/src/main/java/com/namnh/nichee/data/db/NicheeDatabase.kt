@@ -14,14 +14,17 @@ import com.namnh.nichee.data.scanner.PathNormalizer
         LyricsEntity::class,
         FolderAliasEntity::class,
         TrackOverrideEntity::class,
+        PlaylistEntity::class,
+        PlaylistTrackEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class NicheeDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
     abstract fun lyricsDao(): LyricsDao
     abstract fun metadataOverrideDao(): MetadataOverrideDao
+    abstract fun playlistDao(): PlaylistDao
 
     companion object {
         private const val DATABASE_NAME = "nichee_library.db"
@@ -218,13 +221,54 @@ abstract class NicheeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS playlists (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        createdAtMs INTEGER NOT NULL,
+                        updatedAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS playlist_tracks (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        playlistId INTEGER NOT NULL,
+                        stableKey TEXT NOT NULL,
+                        displayTitle TEXT NOT NULL,
+                        displaySubtitle TEXT NOT NULL,
+                        position INTEGER NOT NULL,
+                        addedAtMs INTEGER NOT NULL,
+                        FOREIGN KEY(playlistId) REFERENCES playlists(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS index_playlist_tracks_playlistId_position
+                    ON playlist_tracks(playlistId, position)
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS index_playlist_tracks_stableKey
+                    ON playlist_tracks(stableKey)
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun create(context: Context): NicheeDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 NicheeDatabase::class.java,
                 DATABASE_NAME,
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }

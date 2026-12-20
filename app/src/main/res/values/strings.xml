@@ -202,6 +202,32 @@
     <string name="menu_lyrics_netease_title">Extra word-by-word lyrics source</string>
     <string name="menu_lyrics_netease_subtitle">Improves word-by-word karaoke lyrics coverage, especially for Japanese music, Anime, and Game soundtracks.</string>
 
+    <!-- Playlists -->
+    <string name="browse_mode_playlists">Playlists</string>
+    <string name="playlist_new">New playlist</string>
+    <string name="playlist_import_m3u">Import .m3u</string>
+    <string name="playlist_empty_hint">No playlists yet. Create one or import an .m3u/.m3u8 file.</string>
+    <string name="playlist_detail_empty_hint">This playlist has no tracks yet. Long-press any song or album to add it.</string>
+    <string name="playlist_create_title">New playlist</string>
+    <string name="playlist_rename_title">Rename playlist</string>
+    <string name="playlist_name_label">Playlist name</string>
+    <string name="playlist_action_rename">Rename playlist</string>
+    <string name="playlist_action_delete">Delete playlist</string>
+    <string name="playlist_delete_confirm_body">Delete \"%1$s\"? Your music files on storage are never touched.</string>
+    <string name="playlist_add_to_title">Add to playlist</string>
+    <string name="playlist_add_action">Add to playlist</string>
+    <string name="playlist_remove_from_action">Remove from playlist</string>
+    <string name="playlist_edit_track_info">Edit track info</string>
+    <string name="playlist_edit_album_info">Edit album info</string>
+    <string name="playlist_missing_count">%1$d missing</string>
+    <string name="playlist_track_missing_label">File missing from library</string>
+    <string name="playlist_imported_default_name">Imported playlist</string>
+    <string name="playlist_m3u_import_title">Import result: %1$s</string>
+    <string name="playlist_m3u_import_matched">Matched %1$d tracks from your library.</string>
+    <string name="playlist_m3u_import_none">No tracks in this file matched your music library.</string>
+    <string name="playlist_m3u_import_missing_header">Not found in library (%1$d):</string>
+    <string name="action_close">Close</string>
+
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>
     <string name="about_developer">Developed by %1$s</string>

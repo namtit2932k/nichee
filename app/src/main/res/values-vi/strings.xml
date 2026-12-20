@@ -202,6 +202,32 @@
     <string name="menu_lyrics_netease_title">Mở rộng tìm lời chạy từng chữ</string>
     <string name="menu_lyrics_netease_subtitle">Tăng tỷ lệ có lời sáng từng chữ kiểu karaoke, đặc biệt hữu ích cho nhạc Nhật, Anime và nhạc game.</string>
 
+    <!-- Playlists -->
+    <string name="browse_mode_playlists">Playlist</string>
+    <string name="playlist_new">Tạo playlist</string>
+    <string name="playlist_import_m3u">Nhập .m3u</string>
+    <string name="playlist_empty_hint">Chưa có playlist nào. Hãy tạo mới hoặc nhập tệp .m3u/.m3u8 có sẵn.</string>
+    <string name="playlist_detail_empty_hint">Playlist này chưa có bài nào. Nhấn giữ bài hát hoặc album bất kỳ để thêm vào.</string>
+    <string name="playlist_create_title">Tạo playlist mới</string>
+    <string name="playlist_rename_title">Đổi tên playlist</string>
+    <string name="playlist_name_label">Tên playlist</string>
+    <string name="playlist_action_rename">Đổi tên playlist</string>
+    <string name="playlist_action_delete">Xoá playlist</string>
+    <string name="playlist_delete_confirm_body">Xoá playlist \"%1$s\"? Các tệp nhạc gốc trên máy luôn được giữ nguyên.</string>
+    <string name="playlist_add_to_title">Thêm vào playlist</string>
+    <string name="playlist_add_action">Thêm vào playlist</string>
+    <string name="playlist_remove_from_action">Bỏ khỏi playlist</string>
+    <string name="playlist_edit_track_info">Sửa thông tin bài hát</string>
+    <string name="playlist_edit_album_info">Sửa thông tin album</string>
+    <string name="playlist_missing_count">thiếu %1$d bài</string>
+    <string name="playlist_track_missing_label">Không tìm thấy tệp nhạc trên máy</string>
+    <string name="playlist_imported_default_name">Playlist đã nhập</string>
+    <string name="playlist_m3u_import_title">Kết quả nhập: %1$s</string>
+    <string name="playlist_m3u_import_matched">Đã khớp %1$d bài hát trong thư viện.</string>
+    <string name="playlist_m3u_import_none">Không có bài hát nào trong tệp khớp với thư viện nhạc trên máy.</string>
+    <string name="playlist_m3u_import_missing_header">Không tìm thấy trong thư viện (%1$d):</string>
+    <string name="action_close">Đóng</string>
+
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>
     <string name="about_developer">Phát triển bởi %1$s</string>

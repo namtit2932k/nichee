@@ -154,6 +154,7 @@ private fun NicheeMainContent(
     val looseLabel = stringResource(R.string.loose_tracks_label)
     val browserLabels = BrowserLocalizedLabels(
         looseTracks = looseLabel,
+        playlists = stringResource(R.string.browse_mode_playlists),
         allTracks = stringResource(R.string.browse_mode_all_tracks),
         albums = stringResource(R.string.browse_mode_albums),
         artists = stringResource(R.string.browse_mode_artists),
@@ -168,6 +169,7 @@ private fun NicheeMainContent(
             singleViewModelFactory {
                 BrowserViewModel(
                     libraryRepository = container.libraryRepository,
+                    playlistRepository = container.playlistRepository,
                     initialLabels = browserLabels,
                     defaultDispatcher = container.defaultDispatcher,
                 )
@@ -501,6 +503,16 @@ private fun LibraryTabHost(
         onResetAlbumMetadata = browserViewModel::resetAlbumMetadata,
         onSaveTrackMetadata = browserViewModel::saveTrackMetadata,
         onResetTrackMetadata = browserViewModel::resetTrackMetadata,
+        onOpenPlaylist = browserViewModel::openPlaylist,
+        onCreatePlaylist = browserViewModel::createPlaylist,
+        onRenamePlaylist = browserViewModel::renamePlaylist,
+        onDeletePlaylist = browserViewModel::deletePlaylist,
+        onAddTracksToPlaylist = browserViewModel::addTracksToPlaylist,
+        onRemovePlaylistTrack = browserViewModel::removePlaylistTrack,
+        onRemoveSelectedPlaylistEntries = browserViewModel::removeSelectedPlaylistEntries,
+        onResolveSelectedTracks = browserViewModel::resolveSelectedTracks,
+        onImportM3u = browserViewModel::importM3u,
+        onDismissM3uImportOutcome = browserViewModel::dismissM3uImportOutcome,
         libraryResetNonce = libraryResetNonce,
     )
 }

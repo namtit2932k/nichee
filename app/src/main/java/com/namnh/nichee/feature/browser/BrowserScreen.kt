@@ -1,6 +1,9 @@
 package com.namnh.nichee.feature.browser
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -75,6 +78,7 @@ import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.LibrarySortMode
+import com.namnh.nichee.domain.PlaylistSummary
 import com.namnh.nichee.domain.ScrollAnchor
 import kotlinx.coroutines.launch
 
@@ -104,6 +108,16 @@ fun BrowserScreen(
     onResetAlbumMetadata: (List<Long>) -> Unit = {},
     onSaveTrackMetadata: (Long, String, String, String, Int, String, Int) -> Unit = { _, _, _, _, _, _, _ -> },
     onResetTrackMetadata: (Long) -> Unit = {},
+    onOpenPlaylist: (Long, ScrollAnchor) -> Unit = { _, _ -> },
+    onCreatePlaylist: (String, List<Track>) -> Unit = { _, _ -> },
+    onRenamePlaylist: (Long, String) -> Unit = { _, _ -> },
+    onDeletePlaylist: (Long) -> Unit = {},
+    onAddTracksToPlaylist: (Long, List<Track>) -> Unit = { _, _ -> },
+    onRemovePlaylistTrack: (Long, Long) -> Unit = { _, _ -> },
+    onRemoveSelectedPlaylistEntries: () -> Unit = {},
+    onResolveSelectedTracks: () -> List<Track> = { emptyList() },
+    onImportM3u: (Uri, String) -> Unit = { _, _ -> },
+    onDismissM3uImportOutcome: () -> Unit = {},
     libraryResetNonce: Int = 0,
     modifier: Modifier = Modifier,
 ) {
@@ -123,9 +137,25 @@ fun BrowserScreen(
     var folderMenuTarget by remember { mutableStateOf<FolderNode?>(null) }
     var folderRenameTarget by remember { mutableStateOf<FolderNode?>(null) }
     var folderExcludeTarget by remember { mutableStateOf<FolderNode?>(null) }
+    var albumMenuTarget by remember { mutableStateOf<Album?>(null) }
     var editAlbumTarget by remember { mutableStateOf<Album?>(null) }
+    var trackMenuTarget by remember { mutableStateOf<Pair<Track, Long?>?>(null) }
     var editTrackTarget by remember { mutableStateOf<Track?>(null) }
+    var playlistMenuTarget by remember { mutableStateOf<PlaylistSummary?>(null) }
+    var playlistRenameTarget by remember { mutableStateOf<PlaylistSummary?>(null) }
+    var playlistDeleteTarget by remember { mutableStateOf<PlaylistSummary?>(null) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var tracksPendingPlaylistAdd by remember { mutableStateOf<List<Track>?>(null) }
     var showSortDialog by remember { mutableStateOf(false) }
+
+    val defaultImportedPlaylistName = stringResource(R.string.playlist_imported_default_name)
+    val m3uPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            onImportM3u(uri, defaultImportedPlaylistName)
+        }
+    }
     var chipScrollToTopNonce by remember { mutableIntStateOf(0) }
     val effectiveScrollToTopNonce = chipScrollToTopNonce + libraryResetNonce
     var lastHandledScrollNonce by remember { mutableIntStateOf(effectiveScrollToTopNonce) }
@@ -361,6 +391,13 @@ fun BrowserScreen(
                 onPlaySelected = onPlaySelected,
                 onClearSelection = onClearSelection,
                 onOpenSort = { showSortDialog = true },
+                onAddSelectedToPlaylist = {
+                    val picked = onResolveSelectedTracks()
+                    if (picked.isNotEmpty()) {
+                        tracksPendingPlaylistAdd = picked
+                    }
+                },
+                onRemoveSelectedFromPlaylist = onRemoveSelectedPlaylistEntries,
             )
 
             if (pageState.showBrowseModeBar) {
@@ -390,7 +427,9 @@ fun BrowserScreen(
                 )
             }
 
-            if (pageState.trackCount == 0 && !pageState.scanProgress.isScanning) {
+            val isEmptyPlaylistScreen = pageState.screenMode == BrowserScreenMode.PLAYLISTS ||
+                pageState.screenMode == BrowserScreenMode.PLAYLIST_DETAIL
+            if (!isEmptyPlaylistScreen && pageState.trackCount == 0 && !pageState.scanProgress.isScanning) {
                 EmptyStateMessage(text = stringResource(R.string.library_empty, pageState.title))
             } else {
                 AnimatedContent(
@@ -467,7 +506,7 @@ fun BrowserScreen(
                                     selectedKeys = sortedPageState.selectedKeys,
                                     onToggleSelectKey = onToggleSelectKey,
                                     onPlayTracks = onPlayTracks,
-                                    onEditTrack = { editTrackTarget = it },
+                                    onEditTrack = { trackMenuTarget = it to null },
                                 )
                             }
 
@@ -492,7 +531,7 @@ fun BrowserScreen(
                                         },
                                         onLongClick = {
                                             if (!sortedPageState.isSelectionMode) {
-                                                editAlbumTarget = album
+                                                albumMenuTarget = album
                                             }
                                         },
                                     )
@@ -508,7 +547,7 @@ fun BrowserScreen(
                                     selectedKeys = sortedPageState.selectedKeys,
                                     onToggleSelectKey = onToggleSelectKey,
                                     onPlayTracks = onPlayTracks,
-                                    onEditTrack = { editTrackTarget = it },
+                                    onEditTrack = { trackMenuTarget = it to null },
                                 )
                             }
 
@@ -521,7 +560,7 @@ fun BrowserScreen(
                                     selectedKeys = sortedPageState.selectedKeys,
                                     onToggleSelectKey = onToggleSelectKey,
                                     onPlayTracks = onPlayTracks,
-                                    onEditTrack = { editTrackTarget = it },
+                                    onEditTrack = { trackMenuTarget = it to null },
                                 )
                             }
 
@@ -545,6 +584,119 @@ fun BrowserScreen(
                                             }
                                         },
                                     )
+                                }
+                            }
+
+                            BrowserScreenMode.PLAYLISTS -> {
+                                item(key = "playlist_actions", contentType = "playlist_actions") {
+                                    PlaylistActionBar(
+                                        onCreatePlaylist = { showCreatePlaylistDialog = true },
+                                        onImportM3u = {
+                                            m3uPickerLauncher.launch(
+                                                arrayOf(
+                                                    "audio/x-mpegurl",
+                                                    "application/vnd.apple.mpegurl",
+                                                    "audio/mpegurl",
+                                                    "text/plain",
+                                                    "*/*",
+                                                ),
+                                            )
+                                        },
+                                    )
+                                }
+                                if (sortedPageState.playlists.isEmpty()) {
+                                    item(key = "playlist_empty", contentType = "empty") {
+                                        EmptyStateMessage(text = stringResource(R.string.playlist_empty_hint))
+                                    }
+                                } else {
+                                    responsiveGridItems(
+                                        items = sortedPageState.playlists,
+                                        columns = gridColumns,
+                                        rowKeyPrefix = "playlist_row",
+                                        itemKey = { "pl_${it.id}" },
+                                    ) { playlist ->
+                                        val itemKey = "playlist:${playlist.id}"
+                                        PlaylistRow(
+                                            playlist = playlist,
+                                            isSelectionMode = sortedPageState.isSelectionMode,
+                                            isSelected = itemKey in sortedPageState.selectedKeys,
+                                            onClick = {
+                                                if (sortedPageState.isSelectionMode) {
+                                                    onToggleSelectKey(itemKey)
+                                                } else {
+                                                    onOpenPlaylist(playlist.id, currentScrollAnchor())
+                                                }
+                                            },
+                                            onLongClick = {
+                                                if (!sortedPageState.isSelectionMode) {
+                                                    playlistMenuTarget = playlist
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            BrowserScreenMode.PLAYLIST_DETAIL -> {
+                                val playlist = sortedPageState.activePlaylist
+                                val itemsList = playlist?.items.orEmpty()
+                                val playableTracks = playlist?.availableTracks.orEmpty()
+                                if (itemsList.isEmpty()) {
+                                    item(key = "playlist_detail_empty", contentType = "empty") {
+                                        EmptyStateMessage(text = stringResource(R.string.playlist_detail_empty_hint))
+                                    }
+                                } else {
+                                    val playableIndexByEntryId = buildMap<Long, Int>(playableTracks.size) {
+                                        var idx = 0
+                                        for (entry in itemsList) {
+                                            if (!entry.isMissing) {
+                                                put(entry.entryId, idx++)
+                                            }
+                                        }
+                                    }
+                                    items(
+                                        items = itemsList,
+                                        key = { "pitem_${it.entryId}" },
+                                        contentType = { if (it.isMissing) "missing_track" else "track" },
+                                    ) { item ->
+                                        val selKey = "pitem:${item.entryId}"
+                                        val track = item.track
+                                        if (track == null) {
+                                            MissingPlaylistTrackRow(
+                                                item = item,
+                                                isSelectionMode = sortedPageState.isSelectionMode,
+                                                isSelected = selKey in sortedPageState.selectedKeys,
+                                                onToggleSelect = { onToggleSelectKey(selKey) },
+                                                onRemove = {
+                                                    if (playlist != null) {
+                                                        onRemovePlaylistTrack(playlist.id, item.entryId)
+                                                    }
+                                                },
+                                            )
+                                        } else {
+                                            val isCurrent = track.id == activeTrackId
+                                            TrackRow(
+                                                track = track,
+                                                isCurrent = isCurrent,
+                                                isPlaying = isCurrent && isPlaying,
+                                                isSelectionMode = sortedPageState.isSelectionMode,
+                                                isSelected = selKey in sortedPageState.selectedKeys,
+                                                onClick = {
+                                                    if (sortedPageState.isSelectionMode) {
+                                                        onToggleSelectKey(selKey)
+                                                    } else {
+                                                        val playIdx = playableIndexByEntryId[item.entryId] ?: 0
+                                                        onPlayTracks(playableTracks, playIdx, false)
+                                                    }
+                                                },
+                                                onLongClick = {
+                                                    if (!sortedPageState.isSelectionMode) {
+                                                        trackMenuTarget = track to item.entryId
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -652,6 +804,141 @@ fun BrowserScreen(
             onDismiss = { showSortDialog = false },
         )
     }
+
+    val targetAlbumMenu = albumMenuTarget
+    if (targetAlbumMenu != null) {
+        AlbumActionsDialog(
+            album = targetAlbumMenu,
+            onAddToPlaylist = {
+                albumMenuTarget = null
+                tracksPendingPlaylistAdd = targetAlbumMenu.tracks
+            },
+            onEditInfo = {
+                albumMenuTarget = null
+                editAlbumTarget = targetAlbumMenu
+            },
+            onDismiss = { albumMenuTarget = null },
+        )
+    }
+
+    val targetTrackMenu = trackMenuTarget
+    if (targetTrackMenu != null) {
+        val (menuTrack, playlistEntryId) = targetTrackMenu
+        val activePlaylistId = state.activePlaylist?.id
+        TrackActionsDialog(
+            track = menuTrack,
+            showRemoveFromPlaylist = playlistEntryId != null && activePlaylistId != null,
+            onAddToPlaylist = {
+                trackMenuTarget = null
+                tracksPendingPlaylistAdd = listOf(menuTrack)
+            },
+            onEditInfo = {
+                trackMenuTarget = null
+                editTrackTarget = menuTrack
+            },
+            onRemoveFromPlaylist = if (playlistEntryId != null && activePlaylistId != null) {
+                {
+                    trackMenuTarget = null
+                    onRemovePlaylistTrack(activePlaylistId, playlistEntryId)
+                }
+            } else {
+                null
+            },
+            onDismiss = { trackMenuTarget = null },
+        )
+    }
+
+    if (showCreatePlaylistDialog) {
+        CreateOrRenamePlaylistDialog(
+            initialName = "",
+            isRename = false,
+            onConfirm = { newName -> onCreatePlaylist(newName, emptyList()) },
+            onDismiss = { showCreatePlaylistDialog = false },
+        )
+    }
+
+    val targetPlaylistMenu = playlistMenuTarget
+    if (targetPlaylistMenu != null) {
+        PlaylistActionsDialog(
+            playlist = targetPlaylistMenu,
+            onRenameClick = {
+                playlistMenuTarget = null
+                playlistRenameTarget = targetPlaylistMenu
+            },
+            onDeleteClick = {
+                playlistMenuTarget = null
+                playlistDeleteTarget = targetPlaylistMenu
+            },
+            onDismiss = { playlistMenuTarget = null },
+        )
+    }
+
+    val targetPlaylistRename = playlistRenameTarget
+    if (targetPlaylistRename != null) {
+        CreateOrRenamePlaylistDialog(
+            initialName = targetPlaylistRename.name,
+            isRename = true,
+            onConfirm = { newName -> onRenamePlaylist(targetPlaylistRename.id, newName) },
+            onDismiss = { playlistRenameTarget = null },
+        )
+    }
+
+    val targetPlaylistDelete = playlistDeleteTarget
+    if (targetPlaylistDelete != null) {
+        AlertDialog(
+            onDismissRequest = { playlistDeleteTarget = null },
+            title = { Text(text = targetPlaylistDelete.name) },
+            text = {
+                Text(
+                    text = stringResource(R.string.playlist_delete_confirm_body, targetPlaylistDelete.name),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeletePlaylist(targetPlaylistDelete.id)
+                        playlistDeleteTarget = null
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.playlist_action_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { playlistDeleteTarget = null }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    val pendingTracksToAdd = tracksPendingPlaylistAdd
+    if (pendingTracksToAdd != null) {
+        AddToPlaylistDialog(
+            playlists = state.playlists,
+            onSelectPlaylist = { playlistId ->
+                onAddTracksToPlaylist(playlistId, pendingTracksToAdd)
+                if (state.isSelectionMode) onClearSelection()
+            },
+            onCreateNewWithTracks = { newName ->
+                onCreatePlaylist(newName, pendingTracksToAdd)
+                if (state.isSelectionMode) onClearSelection()
+            },
+            onDismiss = { tracksPendingPlaylistAdd = null },
+        )
+    }
+
+    val importOutcome = state.lastM3uImportOutcome
+    if (importOutcome != null) {
+        M3uImportResultDialog(
+            outcome = importOutcome,
+            onDismiss = onDismissM3uImportOutcome,
+        )
+    }
 }
 
 private fun <T> LazyListScope.responsiveGridItems(
@@ -742,14 +1029,15 @@ private fun SortModeDialog(
         add(LibrarySortMode.DEFAULT to R.string.sort_default)
         add(LibrarySortMode.NAME_ASC to R.string.sort_name_asc)
         add(LibrarySortMode.NAME_DESC to R.string.sort_name_desc)
-        if (screenMode != BrowserScreenMode.TREE) {
+        if (screenMode != BrowserScreenMode.TREE && screenMode != BrowserScreenMode.PLAYLISTS) {
             add(LibrarySortMode.YEAR_DESC to R.string.sort_year_desc)
             add(LibrarySortMode.YEAR_ASC to R.string.sort_year_asc)
         }
         add(LibrarySortMode.DURATION_DESC to R.string.sort_duration_desc)
         if (screenMode == BrowserScreenMode.TREE ||
             screenMode == BrowserScreenMode.GROUPED_ALBUMS ||
-            screenMode == BrowserScreenMode.CATEGORY_GROUPS
+            screenMode == BrowserScreenMode.CATEGORY_GROUPS ||
+            screenMode == BrowserScreenMode.PLAYLISTS
         ) {
             add(LibrarySortMode.TRACK_COUNT_DESC to R.string.sort_track_count_desc)
         }
@@ -851,6 +1139,7 @@ private const val SCROLL_TO_TOP_PREJUMP_INDEX = 18
 
 private val BROWSE_MODE_STRIP_ITEMS = listOf(
     LibraryBrowseMode.FOLDERS to R.string.browse_mode_folders,
+    LibraryBrowseMode.PLAYLISTS to R.string.browse_mode_playlists,
     LibraryBrowseMode.ALL_TRACKS to R.string.browse_mode_all_tracks,
     LibraryBrowseMode.ALBUMS to R.string.browse_mode_albums,
     LibraryBrowseMode.ARTISTS to R.string.browse_mode_artists,
