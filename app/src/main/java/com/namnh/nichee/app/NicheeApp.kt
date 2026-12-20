@@ -200,6 +200,7 @@ private fun NicheeMainContent(
                     libraryRepository = container.libraryRepository,
                     libraryPreferences = container.libraryPreferences,
                     playHistoryRepository = container.playHistoryRepository,
+                    backupRestoreRepository = container.backupRestoreRepository,
                     defaultDispatcher = container.defaultDispatcher,
                 )
             }
@@ -659,6 +660,9 @@ private fun MenuTabHost(
         onSelectSleepTimerEndOfTrack = sleepTimerController::startEndOfTrack,
         onCancelSleepTimer = sleepTimerController::cancel,
         onClearListeningHistory = settingsViewModel::clearListeningHistory,
+        onExportBackup = settingsViewModel::exportBackup,
+        onImportBackup = settingsViewModel::importBackup,
+        onDismissBackupFeedback = settingsViewModel::dismissBackupFeedback,
     )
 }
 

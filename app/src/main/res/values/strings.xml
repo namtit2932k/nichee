@@ -253,6 +253,9 @@
 
     <!-- Listening History & Offline Stats -->
     <string name="browse_mode_history">History</string>
+    <string name="history_hero_title">Your listening\njourney</string>
+    <string name="history_hero_subtitle">A glimpse of what you\'ve been playing lately.</string>
+    <string name="history_quick_filters">Quick filters</string>
     <string name="history_tab_recently_played">Recently played</string>
     <string name="history_tab_most_played">Most played</string>
     <string name="history_tab_recently_added">Recently added</string>
@@ -260,14 +263,32 @@
     <string name="history_stats_tracks">Tracks</string>
     <string name="history_stats_time">Listening time</string>
     <string name="history_play_count_badge">%1$dx</string>
-    <string name="history_empty_recently_played">Songs you listen to for at least 30 seconds will appear here.</string>
-    <string name="history_empty_most_played">Your most played tracks will appear here as you listen.</string>
+    <string name="history_empty_recently_played">Too quiet in here.</string>
+    <string name="history_empty_most_played">Nothing on loop yet.</string>
     <string name="history_empty_recently_added">No tracks found in your library yet.</string>
     <string name="history_clear_title">Clear listening history</string>
     <string name="history_clear_confirm_message">This will erase all offline play counts and listening history. Your music files and playlists will not be touched.</string>
     <string name="history_clear_action">Clear</string>
     <string name="history_summary_empty">No listening history yet</string>
     <string name="history_summary_counts">%1$d plays · %2$d tracks</string>
+
+    <!-- Offline JSON Backup & Restore -->
+    <string name="backup_title">Backup &amp; restore</string>
+    <string name="backup_row_subtitle">Export or restore playlists, edits, history, EQ, and settings</string>
+    <string name="backup_privacy_note">100% offline JSON file. Never modifies your music files and excludes all device info.</string>
+    <string name="backup_export_title">Export backup (.json)</string>
+    <string name="backup_export_subtitle">Save your playlists, folder names, track edits, play history, EQ presets, and settings</string>
+    <string name="backup_restore_title">Restore from backup (.json)</string>
+    <string name="backup_restore_subtitle">Import a previously exported nichee backup file</string>
+    <string name="backup_restore_confirm_title">Restore backup?</string>
+    <string name="backup_restore_confirm_message">This will replace your current playlists, track and folder edits, listening history, EQ presets, and settings. Your music files will never be touched.</string>
+    <string name="backup_restore_action">Restore</string>
+    <string name="backup_export_done_title">Backup exported</string>
+    <string name="backup_restore_done_title">Backup restored</string>
+    <string name="backup_summary_detail">Playlists: %1$d\nCustom edits: %2$d\nPlay history items: %3$d\nCustom EQ presets: %4$d</string>
+    <string name="backup_export_failed_title">Export failed</string>
+    <string name="backup_restore_failed_title">Restore failed</string>
+    <string name="backup_generic_error">The selected file could not be processed.</string>
 
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>

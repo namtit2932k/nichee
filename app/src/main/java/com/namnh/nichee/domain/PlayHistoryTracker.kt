@@ -17,7 +17,7 @@ sealed interface PlayCommitEvent {
  * Pure-Kotlin state machine tracking actual elapsed playback time for the active track.
  *
  * Qualification rule: a track is counted as played once real accumulated playback time reaches
- * `min(30 seconds, 50% of track duration)` (with a 1-second floor for ultra-short clips).
+ * `min(15 seconds, 50% of track duration)` (with a 1-second floor for ultra-short clips).
  * Seeking through a song does NOT advance elapsed time and therefore never triggers false plays.
  */
 class PlayHistoryTracker {
@@ -157,7 +157,7 @@ class PlayHistoryTracker {
     }
 
     companion object {
-        const val DEFAULT_THRESHOLD_MS: Long = 30_000L
+        const val DEFAULT_THRESHOLD_MS: Long = 15_000L
         const val MIN_THRESHOLD_MS: Long = 1_000L
 
         fun qualificationThresholdMs(durationMs: Long): Long {

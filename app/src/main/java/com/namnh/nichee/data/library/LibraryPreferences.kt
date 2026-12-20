@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.namnh.nichee.data.scanner.PathNormalizer
+import com.namnh.nichee.domain.BackupEqualizer
+import com.namnh.nichee.domain.BackupSettings
 import com.namnh.nichee.domain.BiquadFilterType
 import com.namnh.nichee.domain.EqualizerBand
 import com.namnh.nichee.domain.EqualizerConfig
@@ -320,6 +322,53 @@ class LibraryPreferences(
 
     suspend fun saveMetadataSchemaVersion(version: Int) {
         dataStore.edit { it[KEY_METADATA_SCHEMA_VERSION] = version }
+    }
+
+    suspend fun readBackupSettingsAndEqualizer(): Pair<BackupSettings, BackupEqualizer> {
+        val settings = BackupSettings(
+            rootFolder = rootFolderPath.first(),
+            excludedFolders = excludedFolders.first(),
+            replayGainMode = replayGainMode.first(),
+            bitPerfectEnabled = bitPerfectEnabled.first(),
+            bluetoothAutoResumeEnabled = bluetoothAutoResumeEnabled.first(),
+            onlineLyricsEnabled = onlineLyricsEnabled.first(),
+            neteaseLyricsEnabled = neteaseLyricsEnabled.first(),
+            themeMode = themeMode.first(),
+            groupSubfoldersAsAlbums = groupSubfoldersAsAlbums.first(),
+            hapticFeedbackEnabled = hapticFeedbackEnabled.first(),
+            sortModesByScope = sortModesByScope.first(),
+        )
+        val eq = BackupEqualizer(
+            config = equalizerConfig.first(),
+            customPresets = customEqualizerPresets.first(),
+        )
+        return settings to eq
+    }
+
+    suspend fun restoreBackupSettingsAndEqualizer(
+        settings: BackupSettings,
+        equalizer: BackupEqualizer,
+    ) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ROOT_FOLDER] = settings.rootFolder
+            prefs[KEY_EXCLUDED_FOLDERS] = settings.excludedFolders
+            prefs[KEY_REPLAY_GAIN_MODE] = settings.replayGainMode.name
+            prefs[KEY_BIT_PERFECT] = settings.bitPerfectEnabled
+            prefs[KEY_BLUETOOTH_AUTO_RESUME] = settings.bluetoothAutoResumeEnabled
+            prefs[KEY_ONLINE_LYRICS] = settings.onlineLyricsEnabled
+            prefs[KEY_NETEASE_LYRICS] = settings.neteaseLyricsEnabled
+            prefs[KEY_THEME_MODE] = settings.themeMode.name
+            prefs[KEY_GROUP_SUBFOLDERS_AS_ALBUMS] = settings.groupSubfoldersAsAlbums
+            prefs[KEY_HAPTIC_FEEDBACK] = settings.hapticFeedbackEnabled
+            prefs[KEY_SORT_MODES_BY_BROWSE] = settings.sortModesByScope
+                .filterValues { it != LibrarySortMode.DEFAULT }
+                .map { (scope, mode) -> "${scope.name}=${mode.name}" }
+                .toSet()
+            writeEqualizerConfig(prefs, equalizer.config)
+            prefs[KEY_EQ_CUSTOM_PRESETS] = equalizer.customPresets
+                .map(::encodeCustomPreset)
+                .toSet()
+        }
     }
 
     suspend fun savePlaybackSnapshot(snapshot: LastPlaybackSnapshot) {

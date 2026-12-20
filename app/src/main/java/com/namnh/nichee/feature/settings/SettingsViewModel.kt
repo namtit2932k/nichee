@@ -1,15 +1,18 @@
 package com.namnh.nichee.feature.settings
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.namnh.nichee.core.model.ScanProgress
-import com.namnh.nichee.data.library.AppThemeMode
-import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.core.ui.EmbeddedCoverArtFetcher
+import com.namnh.nichee.data.library.AppThemeMode
+import com.namnh.nichee.data.library.BackupRestoreRepository
+import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.library.PlayHistoryRepository
 import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.data.scanner.PathNormalizer
+import com.namnh.nichee.domain.BackupSummary
 import com.namnh.nichee.domain.FolderExclusionHelper
 import com.namnh.nichee.domain.FolderFilterNode
 import com.namnh.nichee.domain.ListeningStatsSummary
@@ -26,6 +29,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+sealed interface BackupUiFeedback {
+    data class ExportSuccess(val summary: BackupSummary) : BackupUiFeedback
+    data class RestoreSuccess(val summary: BackupSummary) : BackupUiFeedback
+    data class Failure(val isExport: Boolean, val reason: String) : BackupUiFeedback
+}
 
 data class SettingsUiState(
     val rootFolder: String = LibraryPreferences.DEFAULT_ROOT_FOLDER,
@@ -44,18 +53,22 @@ data class SettingsUiState(
     val previewRootDirectTrackCount: Int = 0,
     val excludedFolders: Set<String> = emptySet(),
     val listeningStats: ListeningStatsSummary = ListeningStatsSummary(),
+    val backupBusy: Boolean = false,
+    val backupFeedback: BackupUiFeedback? = null,
 )
 
 class SettingsViewModel(
     private val libraryRepository: LibraryRepository,
     private val libraryPreferences: LibraryPreferences,
     private val playHistoryRepository: PlayHistoryRepository? = null,
+    private val backupRestoreRepository: BackupRestoreRepository? = null,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
     private val previewRootFolderFlow = MutableStateFlow<String?>(null)
+    private val backupStateFlow = MutableStateFlow<Pair<Boolean, BackupUiFeedback?>>(false to null)
     private val folderToggleMutex = Mutex()
 
     init {
@@ -86,7 +99,10 @@ class SettingsViewModel(
                 libraryPreferences.groupSubfoldersAsAlbums,
                 libraryPreferences.hapticFeedbackEnabled,
                 playHistoryRepository?.summaryFlow ?: flowOf(ListeningStatsSummary()),
-            ) { groupAlbums, haptics, stats -> Triple(groupAlbums, haptics, stats) }
+                backupStateFlow,
+            ) { groupAlbums, haptics, stats, backupPair ->
+                MiscPrefsBundle(groupAlbums, haptics, stats, backupPair.first, backupPair.second)
+            }
 
             val uiPrefsFlow = combine(
                 libraryPreferences.onlineLyricsEnabled,
@@ -98,16 +114,17 @@ class SettingsViewModel(
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 val folderFilter = values[4] as Triple<List<FolderFilterNode>, Int, Set<String>>
-                @Suppress("UNCHECKED_CAST")
-                val misc = values[5] as Triple<Boolean, Boolean, ListeningStatsSummary>
+                val misc = values[5] as MiscPrefsBundle
                 UiPrefsBundle(
                     onlineLyrics = values[0] as Boolean,
                     neteaseLyrics = values[1] as Boolean,
                     themeMode = values[2] as AppThemeMode,
                     bluetoothAutoResume = values[3] as Boolean,
-                    groupSubfoldersAsAlbums = misc.first,
-                    hapticFeedbackEnabled = misc.second,
-                    listeningStats = misc.third,
+                    groupSubfoldersAsAlbums = misc.groupSubfoldersAsAlbums,
+                    hapticFeedbackEnabled = misc.hapticFeedbackEnabled,
+                    listeningStats = misc.listeningStats,
+                    backupBusy = misc.backupBusy,
+                    backupFeedback = misc.backupFeedback,
                     folderNodes = folderFilter.first,
                     previewRootDirectTrackCount = folderFilter.second,
                     excludedFolders = folderFilter.third,
@@ -145,6 +162,8 @@ class SettingsViewModel(
                     previewRootDirectTrackCount = uiPrefs.previewRootDirectTrackCount,
                     excludedFolders = uiPrefs.excludedFolders,
                     listeningStats = uiPrefs.listeningStats,
+                    backupBusy = uiPrefs.backupBusy,
+                    backupFeedback = uiPrefs.backupFeedback,
                 )
             }
                 .flowOn(defaultDispatcher)
@@ -200,6 +219,38 @@ class SettingsViewModel(
         viewModelScope.launch { repo.clearHistory() }
     }
 
+    fun exportBackup(uri: Uri) {
+        val repo = backupRestoreRepository ?: return
+        if (backupStateFlow.value.first) return
+        backupStateFlow.value = true to null
+        viewModelScope.launch {
+            val result = repo.exportToUri(uri)
+            val feedback = result.fold(
+                onSuccess = { BackupUiFeedback.ExportSuccess(it) },
+                onFailure = { BackupUiFeedback.Failure(isExport = true, reason = it.message.orEmpty()) },
+            )
+            backupStateFlow.value = false to feedback
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        val repo = backupRestoreRepository ?: return
+        if (backupStateFlow.value.first) return
+        backupStateFlow.value = true to null
+        viewModelScope.launch {
+            val result = repo.importFromUri(uri)
+            val feedback = result.fold(
+                onSuccess = { BackupUiFeedback.RestoreSuccess(it) },
+                onFailure = { BackupUiFeedback.Failure(isExport = false, reason = it.message.orEmpty()) },
+            )
+            backupStateFlow.value = false to feedback
+        }
+    }
+
+    fun dismissBackupFeedback() {
+        backupStateFlow.value = backupStateFlow.value.first to null
+    }
+
     fun toggleFolderIncluded(folderPath: String) {
         viewModelScope.launch {
             folderToggleMutex.withLock {
@@ -239,6 +290,14 @@ class SettingsViewModel(
         }
     }
 
+    private data class MiscPrefsBundle(
+        val groupSubfoldersAsAlbums: Boolean,
+        val hapticFeedbackEnabled: Boolean,
+        val listeningStats: ListeningStatsSummary,
+        val backupBusy: Boolean,
+        val backupFeedback: BackupUiFeedback?,
+    )
+
     private data class UiPrefsBundle(
         val onlineLyrics: Boolean,
         val neteaseLyrics: Boolean,
@@ -247,6 +306,8 @@ class SettingsViewModel(
         val groupSubfoldersAsAlbums: Boolean,
         val hapticFeedbackEnabled: Boolean,
         val listeningStats: ListeningStatsSummary,
+        val backupBusy: Boolean,
+        val backupFeedback: BackupUiFeedback?,
         val folderNodes: List<FolderFilterNode>,
         val previewRootDirectTrackCount: Int,
         val excludedFolders: Set<String>,

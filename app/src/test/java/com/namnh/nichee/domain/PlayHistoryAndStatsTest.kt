@@ -11,14 +11,14 @@ import java.io.File
 class PlayHistoryAndStatsTest {
 
     @Test
-    fun `threshold uses 30s for normal songs and 50 percent for short tracks`() {
-        assertEquals(30_000L, PlayHistoryTracker.qualificationThresholdMs(240_000L))
-        assertEquals(30_000L, PlayHistoryTracker.qualificationThresholdMs(60_000L))
-        assertEquals(20_000L, PlayHistoryTracker.qualificationThresholdMs(40_000L))
+    fun `threshold uses 15s for normal songs and 50 percent for short tracks`() {
+        assertEquals(15_000L, PlayHistoryTracker.qualificationThresholdMs(240_000L))
+        assertEquals(15_000L, PlayHistoryTracker.qualificationThresholdMs(30_000L))
+        assertEquals(10_000L, PlayHistoryTracker.qualificationThresholdMs(20_000L))
         assertEquals(5_000L, PlayHistoryTracker.qualificationThresholdMs(10_000L))
         assertEquals(1_000L, PlayHistoryTracker.qualificationThresholdMs(1_500L))
         assertEquals(500L, PlayHistoryTracker.qualificationThresholdMs(500L))
-        assertEquals(30_000L, PlayHistoryTracker.qualificationThresholdMs(0L))
+        assertEquals(15_000L, PlayHistoryTracker.qualificationThresholdMs(0L))
     }
 
     @Test
@@ -54,28 +54,28 @@ class PlayHistoryAndStatsTest {
             nowElapsedMs = 1_000L,
             nowWallMs = 500_000L,
         )
-        // Play 15 seconds then pause
-        assertNull(tracker.onPlayingPaused(nowElapsedMs = 16_000L, nowWallMs = 515_000L))
+        // Play 7 seconds then pause
+        assertNull(tracker.onPlayingPaused(nowElapsedMs = 8_000L, nowWallMs = 507_000L))
         // Paused for 2 full minutes (must not count!)
-        assertNull(tracker.onPlayingStarted(nowElapsedMs = 136_000L, nowWallMs = 635_000L))
-        assertEquals(15_000L, tracker.remainingUntilQualificationMs(nowElapsedMs = 136_000L))
+        assertNull(tracker.onPlayingStarted(nowElapsedMs = 128_000L, nowWallMs = 627_000L))
+        assertEquals(8_000L, tracker.remainingUntilQualificationMs(nowElapsedMs = 128_000L))
 
-        // 15 more seconds of playback -> hits 30s threshold exactly
-        val recordEvent = tracker.onTimerCheckpoint(nowElapsedMs = 151_000L, nowWallMs = 650_000L)
+        // 8 more seconds of playback -> hits 15s threshold exactly
+        val recordEvent = tracker.onTimerCheckpoint(nowElapsedMs = 136_000L, nowWallMs = 635_000L)
         assertEquals(
             PlayCommitEvent.RecordPlay(
                 stableKey = "music/album/01.flac",
-                playedAtMs = 650_000L,
-                deltaPlayedMs = 30_000L,
+                playedAtMs = 635_000L,
+                deltaPlayedMs = 15_000L,
             ),
             recordEvent,
         )
         // Already recorded: remaining timer is null and no duplicate RecordPlay
-        assertNull(tracker.remainingUntilQualificationMs(nowElapsedMs = 151_000L))
-        assertNull(tracker.onTimerCheckpoint(nowElapsedMs = 171_000L, nowWallMs = 670_000L))
+        assertNull(tracker.remainingUntilQualificationMs(nowElapsedMs = 136_000L))
+        assertNull(tracker.onTimerCheckpoint(nowElapsedMs = 156_000L, nowWallMs = 655_000L))
 
         // Listening 45s more then pausing flushes ONLY the extra listening time
-        val extraEvent = tracker.onPlayingPaused(nowElapsedMs = 196_000L, nowWallMs = 695_000L)
+        val extraEvent = tracker.onPlayingPaused(nowElapsedMs = 181_000L, nowWallMs = 680_000L)
         assertEquals(
             PlayCommitEvent.AddListeningTime(
                 stableKey = "music/album/01.flac",

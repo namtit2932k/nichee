@@ -1,4 +1,14 @@
 # Changelog
+## v1.8.3 (2026-12-20)
+- **Sao lưu & Khôi phục JSON 100% offline (`M13 / T-38` — hoàn tất toàn bộ `M13`):**
+  - Thêm bộ mã hoá/giải mã JSON RFC 8259 thuần Kotlin (`MinimalJson`, `BackupPayloadCodec`) không thêm dependency ngoài, khóa mọi tham chiếu bài hát theo `stableKey` (hỗ trợ cả bài ảo `.cue`), có `schemaVersion = 1`, bỏ qua trường lạ cho tương thích tiến và **tuyệt đối không ghi bất kỳ thông tin thiết bị nào** vào tệp sao lưu.
+  - Lưu trữ đầy đủ: tên thư mục đã đổi (`folder_aliases`), chỉnh sửa tag nội bộ (`track_overrides`), thư mục ẩn, thư mục gốc, toàn bộ Playlist, Lịch sử & lượt nghe, cấu hình & preset EQ tự lưu, cùng các cài đặt chính của ứng dụng.
+  - Sử dụng `CreateDocument` / `OpenDocument` chuẩn Android (không xin thêm quyền), xuất tệp `nichee-backup-YYYY-MM-DD.json` và khôi phục toàn bộ bảng Room trong **1 transaction nguyên tử duy nhất** kèm đồng bộ live vào Equalizer DSP; đặt gọn trong **`Cài đặt → Khác → Sao lưu & khôi phục`** (`Settings → Misc → Backup & restore`) có hộp thoại xác nhận trước khi ghi đè.
+- **Nâng cấp giao diện mục `Lịch sử` (`History`) tri ân hành trình nghe & tối ưu ngưỡng 15 giây:**
+  - Thiết kế lại phần đầu mục `History` với thẻ hero **"Hành trình nghe nhạc"** (`Your listening journey`) có đĩa than phát sáng ánh cam vẽ hoàn toàn bằng Compose `Canvas` (0 KB tài nguyên ảnh), thẻ thống kê 3 cột có icon cam & vạch ngăn mảnh (`Lượt nghe` / `Bài đã nghe` / `Thời gian nghe`), và dải `Bộ lọc nhanh` dạng viên thuốc nổi bật vừa khít 1 hàng.
+  - Giảm ngưỡng ghi nhận lượt nghe mặc định trong `PlayHistoryTracker` từ 30 giây xuống **15 giây** (hoặc 50% với bài ngắn), và cập nhật thông điệp trạng thái trống ngắn gọn hài hước (`Too quiet in here.` / `Ở đây yên ắng quá.` và `Nothing on loop yet.` / `Chưa có bài tủ nào cả.`).
+- **Kiểm chứng:** 166/166 unit test đạt (thêm `BackupPayloadCodecTest` phủ round-trip Unicode/CUE/EQ, kiểm tra bỏ qua trường lạ, từ chối JSON hỏng/`schemaVersion` không hợp lệ và khẳng định 0 trường định danh thiết bị; cập nhật `PlayHistoryAndStatsTest` ngưỡng 15 giây), `lintDebug` & `lintVitalRelease` 0 lỗi, chụp xác minh trực tiếp giao diện `History` mới và bảng `Backup & restore` trên thiết bị thật với 0 lỗi `AndroidRuntime` (APK release `3.38 MB`).
+
 ## v1.8.2 (2026-12-20)
 - **Lịch sử & Thống kê nghe 100% offline (`M13 / T-37`, Room `v8`):**
   - Thêm bảng `play_history` trong Room `v8` (`MIGRATION_7_8`, xuất schema `8.json`, có chỉ mục `lastPlayedAtMs` và `(playCount, lastPlayedAtMs)`) khóa theo `stableKey` để giữ trọn lượt nghe kể cả khi MediaStore đổi ID hoặc khi nghe các bài ảo `.cue` (`#cue:nn`), hoàn toàn offline trên thiết bị.

@@ -253,6 +253,9 @@
 
     <!-- Listening History & Offline Stats -->
     <string name="browse_mode_history">Lịch sử</string>
+    <string name="history_hero_title">Hành trình\nnghe nhạc</string>
+    <string name="history_hero_subtitle">Một góc nhỏ lưu lại những giai điệu bạn hay nghe.</string>
+    <string name="history_quick_filters">Bộ lọc nhanh</string>
     <string name="history_tab_recently_played">Nghe gần đây</string>
     <string name="history_tab_most_played">Nghe nhiều</string>
     <string name="history_tab_recently_added">Mới thêm</string>
@@ -260,14 +263,32 @@
     <string name="history_stats_tracks">Bài đã nghe</string>
     <string name="history_stats_time">Thời gian nghe</string>
     <string name="history_play_count_badge">%1$dx</string>
-    <string name="history_empty_recently_played">Các bài hát bạn nghe từ 30 giây trở lên sẽ tự động hiện ở đây.</string>
-    <string name="history_empty_most_played">Danh sách bài nghe nhiều nhất sẽ hiện ở đây khi bạn nghe nhạc.</string>
+    <string name="history_empty_recently_played">Ở đây yên ắng quá.</string>
+    <string name="history_empty_most_played">Chưa có bài tủ nào cả.</string>
     <string name="history_empty_recently_added">Chưa có bài hát nào trong thư viện.</string>
     <string name="history_clear_title">Xóa lịch sử nghe</string>
     <string name="history_clear_confirm_message">Toàn bộ lượt nghe và thống kê nghe offline sẽ bị xóa. Tệp nhạc gốc và playlist của bạn hoàn toàn không bị ảnh hưởng.</string>
     <string name="history_clear_action">Xóa</string>
     <string name="history_summary_empty">Chưa có lịch sử nghe</string>
     <string name="history_summary_counts">%1$d lượt nghe · %2$d bài</string>
+
+    <!-- Offline JSON Backup & Restore -->
+    <string name="backup_title">Sao lưu &amp; khôi phục</string>
+    <string name="backup_row_subtitle">Xuất hoặc nhập playlist, chỉnh sửa, lịch sử, EQ và cài đặt</string>
+    <string name="backup_privacy_note">Tệp JSON 100% offline. Không bao giờ sửa tệp nhạc gốc và không lưu bất kỳ thông tin thiết bị nào.</string>
+    <string name="backup_export_title">Xuất bản sao lưu (.json)</string>
+    <string name="backup_export_subtitle">Lưu playlist, tên thư mục đổi, chỉnh sửa bài hát, lịch sử nghe, preset EQ và cài đặt</string>
+    <string name="backup_restore_title">Khôi phục từ bản sao lưu (.json)</string>
+    <string name="backup_restore_subtitle">Nhập lại tệp sao lưu JSON đã xuất từ nichee</string>
+    <string name="backup_restore_confirm_title">Khôi phục bản sao lưu?</string>
+    <string name="backup_restore_confirm_message">Thao tác này sẽ thay thế playlist, chỉnh sửa bài hát/thư mục, lịch sử nghe, preset EQ và cài đặt hiện tại. Tệp nhạc gốc của bạn hoàn toàn không bị đụng tới.</string>
+    <string name="backup_restore_action">Khôi phục</string>
+    <string name="backup_export_done_title">Đã xuất bản sao lưu</string>
+    <string name="backup_restore_done_title">Đã khôi phục thành công</string>
+    <string name="backup_summary_detail">Playlist: %1$d\nChỉnh sửa nội bộ: %2$d\nMục lịch sử nghe: %3$d\nPreset EQ tự lưu: %4$d</string>
+    <string name="backup_export_failed_title">Xuất sao lưu thất bại</string>
+    <string name="backup_restore_failed_title">Khôi phục thất bại</string>
+    <string name="backup_generic_error">Không thể xử lý tệp đã chọn.</string>
 
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>

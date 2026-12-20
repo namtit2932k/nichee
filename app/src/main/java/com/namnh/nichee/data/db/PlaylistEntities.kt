@@ -52,8 +52,17 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists ORDER BY updatedAtMs DESC, name COLLATE NOCASE ASC")
     fun observePlaylists(): Flow<List<PlaylistEntity>>
 
+    @Query("SELECT * FROM playlists ORDER BY id ASC")
+    suspend fun getAllPlaylistsOnce(): List<PlaylistEntity>
+
     @Query("SELECT * FROM playlist_tracks ORDER BY playlistId ASC, position ASC, id ASC")
     fun observeAllPlaylistTracks(): Flow<List<PlaylistTrackEntity>>
+
+    @Query("SELECT * FROM playlist_tracks ORDER BY playlistId ASC, position ASC, id ASC")
+    suspend fun getAllPlaylistTracksOnce(): List<PlaylistTrackEntity>
+
+    @Query("DELETE FROM playlists")
+    suspend fun clearAllPlaylists()
 
     @Insert
     suspend fun insertPlaylist(entity: PlaylistEntity): Long

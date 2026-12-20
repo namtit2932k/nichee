@@ -41,14 +41,26 @@ interface MetadataOverrideDao {
     @Query("SELECT * FROM folder_aliases")
     fun observeFolderAliases(): Flow<List<FolderAliasEntity>>
 
+    @Query("SELECT * FROM folder_aliases ORDER BY folderPath ASC")
+    suspend fun getAllFolderAliasesOnce(): List<FolderAliasEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFolderAlias(entity: FolderAliasEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFolderAliases(entities: List<FolderAliasEntity>)
 
     @Query("DELETE FROM folder_aliases WHERE folderPath = :folderPath")
     suspend fun deleteFolderAlias(folderPath: String)
 
+    @Query("DELETE FROM folder_aliases")
+    suspend fun clearAllFolderAliases()
+
     @Query("SELECT * FROM track_overrides")
     fun observeTrackOverrides(): Flow<List<TrackOverrideEntity>>
+
+    @Query("SELECT * FROM track_overrides ORDER BY stableKey ASC")
+    suspend fun getAllTrackOverridesOnce(): List<TrackOverrideEntity>
 
     @Query("SELECT * FROM track_overrides WHERE stableKey IN (:stableKeys)")
     suspend fun findTrackOverrides(stableKeys: List<String>): List<TrackOverrideEntity>
@@ -64,4 +76,7 @@ interface MetadataOverrideDao {
 
     @Query("DELETE FROM track_overrides WHERE stableKey IN (:stableKeys)")
     suspend fun deleteTrackOverrides(stableKeys: List<String>)
+
+    @Query("DELETE FROM track_overrides")
+    suspend fun clearAllTrackOverrides()
 }

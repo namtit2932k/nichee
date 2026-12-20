@@ -1,7 +1,10 @@
 package com.namnh.nichee.feature.settings
 
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -43,6 +46,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -134,6 +138,9 @@ fun MenuAndAudioOutputScreen(
     onSelectSleepTimerEndOfTrack: () -> Unit = {},
     onCancelSleepTimer: () -> Unit = {},
     onClearListeningHistory: () -> Unit = {},
+    onExportBackup: (Uri) -> Unit = {},
+    onImportBackup: (Uri) -> Unit = {},
+    onDismissBackupFeedback: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val outputInfo = playbackState.audioOutputInfo
@@ -143,6 +150,25 @@ fun MenuAndAudioOutputScreen(
     var showLanguagePicker by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
+    var showBackupSheet by remember { mutableStateOf(false) }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            showBackupSheet = false
+            onExportBackup(uri)
+        }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            showBackupSheet = false
+            pendingRestoreUri = uri
+        }
+    }
     val sleepTimerSummary = rememberSleepTimerSummary(
         state = sleepTimerState,
         remainingMsProvider = sleepTimerRemainingMsProvider,
@@ -455,6 +481,13 @@ fun MenuAndAudioOutputScreen(
                     }
                 },
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingsPickerRow(
+                icon = Icons.Rounded.SaveAlt,
+                title = stringResource(R.string.backup_title),
+                summary = stringResource(R.string.backup_row_subtitle),
+                onClick = { showBackupSheet = true },
+            )
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant,
                 modifier = Modifier.padding(vertical = 10.dp),
@@ -557,6 +590,36 @@ fun MenuAndAudioOutputScreen(
                     Text(text = stringResource(R.string.action_cancel))
                 }
             },
+        )
+    }
+
+    if (showBackupSheet) {
+        BackupRestoreSheet(
+            busy = settingsState.backupBusy,
+            onExportClick = { exportBackupLauncher.launch(defaultBackupFileName()) },
+            onRestoreClick = {
+                importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
+            onDismiss = { showBackupSheet = false },
+        )
+    }
+
+    val restoreUri = pendingRestoreUri
+    if (restoreUri != null) {
+        RestoreBackupConfirmDialog(
+            onConfirm = {
+                pendingRestoreUri = null
+                onImportBackup(restoreUri)
+            },
+            onDismiss = { pendingRestoreUri = null },
+        )
+    }
+
+    val backupFeedback = settingsState.backupFeedback
+    if (backupFeedback != null) {
+        BackupFeedbackDialog(
+            feedback = backupFeedback,
+            onDismiss = onDismissBackupFeedback,
         )
     }
 }
