@@ -366,6 +366,15 @@ object FolderAlbumGrouper {
             }
             val sharedTag = albumTags.firstOrNull()
             if (sharedTag != null && albumTags.all { it == sharedTag }) {
+                val distinctArtists = sortedChildren.mapNotNull { childPath ->
+                    val childTracks = groupedEntries[childPath].orEmpty().map { it.track }
+                    (mostFrequentNonBlank(childTracks.map { it.albumArtist })
+                        ?: mostFrequentNonBlank(childTracks.map { it.artist }))
+                        ?.lowercase()
+                }.toSet()
+                // Never merge sibling folders belonging to different album artists sharing a generic album tag.
+                if (distinctArtists.size > 1) continue
+
                 val parentRel = relSegmentsByFolder[sortedChildren.first()]!!.dropLast(1)
                 val mergedList = groupedEntries.getOrPut(parentPath) { ArrayList() }
                 relSegmentsByFolder.putIfAbsent(parentPath, parentRel)

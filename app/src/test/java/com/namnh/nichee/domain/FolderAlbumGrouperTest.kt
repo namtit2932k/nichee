@@ -328,6 +328,58 @@ class FolderAlbumGrouperTest {
     }
 
     @Test
+    fun mergeSameAlbumTagSiblings_doesNotMergeDifferentArtistsSharingGenericAlbumTag() {
+        val tracks = listOf(
+            track(
+                id = 1,
+                folder = "Music/Classic/Collections/Artist One - Hits",
+                file = "01 Track.flac",
+                albumArtist = "Artist One",
+                artist = "Artist One",
+                album = "Greatest Hits",
+            ),
+            track(
+                id = 2,
+                folder = "Music/Classic/Collections/Artist Two - Hits",
+                file = "01 Track.flac",
+                albumArtist = "Artist Two",
+                artist = "Artist Two",
+                album = "Greatest Hits",
+            ),
+        )
+        val albums = FolderAlbumGrouper.groupAlbums("Music/Classic", tracks)
+        assertEquals(2, albums.size)
+    }
+
+    @Test
+    fun mergeSameAlbumTagSiblings_stillMergesMultiDiscCompilationSharingAlbumArtist() {
+        val tracks = listOf(
+            track(
+                id = 1,
+                folder = "Music/OST/Chrono Box/Part Alpha",
+                file = "01 Opening.flac",
+                albumArtist = "Various Artists",
+                artist = "Composer A",
+                album = "Chrono Complete Soundtrack",
+                discNo = 1,
+            ),
+            track(
+                id = 2,
+                folder = "Music/OST/Chrono Box/Part Beta",
+                file = "01 Finale.flac",
+                albumArtist = "Various Artists",
+                artist = "Composer B",
+                album = "Chrono Complete Soundtrack",
+                discNo = 2,
+            ),
+        )
+        val albums = FolderAlbumGrouper.groupAlbums("Music/OST", tracks)
+        assertEquals(1, albums.size)
+        assertEquals("Chrono Complete Soundtrack", albums[0].title)
+        assertEquals(listOf(1L, 2L), albums[0].tracks.map { it.id })
+    }
+
+    @Test
     fun technicalLineFormatter_formatsFlacHiResCorrectly() {
         val hiRes = track(1, folder = "Music/Modern/A/B", file = "01.flac").copy(
             formatLabel = "FLAC",
