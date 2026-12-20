@@ -83,6 +83,8 @@ class PlayerRecreateCoordinatorTest {
         assertEquals(listOf(false, true), adapter.createdFloatModes)
         assertNull(adapter.failedError)
         assertTrue(coordinator.activeFloatOutputEnabled)
+        assertTrue(coordinator.integerOutputDisabledAfterFailure)
+        assertNotNull(adapter.integerFallbackError)
         val rebuilt = coordinator.activePlayer!!
         assertTrue(rebuilt.floatMode)
         assertEquals(listOf("track-1", "track-2"), rebuilt.items)
@@ -91,6 +93,43 @@ class PlayerRecreateCoordinatorTest {
         assertTrue(rebuilt.playWhenReady)
         assertTrue(rebuilt.shuffleEnabled)
         assertEquals(1, rebuilt.repeatMode)
+    }
+
+    @Test
+    fun `after integer creation fails once, repeated integer requests do not loop recreation until reset`() {
+        val posted = ArrayDeque<() -> Unit>()
+        val adapter = FakeRecreateAdapter(failOnFloatMode = false)
+        val initial = FakePlayer(id = 1, floatMode = true)
+        val coordinator = PlayerRecreateCoordinator(
+            adapter = adapter,
+            postToMain = { posted.addLast(it) },
+            initialFloatOutputEnabled = true,
+        ).apply {
+            activePlayer = initial
+        }
+
+        // First request fails integer creation and falls back to float once.
+        coordinator.scheduleRecreate(enableFloatOutput = false, forceRecreate = false)
+        posted.removeFirst().invoke()
+        assertEquals(listOf(false, true), adapter.createdFloatModes)
+        assertEquals(1, adapter.integerFallbackCount)
+        assertTrue(coordinator.integerOutputDisabledAfterFailure)
+
+        // Subsequent refreshes requesting integer mode must be no-ops (no recreate loop).
+        coordinator.scheduleRecreate(enableFloatOutput = false, forceRecreate = false)
+        coordinator.scheduleRecreate(enableFloatOutput = false, forceRecreate = false)
+        assertTrue(posted.isEmpty())
+        assertEquals(listOf(false, true), adapter.createdFloatModes)
+        assertEquals(1, adapter.integerFallbackCount)
+
+        // After reset (e.g. DAC unplugged or toggle reset), integer mode can be attempted again.
+        coordinator.resetIntegerOutputFallback()
+        assertFalse(coordinator.integerOutputDisabledAfterFailure)
+        coordinator.scheduleRecreate(enableFloatOutput = false, forceRecreate = false)
+        assertEquals(1, posted.size)
+        posted.removeFirst().invoke()
+        assertEquals(listOf(false, true, false, true), adapter.createdFloatModes)
+        assertEquals(2, adapter.integerFallbackCount)
     }
 
     @Test
@@ -162,6 +201,8 @@ class PlayerRecreateCoordinatorTest {
         var attachedSessionPlayer: FakePlayer? = null
         var clearedCalled: Boolean = false
         var failedError: Throwable? = null
+        var integerFallbackError: Throwable? = null
+        var integerFallbackCount: Int = 0
 
         override fun captureSnapshot(player: FakePlayer): RecreatePlayerSnapshot<String> =
             RecreatePlayerSnapshot(
@@ -204,6 +245,11 @@ class PlayerRecreateCoordinatorTest {
 
         override fun onRecreateFailed(error: Throwable) {
             failedError = error
+        }
+
+        override fun onIntegerModeFallbackToFloat(primaryError: Throwable) {
+            integerFallbackError = primaryError
+            integerFallbackCount++
         }
     }
 }

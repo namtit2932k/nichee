@@ -136,6 +136,37 @@ class UsbMixerFormatSelectorTest {
     }
 
     @Test
+    fun downgradesFromBitPerfectToHifiNativeRateOrDefaultWhenBitPerfectDisallowed() {
+        val bpAndHifi = listOf(
+            UsbMixerCandidate(0, UsbMixerFormatSelector.ENC_PCM_16BIT, "PCM 16-bit", 44_100, true, false),
+            UsbMixerCandidate(1, UsbMixerFormatSelector.ENC_PCM_16BIT, "PCM 16-bit", 44_100, false, false),
+        )
+        val downgraded = UsbMixerFormatSelector.selectBest(
+            candidates = bpAndHifi,
+            targetSampleRateHz = 44_100,
+            targetBitDepth = 16,
+            allowBitPerfect = false,
+        )
+        assertNotNull(downgraded)
+        downgraded!!
+        assertEquals(UsbMixerMode.HIFI_NATIVE_RATE, downgraded.mode)
+        assertEquals(1, downgraded.candidate.index)
+        assertFalse(downgraded.requiresIntegerPcm)
+
+        val bpOnly = listOf(
+            UsbMixerCandidate(0, UsbMixerFormatSelector.ENC_PCM_16BIT, "PCM 16-bit", 44_100, true, false),
+        )
+        assertNull(
+            UsbMixerFormatSelector.selectBest(
+                candidates = bpOnly,
+                targetSampleRateHz = 44_100,
+                targetBitDepth = 16,
+                allowBitPerfect = false,
+            ),
+        )
+    }
+
+    @Test
     fun returnsNullWhenEmptyOrNoMatchingDynamicRate() {
         assertNull(UsbMixerFormatSelector.selectBest(emptyList(), 96_000, 24))
 

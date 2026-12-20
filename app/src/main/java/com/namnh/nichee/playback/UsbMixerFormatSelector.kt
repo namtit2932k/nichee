@@ -47,11 +47,13 @@ object UsbMixerFormatSelector {
         candidates: List<UsbMixerCandidate>,
         targetSampleRateHz: Int,
         targetBitDepth: Int,
+        allowBitPerfect: Boolean = true,
     ): UsbMixerSelection? {
         if (candidates.isEmpty() || targetSampleRateHz <= 0) return null
 
-        // Strict BIT_PERFECT gate: only 16-bit source + exact known sample rate + PCM 16-bit BP candidate.
-        if (targetBitDepth == 16) {
+        // Strict BIT_PERFECT gate: only 16-bit source + exact known sample rate + PCM 16-bit BP candidate,
+        // and skipped when integer-PCM AudioSink creation already failed and fell back to float.
+        if (allowBitPerfect && targetBitDepth == 16) {
             val exactBitPerfect16 = candidates.firstOrNull { candidate ->
                 candidate.isBitPerfect &&
                     candidate.sampleRateHz == targetSampleRateHz &&

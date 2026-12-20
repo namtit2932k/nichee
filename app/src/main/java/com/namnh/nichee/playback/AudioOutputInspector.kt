@@ -77,6 +77,7 @@ class AudioOutputInspector(
         bitPerfectRequested: Boolean,
         targetSampleRateHz: Int = 0,
         targetBitDepth: Int = 0,
+        allowBitPerfect: Boolean = true,
     ): AudioOutputInfo {
         val activeDevice = resolveActiveMediaOutputDevice()
         val routeType = activeDevice?.let { classifyDevice(it) } ?: AudioRouteType.SPEAKER
@@ -96,6 +97,7 @@ class AudioOutputInspector(
                 requested = bitPerfectRequested,
                 targetSampleRateHz = targetSampleRateHz,
                 targetBitDepth = targetBitDepth,
+                allowBitPerfect = allowBitPerfect,
             )
             supportedFormats = result.supportedFormats
             bitPerfectDeviceSupported = result.hasBitPerfectOption
@@ -196,6 +198,7 @@ class AudioOutputInspector(
         requested: Boolean,
         targetSampleRateHz: Int,
         targetBitDepth: Int,
+        allowBitPerfect: Boolean,
     ): UsbMixerResult {
         return try {
             val attrsList = audioManager.getSupportedMixerAttributes(device)
@@ -257,6 +260,7 @@ class AudioOutputInspector(
                 candidates = candidates,
                 targetSampleRateHz = targetSampleRateHz,
                 targetBitDepth = targetBitDepth,
+                allowBitPerfect = allowBitPerfect,
             )
             if (selection == null) {
                 if (lastPreferredDeviceId == device.id && lastPreferredAttrKey != null) {

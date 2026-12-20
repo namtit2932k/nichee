@@ -24,6 +24,7 @@ internal interface RecreatablePlayerAdapter<P, Item> {
     fun attachToSession(player: P)
     fun onPlayerCleared()
     fun onRecreateFailed(error: Throwable)
+    fun onIntegerModeFallbackToFloat(primaryError: Throwable) {}
 }
 
 /**
@@ -31,7 +32,8 @@ internal interface RecreatablePlayerAdapter<P, Item> {
  * - Posts recreate onto the main looper so [oldPlayer.release] never runs re-entrantly inside a callback.
  * - Coalesces duplicate/burst recreate requests to the latest desired float mode.
  * - Releases the old player cleanly, clears active state, and retries once with default float output
- *   if creating an integer-PCM player fails.
+ *   if creating an integer-PCM player fails, then latches float fallback until reset so subsequent
+ *   output refreshes cannot loop recreation.
  */
 internal class PlayerRecreateCoordinator<P, Item>(
     private val adapter: RecreatablePlayerAdapter<P, Item>,
@@ -41,6 +43,8 @@ internal class PlayerRecreateCoordinator<P, Item>(
     var activePlayer: P? = null
     var activeFloatOutputEnabled: Boolean = initialFloatOutputEnabled
         private set
+    var integerOutputDisabledAfterFailure: Boolean = false
+        private set
     var lastError: Throwable? = null
         private set
 
@@ -49,15 +53,24 @@ internal class PlayerRecreateCoordinator<P, Item>(
     private var recreateScheduled: Boolean = false
     private var cancelled: Boolean = false
 
+    fun resetIntegerOutputFallback() {
+        integerOutputDisabledAfterFailure = false
+    }
+
     fun scheduleRecreate(
         enableFloatOutput: Boolean,
         forceRecreate: Boolean = false,
     ) {
         if (cancelled) return
-        if (!forceRecreate && !recreateScheduled && activeFloatOutputEnabled == enableFloatOutput) {
+        val effectiveFloatOutput = if (!enableFloatOutput && integerOutputDisabledAfterFailure) {
+            true
+        } else {
+            enableFloatOutput
+        }
+        if (!forceRecreate && !recreateScheduled && activeFloatOutputEnabled == effectiveFloatOutput) {
             return
         }
-        pendingFloatOutput = enableFloatOutput
+        pendingFloatOutput = effectiveFloatOutput
         pendingForceRecreate = pendingForceRecreate || forceRecreate
         if (recreateScheduled) return
 
@@ -76,7 +89,11 @@ internal class PlayerRecreateCoordinator<P, Item>(
     private fun executePendingRecreate() {
         recreateScheduled = false
         if (cancelled) return
-        val desiredFloat = pendingFloatOutput
+        val desiredFloat = if (!pendingFloatOutput && integerOutputDisabledAfterFailure) {
+            true
+        } else {
+            pendingFloatOutput
+        }
         val force = pendingForceRecreate
         pendingForceRecreate = false
 
@@ -91,11 +108,13 @@ internal class PlayerRecreateCoordinator<P, Item>(
         adapter.onPlayerCleared()
         adapter.detachAndRelease(oldPlayer)
 
+        var integerFallbackError: Throwable? = null
         val (createdPlayer, appliedFloat) = try {
             adapter.createPlayer(enableFloatOutput = desiredFloat) to desiredFloat
         } catch (primaryError: Throwable) {
             if (!desiredFloat) {
                 try {
+                    integerFallbackError = primaryError
                     adapter.createPlayer(enableFloatOutput = true) to true
                 } catch (fallbackError: Throwable) {
                     fallbackError.addSuppressed(primaryError)
@@ -111,9 +130,13 @@ internal class PlayerRecreateCoordinator<P, Item>(
         }
 
         lastError = null
+        if (integerFallbackError != null) {
+            integerOutputDisabledAfterFailure = true
+        }
         activeFloatOutputEnabled = appliedFloat
         activePlayer = createdPlayer
         adapter.restoreSnapshot(createdPlayer, snapshot)
         adapter.attachToSession(createdPlayer)
+        integerFallbackError?.let { adapter.onIntegerModeFallbackToFloat(it) }
     }
 }

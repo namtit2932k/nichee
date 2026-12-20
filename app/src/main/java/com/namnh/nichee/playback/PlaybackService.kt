@@ -131,6 +131,9 @@ class PlaybackService : MediaSessionService() {
                 ServiceAudioPrefs(rgMode, bitPerfect, btAutoResume)
             }.collect { (rgMode, bitPerfect, btAutoResume) ->
                 val bitPerfectChanged = currentBitPerfect != bitPerfect
+                if (!bitPerfect) {
+                    recreateCoordinator.resetIntegerOutputFallback()
+                }
                 currentReplayGainMode = rgMode
                 currentBitPerfect = bitPerfect
                 currentBluetoothAutoResume = btAutoResume
@@ -193,6 +196,7 @@ class PlaybackService : MediaSessionService() {
                     bitPerfectRequested = currentBitPerfect,
                     targetSampleRateHz = currentTrackSampleRate(),
                     targetBitDepth = currentTrackBitDepth(),
+                    allowBitPerfect = !recreateCoordinator.integerOutputDisabledAfterFailure,
                 )
             }
             lastAudioOutputInfo = info
@@ -271,6 +275,15 @@ class PlaybackService : MediaSessionService() {
                 Log.e(TAG, "Failed to recreate ExoPlayer (including float fallback); stopping service", error)
                 this@PlaybackService.player = null
                 stopSelf()
+            }
+
+            override fun onIntegerModeFallbackToFloat(primaryError: Throwable) {
+                Log.w(
+                    TAG,
+                    "Integer PCM ExoPlayer creation failed; keeping float output and downgrading USB mixer",
+                    primaryError,
+                )
+                refreshAudioOutputAndAlignSink()
             }
         }
 
@@ -352,6 +365,9 @@ class PlaybackService : MediaSessionService() {
         val previousRoute = lastActiveRouteType
         val info = refreshAudioOutputAndAlignSink()
         val currentRoute = info.routeType
+        if (currentRoute != AudioRouteType.USB_DAC && recreateCoordinator.integerOutputDisabledAfterFailure) {
+            recreateCoordinator.resetIntegerOutputFallback()
+        }
         lastActiveRouteType = currentRoute
 
         val activePlayer = player ?: return
@@ -499,6 +515,7 @@ class PlaybackService : MediaSessionService() {
             bitPerfectRequested = currentBitPerfect,
             targetSampleRateHz = trackSampleRate(activeItem),
             targetBitDepth = trackBitDepth(activeItem),
+            allowBitPerfect = !recreateCoordinator.integerOutputDisabledAfterFailure,
         )
         lastAudioOutputInfo = info
         PlaybackDiagnosticsStore.update(info)
