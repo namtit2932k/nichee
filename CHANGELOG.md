@@ -1,4 +1,17 @@
 # Changelog
+## v1.6.9 (2026-12-20)
+- **Tối ưu R8 & giảm mạnh dung lượng APK (`B-04`):**
+  - Gỡ rule giữ rộng `-keep class androidx.media3.** { *; }` trong `proguard-rules.pro` để sử dụng trực tiếp consumer ProGuard rules chính thức của Media3 `1.11.1`, giảm kích thước APK release từ **`3.98 MB` xuống `3.22 MB`** (nhẹ hơn **`774.5 KB`** ~19%).
+- **Nâng độ tin cậy Lyrics & động cơ phát nhạc (`B-01`, `B-03`):**
+  - **`B-01` (Lyrics khi mất mạng):** Phân biệt rõ lỗi mạng/timeout (`408`/`429`/`5xx`/lỗi kết nối) với phản hồi không tìm thấy từ máy chủ; không đưa bài bị lỗi mạng vào `negativeLookupIds` để tự thử tải lại ngay khi có mạng.
+  - **`B-03` (Chặn lặp recreate ExoPlayer):** Khi khởi tạo player integer PCM gặp lỗi và fallback sang float, tự chốt trạng thái fallback, hạ USB mixer về `HIFI_NATIVE_RATE` hoặc `SYSTEM_DEFAULT` và hiển thị đúng trạng thái thực tế trên màn Đường ra âm thanh cho tới khi rút DAC hoặc tắt/bật lại công tắc.
+- **Gia cố bộ gộp album, kiểm thử i18n & dọn ghi chú (`B-09`, `B-10`, `B-11`):**
+  - **`B-09`:** Bổ sung kiểm tra cùng nghệ sĩ album trong `FolderAlbumGrouper.mergeSameAlbumTagSiblings()` để ngăn gộp nhầm các album khác nghệ sĩ nhưng trùng tag tên chung (như `Greatest Hits`), vẫn gộp chuẩn hộp nhiều đĩa cùng nghệ sĩ / `Various Artists`.
+  - **`B-10`:** Thêm unit test đọc trực tiếp `values-vi/strings.xml` để chặn sớm các cú pháp XML chưa được bộ fallback locale hỗ trợ (`plurals`, `string-array`, thẻ lồng, `\uXXXX`).
+  - **`B-11`:** Trung tính hoá toàn bộ ghi chú vùng ROM và loại thiết bị trong KDoc & changelog.
+- **Hạ tầng CI (`T-42`):** Bổ sung GitHub Actions workflow `.github/workflows/ci.yml` tự động chạy `testDebugUnitTest`, `lintDebug`, `lintVitalRelease` và `assembleRelease` trên mỗi push/PR.
+- **Kiểm chứng:** 123/123 unit test đạt, `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh trực tiếp cài đè bản release R8 `3.22 MB`, phát FLAC, MediaSession và phím media (`PLAY / NEXT / PREV / PAUSE`) trên thiết bị thật.
+
 ## v1.6.8 (2026-12-20)
 - **Khắc phục phản hồi rung (Haptic feedback) trên các thiết bị motor rung tiêu chuẩn:**
   - Chuyển thao tác chạm nút (`Play`, `Shuffle`) sang `HapticFeedbackConstants.VIRTUAL_KEY` (`performNicheeHapticClick`) và nấc kéo liên tục (thanh sóng âm `WaveformSeekBar`, thanh gạt `Equalizer`) sang `SEGMENT_FREQUENT_TICK` trên API 34+ / `KEYBOARD_TAP` trên API cũ hơn (`performNicheeHapticTick`), thay cho `TextHandleMove` vốn bị bỏ qua hoàn toàn trên các thiết bị có motor rung cơ bản không hỗ trợ effect/primitive nâng cao.

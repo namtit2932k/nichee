@@ -63,7 +63,7 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 - [x] T-44 DONE **Sửa B-01, B-03, B-04** (mỗi bug một commit kèm unit test): phân biệt lỗi mạng vs không tìm thấy lyrics (`B-01`, `3f83017`), chặn vòng lặp recreate player khi integer fallback sang float (`B-03`, `a5c45e9`), gỡ rule `-keep class androidx.media3.**` thừa để dùng consumer rules của Media3 (`B-04`, giảm APK release `3.98 MB → 3.22 MB`, tiết kiệm `774.5 KB`; 120/120 unit test pass, xác minh phát FLAC + MediaSession + phím media trên máy thật).
 - [ ] T-45 TODO **Kiểm thử máy thật B-02, B-06, B-07 & đính chính tài liệu B-08:** thử đọc sidecar `.lrc` cạnh bài trên Android 13+, nghe thử đổi preset/gapless khi bật EQ, kiểm tra DAC chỉ khai báo bit-perfect; ghi kết quả trung tính vào `DECISIONS.md` (không ghi model thiết bị).
 - [ ] T-46 TODO **Chốt quyền riêng tư Lyrics (`B-05`, `D-11`):** chuyển NetEase YRC sang tắt mặc định (opt-in), giữ LRCLIB bật mặc định, cập nhật `README.md` nêu rõ metadata gửi đi và cách tắt hoàn toàn.
-- [ ] T-47 TODO **Sửa B-09, B-10, B-11** (mỗi bug một commit): thêm điều kiện cùng `albumArtist`/`artist` cho `mergeSameAlbumTagSiblings` + test âm (`B-09`), thêm unit test canh gác cú pháp `values-vi/strings.xml` (`B-10`), trung tính hoá ghi chú thiết bị/vùng ROM trong KDoc & `CHANGELOG.md` (`B-11`).
+- [x] T-47 DONE **Sửa B-09, B-10, B-11** (mỗi bug một commit): thêm điều kiện cùng `albumArtist`/`artist` cho `mergeSameAlbumTagSiblings` + test âm (`B-09`, `b6803bc`), thêm unit test canh gác cú pháp `values-vi/strings.xml` (`B-10`, `b466b06`), trung tính hoá ghi chú thiết bị/vùng ROM trong KDoc & `CHANGELOG.md` (`B-11`, `ca364d9`); phát hành **`v1.6.9`** (`3.22 MB`, `123/123` unit test pass).
 
 ## M12: Tiện ích nghe hàng ngày — Playlist, Hẹn giờ & Widget (v1.7.x)
 - [ ] T-32 TODO **Playlist nội bộ (Room `v6`) & đọc `.m3u/.m3u8`:** tham chiếu bài bằng `stableKey` của `T-43`; tạo/đổi tên/xoá playlist, thêm từ menu nhấn giữ hoặc chế độ `Select`; nhập `.m3u/.m3u8` qua `ACTION_OPEN_DOCUMENT` (chỉ đọc, không thêm quyền), liệt kê rõ bài không tìm thấy thay vì bỏ qua im lặng. NT: xoá file ngoài app rồi quét lại, playlist đánh dấu bài thiếu và không crash.
@@ -99,6 +99,6 @@ Trạng thái: TODO / DOING / REVIEW / DONE. Mỗi milestone kết thúc bằng 
 | B-06 | Đổi preset/preamp khi EQ đang bật chưa có ramp; chuyển bài gapless khi bật EQ reset state | P3 | Có | TODO (`T-45`) |
 | B-07 | DAC chỉ khai báo mixer bit-perfect: nguồn 24-bit về `SYSTEM_DEFAULT` có thể bị resample | P2 | Có | TODO (`T-45`) |
 | B-08 | `ROADMAP`/`HANDOFF`/`DECISIONS` lệch thực tế (`T-14` bit-perfect 24-bit) | P3 | Không | DONE (`D-11`) |
-| B-09 | `mergeSameAlbumTagSiblings` độ sâu 2 chưa kiểm tra cùng nghệ sĩ album (phòng ngừa gộp nhầm tên chung) | P3 | Không | TODO (`T-47`) |
-| B-10 | Parser fallback ngôn ngữ chưa có unit test canh gác cú pháp XML chưa hỗ trợ (`plurals`, `xliff`, `\uXXXX`) | P3 | Không | TODO (`T-47`) |
-| B-11 | KDoc `AppLocaleManager` & `CHANGELOG.md` còn nhắc vùng ROM / loại thiết bị cụ thể | P3 | Không | TODO (`T-47`) |
+| B-09 | `mergeSameAlbumTagSiblings` độ sâu 2 chưa kiểm tra cùng nghệ sĩ album (phòng ngừa gộp nhầm tên chung) | P3 | Không | DONE (`T-47`) |
+| B-10 | Parser fallback ngôn ngữ chưa có unit test canh gác cú pháp XML chưa hỗ trợ (`plurals`, `xliff`, `\uXXXX`) | P3 | Không | DONE (`T-47`) |
+| B-11 | KDoc `AppLocaleManager` & `CHANGELOG.md` còn nhắc vùng ROM / loại thiết bị cụ thể | P3 | Không | DONE (`T-47`) |
