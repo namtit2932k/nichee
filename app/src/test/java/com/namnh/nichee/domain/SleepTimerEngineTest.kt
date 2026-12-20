@@ -3,7 +3,6 @@ package com.namnh.nichee.domain
 import com.namnh.nichee.playback.SleepTimerController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,6 +17,7 @@ class SleepTimerEngineTest {
         val state = controller.state.value
         assertEquals(SleepTimerMode.COUNTDOWN, state.mode)
         assertEquals(15, state.durationMinutes)
+        assertEquals(900, state.durationSeconds)
         assertEquals(900_000L, controller.remainingMs())
         assertFalse(SleepTimerEngine.isExpired(state, fakeNow))
         assertEquals(1.0f, SleepTimerEngine.fadeMultiplier(state, fakeNow, bypassFadeOut = false), 1e-4f)
@@ -65,21 +65,31 @@ class SleepTimerEngineTest {
         assertTrue(SleepTimerEngine.shouldStopOnTrackTransition(endTrack, isAutoTransition = true))
         assertTrue(SleepTimerEngine.shouldStopOnPlaybackEnded(endTrack))
 
-        val countdown = SleepTimerEngine.startCountdown(minutes = 25, nowElapsedMs = 0L)
+        val countdown = SleepTimerEngine.startCountdownSeconds(totalSeconds = 90, nowElapsedMs = 0L)
         assertFalse(SleepTimerEngine.shouldStopOnTrackTransition(countdown, isAutoTransition = true))
         assertFalse(SleepTimerEngine.shouldStopOnPlaybackEnded(countdown))
     }
 
     @Test
-    fun `parseCustomMinutes accepts 1 to 480 and rejects invalid inputs`() {
-        assertEquals(1, SleepTimerEngine.parseCustomMinutes("1"))
-        assertEquals(25, SleepTimerEngine.parseCustomMinutes(" 25 "))
-        assertEquals(480, SleepTimerEngine.parseCustomMinutes("480"))
-        assertNull(SleepTimerEngine.parseCustomMinutes(""))
-        assertNull(SleepTimerEngine.parseCustomMinutes("0"))
-        assertNull(SleepTimerEngine.parseCustomMinutes("-5"))
-        assertNull(SleepTimerEngine.parseCustomMinutes("481"))
-        assertNull(SleepTimerEngine.parseCustomMinutes("12m"))
+    fun `custom HH MM SS conversions and preset detection work accurately`() {
+        val total = SleepTimerEngine.toTotalSeconds(hours = 1, minutes = 25, seconds = 30)
+        assertEquals(5_130, total)
+        assertEquals(Triple(1, 25, 30), SleepTimerEngine.toHoursMinutesSeconds(total))
+
+        val customState = SleepTimerEngine.startCountdownSeconds(totalSeconds = total, nowElapsedMs = 10_000L)
+        assertTrue(SleepTimerEngine.isCustomCountdown(customState))
+        assertEquals("1:25:30", SleepTimerEngine.formatDurationLabel(customState.durationSeconds))
+        assertEquals(5_130_000L, SleepTimerEngine.remainingMs(customState, 10_000L))
+
+        // Exact 30:00 via wheel matches the 30-minute preset cleanly
+        val thirtyMinState = SleepTimerEngine.startCountdownSeconds(totalSeconds = 30 * 60, nowElapsedMs = 0L)
+        assertTrue(SleepTimerEngine.isPresetMinutes(thirtyMinState, 30))
+        assertFalse(SleepTimerEngine.isCustomCountdown(thirtyMinState))
+
+        // 15:01 is NOT the 15-minute preset -> treated as Custom
+        val fifteenPlusOne = SleepTimerEngine.startCountdownSeconds(totalSeconds = 15 * 60 + 1, nowElapsedMs = 0L)
+        assertFalse(SleepTimerEngine.isPresetMinutes(fifteenPlusOne, 15))
+        assertTrue(SleepTimerEngine.isCustomCountdown(fifteenPlusOne))
     }
 
     @Test

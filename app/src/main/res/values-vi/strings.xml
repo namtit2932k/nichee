@@ -237,11 +237,11 @@
     <string name="sleep_timer_off">Tắt</string>
     <string name="sleep_timer_minutes">%1$d phút</string>
     <string name="sleep_timer_end_of_track">Hết bài hiện tại</string>
-    <string name="sleep_timer_custom">Tùy chỉnh thời gian…</string>
-    <string name="sleep_timer_custom_active">Tùy chỉnh (%1$d phút)</string>
-    <string name="sleep_timer_custom_dialog_title">Tùy chỉnh hẹn giờ tắt nhạc</string>
-    <string name="sleep_timer_custom_minutes_label">Số phút (1–480)</string>
-    <string name="sleep_timer_custom_invalid">Nhập số từ 1 đến 480</string>
+    <string name="sleep_timer_custom">Tùy chỉnh</string>
+    <string name="sleep_timer_custom_active">Tùy chỉnh (%1$s)</string>
+    <string name="sleep_timer_unit_hours">Giờ</string>
+    <string name="sleep_timer_unit_minutes">Phút</string>
+    <string name="sleep_timer_unit_seconds">Giây</string>
     <string name="sleep_timer_remaining">Còn %1$s</string>
 
     <!-- Home Screen Widget -->

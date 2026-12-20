@@ -24,6 +24,13 @@ class SleepTimerController(
         _state.value = SleepTimerEngine.startCountdown(minutes = minutes, nowElapsedMs = clockElapsedMs())
     }
 
+    fun startCountdownSeconds(totalSeconds: Int) {
+        _state.value = SleepTimerEngine.startCountdownSeconds(
+            totalSeconds = totalSeconds,
+            nowElapsedMs = clockElapsedMs(),
+        )
+    }
+
     fun startEndOfTrack() {
         _state.value = SleepTimerEngine.startEndOfTrack()
     }

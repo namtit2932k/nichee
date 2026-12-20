@@ -237,11 +237,11 @@
     <string name="sleep_timer_off">Off</string>
     <string name="sleep_timer_minutes">%1$d minutes</string>
     <string name="sleep_timer_end_of_track">End of current song</string>
-    <string name="sleep_timer_custom">Custom time…</string>
-    <string name="sleep_timer_custom_active">Custom (%1$d min)</string>
-    <string name="sleep_timer_custom_dialog_title">Custom sleep timer</string>
-    <string name="sleep_timer_custom_minutes_label">Minutes (1–480)</string>
-    <string name="sleep_timer_custom_invalid">Enter a number from 1 to 480</string>
+    <string name="sleep_timer_custom">Custom</string>
+    <string name="sleep_timer_custom_active">Custom (%1$s)</string>
+    <string name="sleep_timer_unit_hours">Hours</string>
+    <string name="sleep_timer_unit_minutes">Minutes</string>
+    <string name="sleep_timer_unit_seconds">Seconds</string>
     <string name="sleep_timer_remaining">%1$s remaining</string>
 
     <!-- Home Screen Widget -->

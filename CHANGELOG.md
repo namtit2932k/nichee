@@ -1,4 +1,14 @@
 # Changelog
+## v1.7.3 (2026-12-20)
+- **Bộ chọn bánh xe 3 cột `Giờ : Phút : Giây` có khấc rung cho Hẹn giờ tắt nhạc:**
+  - Rút gọn nhãn mục và tiêu đề hộp thoại thành **`Custom`** (**`Tùy chỉnh`**).
+  - Nâng cấp hộp thoại tùy chỉnh thời gian sang dạng **bánh xe cuộn vòng vô tận 3 cột (`Hours / Minutes / Seconds` — `Giờ / Phút / Giây`)** mượt 120fps với hiệu ứng mờ dần & thu nhỏ theo chiều sâu, tự hít đúng từng dòng và phát **khấc rung nhẹ (`HapticFeedbackType.TextHandleMove`)** mỗi lần cuộn qua một nấc (tôn trọng công tắc Haptic trong Cài đặt).
+  - Nâng độ chính xác bộ đếm `SleepTimerEngine` & `SleepTimerController` xuống từng giây (`00:00:01` đến `23:59:59`).
+- **Đánh bóng Widget màn hình chính (`RemoteViews`):**
+  - Gỡ bỏ hoàn toàn khung viền ngoài; thay bằng nền **gradient tối kết hợp vầng sáng cam ấm (`layer-list` linear + radial)** hài hoà với giao diện `nichee`.
+  - Thêm hiệu ứng gợn sóng tròn (**`ripple`**) rõ nét khi bấm các nút **Prev**, **Next** và nút **Play/Pause** nền cam gradient.
+- **Kiểm chứng:** 144/144 unit test đạt (cập nhật `SleepTimerEngineTest` cho chuyển đổi `HH:MM:SS` và phân biệt preset vs custom theo giây), `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh trực tiếp hộp thoại bánh xe 3 cột `Custom` và đếm ngược live trên thiết bị thật (0 lỗi `AndroidRuntime`, APK release `3.30 MB`).
+
 ## v1.7.2 (2026-12-20)
 - **Widget màn hình chính (`M12 / T-34`, hoàn tất `M12`):**
   - Thêm widget màn hình chính xây dựng bằng `RemoteViews` thuần (`NicheeMusicWidgetProvider`, `4×1` co giãn linh hoạt, tông nền tối + điểm nhấn cam đặc trưng của `nichee`), hiển thị ảnh bìa bo góc, tên bài, nghệ sĩ và 3 nút điều khiển **Bài trước / Phát-Tạm dừng / Bài tiếp theo**; chạm vào ảnh bìa/tiêu đề mở thẳng màn hình Đang phát.

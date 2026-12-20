@@ -507,6 +507,7 @@ private fun NicheeMainContent(
                 sleepTimerStateFlow = container.sleepTimerController.state,
                 sleepTimerRemainingMsProvider = container.sleepTimerController::remainingMs,
                 onSelectSleepTimerMinutes = container.sleepTimerController::startCountdown,
+                onSelectSleepTimerSeconds = container.sleepTimerController::startCountdownSeconds,
                 onSelectSleepTimerEndOfTrack = container.sleepTimerController::startEndOfTrack,
                 onCancelSleepTimer = container.sleepTimerController::cancel,
             )
@@ -649,6 +650,7 @@ private fun MenuTabHost(
         sleepTimerState = sleepTimerState,
         sleepTimerRemainingMsProvider = sleepTimerController::remainingMs,
         onSelectSleepTimerMinutes = sleepTimerController::startCountdown,
+        onSelectSleepTimerSeconds = sleepTimerController::startCountdownSeconds,
         onSelectSleepTimerEndOfTrack = sleepTimerController::startEndOfTrack,
         onCancelSleepTimer = sleepTimerController::cancel,
     )

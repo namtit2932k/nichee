@@ -8,42 +8,65 @@ enum class SleepTimerMode {
 
 data class SleepTimerState(
     val mode: SleepTimerMode = SleepTimerMode.OFF,
-    val durationMinutes: Int = 0,
+    val durationSeconds: Int = 0,
     val endElapsedMs: Long = 0L,
 ) {
     val isActive: Boolean
         get() = mode != SleepTimerMode.OFF
+
+    val durationMinutes: Int
+        get() = durationSeconds / 60
 }
 
 /**
  * Pure-Kotlin sleep timer state & fade-out calculator driven by a monotonic clock (elapsedRealtime)
- * so all countdown, custom duration validation, ReplayGain-aware fade-out, USB DAC bypass, and
+ * so all countdown, custom HH:MM:SS duration math, ReplayGain-aware fade-out, USB DAC bypass, and
  * end-of-track transitions can be verified deterministically with a fake clock.
  */
 object SleepTimerEngine {
     const val FADE_OUT_DURATION_MS: Long = 5_000L
-    const val MIN_CUSTOM_MINUTES: Int = 1
-    const val MAX_CUSTOM_MINUTES: Int = 480
+    const val MIN_DURATION_SECONDS: Int = 1
+    const val MAX_DURATION_SECONDS: Int = 23 * 3600 + 59 * 60 + 59 // 23:59:59
 
     val PRESET_MINUTES: List<Int> = listOf(15, 30, 45, 60)
 
-    fun parseCustomMinutes(raw: String): Int? {
-        val value = raw.trim().toIntOrNull() ?: return null
-        return value.takeIf { it in MIN_CUSTOM_MINUTES..MAX_CUSTOM_MINUTES }
+    fun toTotalSeconds(hours: Int, minutes: Int, seconds: Int): Int {
+        val h = hours.coerceIn(0, 23)
+        val m = minutes.coerceIn(0, 59)
+        val s = seconds.coerceIn(0, 59)
+        return h * 3600 + m * 60 + s
     }
 
-    fun startCountdown(minutes: Int, nowElapsedMs: Long): SleepTimerState {
-        val safeMinutes = minutes.coerceIn(MIN_CUSTOM_MINUTES, MAX_CUSTOM_MINUTES)
+    fun toHoursMinutesSeconds(totalSeconds: Int): Triple<Int, Int, Int> {
+        val clamped = totalSeconds.coerceIn(0, MAX_DURATION_SECONDS)
+        val hours = clamped / 3600
+        val minutes = (clamped % 3600) / 60
+        val seconds = clamped % 60
+        return Triple(hours, minutes, seconds)
+    }
+
+    fun startCountdown(minutes: Int, nowElapsedMs: Long): SleepTimerState =
+        startCountdownSeconds(totalSeconds = minutes * 60, nowElapsedMs = nowElapsedMs)
+
+    fun startCountdownSeconds(totalSeconds: Int, nowElapsedMs: Long): SleepTimerState {
+        val safeSeconds = totalSeconds.coerceIn(MIN_DURATION_SECONDS, MAX_DURATION_SECONDS)
         return SleepTimerState(
             mode = SleepTimerMode.COUNTDOWN,
-            durationMinutes = safeMinutes,
-            endElapsedMs = nowElapsedMs + safeMinutes * 60_000L,
+            durationSeconds = safeSeconds,
+            endElapsedMs = nowElapsedMs + safeSeconds * 1_000L,
         )
     }
 
     fun startEndOfTrack(): SleepTimerState = SleepTimerState(
         mode = SleepTimerMode.END_OF_TRACK,
     )
+
+    fun isPresetMinutes(state: SleepTimerState, minutes: Int): Boolean =
+        state.mode == SleepTimerMode.COUNTDOWN && state.durationSeconds == minutes * 60
+
+    fun isCustomCountdown(state: SleepTimerState): Boolean =
+        state.mode == SleepTimerMode.COUNTDOWN &&
+            PRESET_MINUTES.none { state.durationSeconds == it * 60 }
 
     fun remainingMs(state: SleepTimerState, nowElapsedMs: Long): Long {
         if (state.mode != SleepTimerMode.COUNTDOWN) return 0L
@@ -94,10 +117,15 @@ object SleepTimerEngine {
 
     fun formatCountdown(remainingMs: Long): String {
         val totalSec = ((remainingMs + 999L) / 1000L).coerceAtLeast(0L)
-        val hours = totalSec / 3600L
-        val minutes = (totalSec % 3600L) / 60L
-        val seconds = totalSec % 60L
-        return if (hours > 0L) {
+        return formatDurationLabel(totalSec.toInt())
+    }
+
+    fun formatDurationLabel(totalSeconds: Int): String {
+        val safe = totalSeconds.coerceAtLeast(0)
+        val hours = safe / 3600
+        val minutes = (safe % 3600) / 60
+        val seconds = safe % 60
+        return if (hours > 0) {
             "%d:%02d:%02d".format(hours, minutes, seconds)
         } else {
             "%d:%02d".format(minutes, seconds)
