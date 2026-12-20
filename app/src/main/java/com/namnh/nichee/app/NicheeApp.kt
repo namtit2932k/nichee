@@ -58,6 +58,7 @@ import com.namnh.nichee.core.ui.NicheeNavigationRail
 import com.namnh.nichee.core.ui.NoOpHapticFeedback
 import com.namnh.nichee.core.ui.OverlaySheetVisibility
 import com.namnh.nichee.data.lyrics.LyricsCandidate
+import com.namnh.nichee.domain.LiveListeningSession
 import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.domain.ScrollAnchor
 import com.namnh.nichee.feature.browser.BrowserLocalizedLabels
@@ -74,6 +75,7 @@ import com.namnh.nichee.feature.settings.SettingsViewModel
 import com.namnh.nichee.playback.AudioOutputInfo
 import com.namnh.nichee.playback.PlaybackUiState
 import com.namnh.nichee.playback.SleepTimerController
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -344,6 +346,8 @@ private fun NicheeMainContent(
                         isPlaying = foregroundListPlaying,
                         isCompactLandscape = isCompactLandscape,
                         libraryResetNonce = libraryResetNonce,
+                        liveListeningSessionFlow = container.playHistoryRepository.liveSessionFlow,
+                        inFlightListeningDeltaFlow = container.playHistoryRepository.inFlightDeltaMsFlow,
                         onPlayTracks = handleTrackTap,
                         onPlayPlaylistTracks = handlePlaylistTrackTap,
                         onAddTracksToPlaylist = { playlistId, tracks ->
@@ -526,6 +530,8 @@ private fun LibraryTabHost(
     isPlaying: Boolean,
     isCompactLandscape: Boolean,
     libraryResetNonce: Int,
+    liveListeningSessionFlow: StateFlow<LiveListeningSession>,
+    inFlightListeningDeltaFlow: StateFlow<Long>,
     onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
     onPlayPlaylistTracks: (Long, List<Track>, Int) -> Unit,
     onAddTracksToPlaylist: (Long, List<Track>) -> Unit,
@@ -572,6 +578,8 @@ private fun LibraryTabHost(
         onDismissM3uImportOutcome = browserViewModel::dismissM3uImportOutcome,
         onSelectHistoryTab = browserViewModel::selectHistoryTab,
         onClearListeningHistory = browserViewModel::clearListeningHistory,
+        liveListeningSessionFlow = liveListeningSessionFlow,
+        inFlightListeningDeltaFlow = inFlightListeningDeltaFlow,
         libraryResetNonce = libraryResetNonce,
     )
 }

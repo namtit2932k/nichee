@@ -253,8 +253,6 @@
 
     <!-- Listening History & Offline Stats -->
     <string name="browse_mode_history">History</string>
-    <string name="history_hero_title">Your listening\njourney</string>
-    <string name="history_hero_subtitle">A glimpse of what you\'ve been playing lately.</string>
     <string name="history_quick_filters">Quick filters</string>
     <string name="history_tab_recently_played">Recently played</string>
     <string name="history_tab_most_played">Most played</string>

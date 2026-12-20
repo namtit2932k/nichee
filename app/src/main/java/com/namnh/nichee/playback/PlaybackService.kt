@@ -422,15 +422,17 @@ class PlaybackService : MediaSessionService() {
         val durationMs = extras?.getLong(EXTRA_DURATION_MS, 0L)?.takeIf { it > 0L }
             ?: activePlayer?.duration?.takeIf { it > 0L }
             ?: 0L
+        val nowElapsed = SystemClock.elapsedRealtime()
         val event = playHistoryTracker.onTrackChanged(
             stableKey = stableKey,
             durationMs = durationMs,
             isCurrentlyPlaying = activePlayer?.isPlaying == true,
-            nowElapsedMs = SystemClock.elapsedRealtime(),
+            nowElapsedMs = nowElapsed,
             nowWallMs = System.currentTimeMillis(),
             forceReset = forceReset,
         )
         commitPlayHistoryEvent(event)
+        syncLiveListeningSession(nowElapsed)
         schedulePlayHistoryCheckpointIfNeeded()
     }
 
@@ -456,17 +458,20 @@ class PlaybackService : MediaSessionService() {
             playHistoryTracker.onPlayingStarted(nowElapsed, nowWall)
         }
         commitPlayHistoryEvent(event)
+        syncLiveListeningSession(nowElapsed)
         schedulePlayHistoryCheckpointIfNeeded()
     }
 
     private fun flushPlayHistoryOnPause() {
         playHistoryJob?.cancel()
         playHistoryJob = null
+        val nowElapsed = SystemClock.elapsedRealtime()
         val event = playHistoryTracker.onPlayingPaused(
-            nowElapsedMs = SystemClock.elapsedRealtime(),
+            nowElapsedMs = nowElapsed,
             nowWallMs = System.currentTimeMillis(),
         )
         commitPlayHistoryEvent(event)
+        syncLiveListeningSession(nowElapsed)
     }
 
     private fun schedulePlayHistoryCheckpointIfNeeded() {
@@ -477,24 +482,27 @@ class PlaybackService : MediaSessionService() {
             if (remainingMs > 0L) {
                 delay(remainingMs)
             }
+            val nowElapsed = SystemClock.elapsedRealtime()
             val event = playHistoryTracker.onTimerCheckpoint(
-                nowElapsedMs = SystemClock.elapsedRealtime(),
+                nowElapsedMs = nowElapsed,
                 nowWallMs = System.currentTimeMillis(),
             )
             commitPlayHistoryEvent(event)
+            syncLiveListeningSession(nowElapsed)
         }
+    }
+
+    private fun syncLiveListeningSession(nowElapsedMs: Long) {
+        val container = (application as NicheeApplication).container
+        container.playHistoryRepository.updateLiveSession(
+            playHistoryTracker.liveSessionSnapshot(nowElapsedMs),
+        )
     }
 
     private fun commitPlayHistoryEvent(event: PlayCommitEvent?) {
         if (event == null) return
         val container = (application as NicheeApplication).container
-        container.appScope.launch(Dispatchers.IO) {
-            try {
-                container.playHistoryRepository.applyCommitEvent(event)
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to persist play history event: ${e.message}")
-            }
-        }
+        container.playHistoryRepository.commitEventAsync(container.appScope, event)
     }
 
     private fun handleSleepTimerStateChanged(timerState: SleepTimerState) {

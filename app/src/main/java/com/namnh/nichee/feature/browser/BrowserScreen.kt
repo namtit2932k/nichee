@@ -90,9 +90,12 @@ import com.namnh.nichee.domain.HistoryTab
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.LibrarySortMode
+import com.namnh.nichee.domain.LiveListeningSession
 import com.namnh.nichee.domain.PlaylistSummary
 import com.namnh.nichee.domain.ScrollAnchor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 @Composable
@@ -134,6 +137,8 @@ fun BrowserScreen(
     onDismissM3uImportOutcome: () -> Unit = {},
     onSelectHistoryTab: (HistoryTab) -> Unit = {},
     onClearListeningHistory: () -> Unit = {},
+    liveListeningSessionFlow: StateFlow<LiveListeningSession> = remember { MutableStateFlow(LiveListeningSession()) },
+    inFlightListeningDeltaFlow: StateFlow<Long> = remember { MutableStateFlow(0L) },
     libraryResetNonce: Int = 0,
     modifier: Modifier = Modifier,
 ) {
@@ -746,6 +751,8 @@ fun BrowserScreen(
                                         activeTab = sortedPageState.activeHistoryTab,
                                         onSelectTab = onSelectHistoryTab,
                                         onRequestClearHistory = { showClearHistoryDialog = true },
+                                        liveListeningSessionFlow = liveListeningSessionFlow,
+                                        inFlightListeningDeltaFlow = inFlightListeningDeltaFlow,
                                     )
                                 }
                                 val historyTracks = sortedPageState.flatTracks
@@ -1309,12 +1316,12 @@ private const val SCROLL_TO_TOP_PREJUMP_INDEX = 18
 private val BROWSE_MODE_STRIP_ITEMS = listOf(
     LibraryBrowseMode.FOLDERS to R.string.browse_mode_folders,
     LibraryBrowseMode.PLAYLISTS to R.string.browse_mode_playlists,
-    LibraryBrowseMode.HISTORY to R.string.browse_mode_history,
     LibraryBrowseMode.ALL_TRACKS to R.string.browse_mode_all_tracks,
     LibraryBrowseMode.ALBUMS to R.string.browse_mode_albums,
     LibraryBrowseMode.ARTISTS to R.string.browse_mode_artists,
     LibraryBrowseMode.GENRES to R.string.browse_mode_genres,
     LibraryBrowseMode.YEARS to R.string.browse_mode_years,
+    LibraryBrowseMode.HISTORY to R.string.browse_mode_history,
 )
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)

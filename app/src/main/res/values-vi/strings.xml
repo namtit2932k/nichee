@@ -253,8 +253,6 @@
 
     <!-- Listening History & Offline Stats -->
     <string name="browse_mode_history">Lịch sử</string>
-    <string name="history_hero_title">Hành trình\nnghe nhạc</string>
-    <string name="history_hero_subtitle">Một góc nhỏ lưu lại những giai điệu bạn hay nghe.</string>
     <string name="history_quick_filters">Bộ lọc nhanh</string>
     <string name="history_tab_recently_played">Nghe gần đây</string>
     <string name="history_tab_most_played">Nghe nhiều</string>

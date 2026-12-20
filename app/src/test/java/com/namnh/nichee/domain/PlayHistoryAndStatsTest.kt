@@ -132,6 +132,40 @@ class PlayHistoryAndStatsTest {
     }
 
     @Test
+    fun `liveSessionSnapshot tracks real-time uncommitted playback and zeroes seamlessly after commit`() {
+        val tracker = PlayHistoryTracker()
+        tracker.onTrackChanged(
+            stableKey = "music/album/live.flac",
+            durationMs = 180_000L,
+            isCurrentlyPlaying = true,
+            nowElapsedMs = 1_000L,
+            nowWallMs = 10_000L,
+        )
+        val snap1 = tracker.liveSessionSnapshot(nowElapsedMs = 1_000L)
+        assertTrue(snap1.isPlaying)
+        assertEquals(0L, snap1.currentUncommittedMs(1_000L))
+        assertEquals(6_000L, snap1.currentUncommittedMs(7_000L))
+
+        // Commit at 15s -> uncommitted resets to 0 immediately while still playing
+        val commit = tracker.onTimerCheckpoint(nowElapsedMs = 16_000L, nowWallMs = 25_000L)
+        assertEquals(
+            PlayCommitEvent.RecordPlay("music/album/live.flac", 25_000L, 15_000L),
+            commit,
+        )
+        val snapAfterCommit = tracker.liveSessionSnapshot(nowElapsedMs = 16_000L)
+        assertTrue(snapAfterCommit.isPlaying)
+        assertEquals(0L, snapAfterCommit.currentUncommittedMs(16_000L))
+        assertEquals(4_000L, snapAfterCommit.currentUncommittedMs(20_000L))
+
+        // Pause at 20s -> flushes 4s, live snapshot stops ticking at 0
+        val pauseFlush = tracker.onPlayingPaused(nowElapsedMs = 20_000L, nowWallMs = 29_000L)
+        assertEquals(PlayCommitEvent.AddListeningTime("music/album/live.flac", 4_000L), pauseFlush)
+        val snapPaused = tracker.liveSessionSnapshot(nowElapsedMs = 20_000L)
+        assertEquals(false, snapPaused.isPlaying)
+        assertEquals(0L, snapPaused.currentUncommittedMs(50_000L))
+    }
+
+    @Test
     fun `assembler ranks recently played, most played, recently added and resolves stableKey`() {
         val t1 = sampleTrack(101L, "Music/Rock", "a.flac", dateModifiedSec = 100L)
         val t2 = sampleTrack(102L, "Music/Rock", "b.flac", dateModifiedSec = 300L)

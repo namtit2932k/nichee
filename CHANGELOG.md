@@ -1,4 +1,12 @@
 # Changelog
+## v1.8.4 (2026-12-20)
+- **Đánh bóng giao diện `Lịch sử` (`History`) & đồng bộ thời gian nghe trực tiếp:**
+  - Gỡ bỏ thẻ tiêu đề trên cùng để màn `History` gọn thoáng hơn; bỏ viền khung quanh thẻ thống kê `Plays · Tracks · Listening time` và chuyển sang nền **gradient cam trầm tan dần sang đen** mượt mắt.
+  - Đồng bộ **`Listening time` nhảy giây trực tiếp theo bài đang phát (`Now Playing`)** qua luồng trạng thái nhẹ `LiveListeningSession` (tự dừng ngay khi tạm dừng, chuyển tiếp mượt không giật khi ghi vào Room và chỉ recompose đúng 1 nhãn số).
+  - Nới rộng khoảng thở giữa thẻ thống kê, tiêu đề `Quick filters`, 3 viên lọc và danh sách bài bên dưới cho bố cục cân đối hơn.
+  - Đẩy chip duyệt **`History`** xuống vị trí cuối cùng của dải chế độ duyệt (ngay sau `Years`).
+- **Kiểm chứng:** 167/167 unit test đạt (thêm test `liveSessionSnapshot` kiểm tra đồng bộ thời gian nghe trực tiếp & reset liền mạch sau khi commit trong `PlayHistoryAndStatsTest`), `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh trực tiếp trên thiết bị thật (chip `History` sau `Years`, thẻ thống kê gradient không viền, đồng hồ `Listening time` nhảy thực tế `0:00 → 0:05` đồng bộ khi phát nhạc, 0 lỗi `AndroidRuntime`, APK release `3.38 MB`).
+
 ## v1.8.3 (2026-12-20)
 - **Sao lưu & Khôi phục JSON 100% offline (`M13 / T-38` — hoàn tất toàn bộ `M13`):**
   - Thêm bộ mã hoá/giải mã JSON RFC 8259 thuần Kotlin (`MinimalJson`, `BackupPayloadCodec`) không thêm dependency ngoài, khóa mọi tham chiếu bài hát theo `stableKey` (hỗ trợ cả bài ảo `.cue`), có `schemaVersion = 1`, bỏ qua trường lạ cho tương thích tiến và **tuyệt đối không ghi bất kỳ thông tin thiết bị nào** vào tệp sao lưu.

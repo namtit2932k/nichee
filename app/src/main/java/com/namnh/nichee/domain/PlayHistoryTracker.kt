@@ -14,6 +14,22 @@ sealed interface PlayCommitEvent {
 }
 
 /**
+ * Lightweight live snapshot of uncommitted listening time for the currently active track so
+ * the History screen's Listening Time counter ticks in real-time sync with Now Playing.
+ */
+data class LiveListeningSession(
+    val isPlaying: Boolean = false,
+    val uncommittedBaseMs: Long = 0L,
+    val startedAtElapsedMs: Long = 0L,
+) {
+    fun currentUncommittedMs(nowElapsedMs: Long): Long {
+        val base = uncommittedBaseMs.coerceAtLeast(0L)
+        if (!isPlaying) return base
+        return base + (nowElapsedMs - startedAtElapsedMs).coerceAtLeast(0L)
+    }
+}
+
+/**
  * Pure-Kotlin state machine tracking actual elapsed playback time for the active track.
  *
  * Qualification rule: a track is counted as played once real accumulated playback time reaches
@@ -95,6 +111,20 @@ class PlayHistoryTracker {
         val total = totalAccumulatedMs(nowElapsedMs)
         val threshold = qualificationThresholdMs(activeDurationMs)
         return (threshold - total).coerceAtLeast(0L)
+    }
+
+    /**
+     * Captures the live uncommitted listening delta for UI synchronization without mutating state.
+     */
+    fun liveSessionSnapshot(nowElapsedMs: Long): LiveListeningSession {
+        if (activeStableKey == null) return LiveListeningSession()
+        val isPlaying = playingSinceElapsedMs != null
+        val uncommitted = (totalAccumulatedMs(nowElapsedMs) - committedPlayedMs).coerceAtLeast(0L)
+        return LiveListeningSession(
+            isPlaying = isPlaying,
+            uncommittedBaseMs = uncommitted,
+            startedAtElapsedMs = if (isPlaying) nowElapsedMs else 0L,
+        )
     }
 
     private fun flushCurrent(nowElapsedMs: Long, nowWallMs: Long): PlayCommitEvent? {

@@ -1,11 +1,10 @@
 package com.namnh.nichee.feature.browser
 
+import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -37,25 +35,32 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.namnh.nichee.R
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.HistoryTab
 import com.namnh.nichee.domain.ListeningStatsSummary
+import com.namnh.nichee.domain.LiveListeningSession
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun HistoryHeaderPanel(
@@ -63,46 +68,31 @@ fun HistoryHeaderPanel(
     activeTab: HistoryTab,
     onSelectTab: (HistoryTab) -> Unit,
     onRequestClearHistory: () -> Unit,
+    liveListeningSessionFlow: StateFlow<LiveListeningSession> = DEFAULT_LIVE_SESSION_FLOW,
+    inFlightListeningDeltaFlow: StateFlow<Long> = DEFAULT_IN_FLIGHT_FLOW,
     modifier: Modifier = Modifier,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val primary = MaterialTheme.colorScheme.primary
-    val surface = MaterialTheme.colorScheme.surface
-    val cardBorder = if (isDark) {
-        primary.copy(alpha = 0.16f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant
-    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 10.dp),
+            .padding(top = 10.dp, bottom = 16.dp),
     ) {
-        // 1. Celebratory vinyl hero card ("Your listening journey")
-        HistoryJourneyHeroCard(
-            isDark = isDark,
-            primary = primary,
-            surface = surface,
-            borderColor = cardBorder,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // 2. Three-column offline stats card with icon accents and hairline dividers
+        // 1. Borderless warm-gradient 3-column stats card with live Now Playing listening-time sync
         HistoryStatsRowCard(
             stats = stats,
             isDark = isDark,
             primary = primary,
-            surface = surface,
-            borderColor = cardBorder,
+            liveListeningSessionFlow = liveListeningSessionFlow,
+            inFlightListeningDeltaFlow = inFlightListeningDeltaFlow,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
-        // 3. Quick filters header (+ unobtrusive clear-history action) + solid-accent pill strip
+        // 2. Quick filters header (+ unobtrusive clear-history action)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -130,8 +120,9 @@ fun HistoryHeaderPanel(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
+        // 3. Solid-accent pill filter bar
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -150,211 +141,136 @@ fun HistoryHeaderPanel(
 }
 
 @Composable
-private fun HistoryJourneyHeroCard(
+private fun HistoryStatsRowCard(
+    stats: ListeningStatsSummary,
     isDark: Boolean,
     primary: Color,
-    surface: Color,
-    borderColor: Color,
+    liveListeningSessionFlow: StateFlow<LiveListeningSession>,
+    inFlightListeningDeltaFlow: StateFlow<Long>,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(20.dp)
-    val baseStart = if (isDark) Color(0xFF150E0B) else surface
-    val baseEnd = if (isDark) Color(0xFF23130B) else primary.copy(alpha = 0.08f)
+    val shape = RoundedCornerShape(18.dp)
+    val gradientBrush = if (isDark) {
+        // Warm ember-to-obsidian gradient with soft top-center glow matching the reference mood
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF28160F),
+                Color(0xFF1F120D),
+                Color(0xFF140D0B),
+            ),
+            start = Offset(180f, 0f),
+            end = Offset(720f, 260f),
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                primary.copy(alpha = 0.14f),
+                primary.copy(alpha = 0.06f),
+                MaterialTheme.colorScheme.surfaceVariant,
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(720f, 240f),
+        )
+    }
+    val ambientGlowBrush = Brush.radialGradient(
+        colors = listOf(
+            primary.copy(alpha = if (isDark) 0.18f else 0.10f),
+            Color.Transparent,
+        ),
+        center = Offset(340f, 36f),
+        radius = 440f,
+    )
+    val dividerColor = if (isDark) {
+        Color.White.copy(alpha = 0.09f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(138.dp)
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(baseStart, baseEnd),
-                    start = Offset.Zero,
-                    end = Offset(900f, 320f),
-                ),
-            )
-            .border(1.dp, borderColor, shape),
+            .background(gradientBrush)
+            .background(ambientGlowBrush),
     ) {
-        // Pure-Canvas glowing vinyl disc artwork peeking off the right edge (0 KB asset footprint)
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val discRadius = size.height * 0.72f
-            val center = Offset(x = size.width * 0.84f, y = size.height * 0.52f)
-
-            // Warm ambient glow behind the left rim of the vinyl
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        primary.copy(alpha = if (isDark) 0.50f else 0.28f),
-                        primary.copy(alpha = if (isDark) 0.14f else 0.08f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(center.x - discRadius * 0.42f, center.y - discRadius * 0.12f),
-                    radius = discRadius * 1.15f,
-                ),
-                radius = discRadius * 1.15f,
-                center = Offset(center.x - discRadius * 0.42f, center.y - discRadius * 0.12f),
-            )
-
-            // Outer vinyl disc body
-            val vinylDark = if (isDark) Color(0xFF0A0807) else Color(0xFF1E1A18)
-            val vinylMid = if (isDark) Color(0xFF1D1714) else Color(0xFF332A25)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(vinylMid, vinylDark, Color(0xFF050404)),
-                    center = center,
-                    radius = discRadius,
-                ),
-                radius = discRadius,
-                center = center,
-            )
-
-            // Diagonal warm specular sheen across the grooves
-            drawCircle(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = if (isDark) 0.13f else 0.18f),
-                        primary.copy(alpha = if (isDark) 0.22f else 0.20f),
-                        Color.Transparent,
-                    ),
-                    start = Offset(center.x - discRadius, center.y - discRadius * 0.8f),
-                    end = Offset(center.x + discRadius * 0.7f, center.y + discRadius),
-                ),
-                radius = discRadius,
-                center = center,
-            )
-
-            // Subtle concentric vinyl grooves
-            val grooveSteps = 8
-            for (i in 1..grooveSteps) {
-                val frac = 0.36f + (i.toFloat() / grooveSteps) * 0.58f
-                val alpha = if (i % 2 == 0) 0.12f else 0.06f
-                drawCircle(
-                    color = Color.White.copy(alpha = alpha),
-                    radius = discRadius * frac,
-                    center = center,
-                    style = Stroke(width = 0.85.dp.toPx()),
-                )
-            }
-
-            // Outer warm highlight rim
-            drawCircle(
-                color = primary.copy(alpha = if (isDark) 0.35f else 0.25f),
-                radius = discRadius,
-                center = center,
-                style = Stroke(width = 1.2.dp.toPx()),
-            )
-
-            // Center vinyl label + spindle hole
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        primary.copy(alpha = 0.85f),
-                        primary.copy(alpha = 0.35f),
-                    ),
-                    center = center,
-                    radius = discRadius * 0.27f,
-                ),
-                radius = discRadius * 0.27f,
-                center = center,
-            )
-            drawCircle(
-                color = vinylDark,
-                radius = discRadius * 0.065f,
-                center = center,
-            )
-        }
-
-        // Left-side text column
-        Column(
+        Row(
             modifier = Modifier
-                .fillMaxWidth(0.64f)
-                .align(Alignment.CenterStart)
-                .padding(start = 18.dp, top = 16.dp, bottom = 16.dp, end = 8.dp),
-            verticalArrangement = Arrangement.Center,
+                .fillMaxWidth()
+                .padding(vertical = 18.dp, horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.history_hero_title),
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 27.sp,
-                ),
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            StatMetricColumn(
+                icon = Icons.Rounded.PlayArrow,
+                value = stats.totalPlays.toString(),
+                label = stringResource(R.string.history_stats_plays),
+                iconTint = primary,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.history_hero_subtitle),
-                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(42.dp)
+                    .background(dividerColor),
+            )
+            StatMetricColumn(
+                icon = Icons.Rounded.GraphicEq,
+                value = stats.uniqueTracksPlayed.toString(),
+                label = stringResource(R.string.history_stats_tracks),
+                iconTint = primary,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(42.dp)
+                    .background(dividerColor),
+            )
+            LiveListeningTimeColumn(
+                persistedListeningMs = stats.totalListeningMs,
+                liveListeningSessionFlow = liveListeningSessionFlow,
+                inFlightListeningDeltaFlow = inFlightListeningDeltaFlow,
+                iconTint = primary,
+                modifier = Modifier.weight(1.15f),
             )
         }
     }
 }
 
+/**
+ * Isolated composable collecting the live playback session so ticking once per second while
+ * Now Playing is active recomposes ONLY this text node (zero recompositions on track rows).
+ */
 @Composable
-private fun HistoryStatsRowCard(
-    stats: ListeningStatsSummary,
-    isDark: Boolean,
-    primary: Color,
-    surface: Color,
-    borderColor: Color,
+private fun LiveListeningTimeColumn(
+    persistedListeningMs: Long,
+    liveListeningSessionFlow: StateFlow<LiveListeningSession>,
+    inFlightListeningDeltaFlow: StateFlow<Long>,
+    iconTint: Color,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    val cardBg = if (isDark) Color(0xFF1A120E) else surface
-    val dividerColor = if (isDark) {
-        Color.White.copy(alpha = 0.09f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant
+    val liveSession by liveListeningSessionFlow.collectAsStateWithLifecycle()
+    val inFlightMs by inFlightListeningDeltaFlow.collectAsStateWithLifecycle()
+    var nowElapsedMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+
+    LaunchedEffect(liveSession.isPlaying, liveSession.startedAtElapsedMs, persistedListeningMs, inFlightMs) {
+        nowElapsedMs = SystemClock.elapsedRealtime()
+        if (!liveSession.isPlaying) return@LaunchedEffect
+        while (true) {
+            val currentTotal = persistedListeningMs + inFlightMs + liveSession.currentUncommittedMs(nowElapsedMs)
+            val delayToNextSec = (1_000L - (currentTotal % 1_000L)).coerceIn(100L, 1_000L)
+            delay(delayToNextSec)
+            nowElapsedMs = SystemClock.elapsedRealtime()
+        }
     }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(cardBg)
-            .border(1.dp, borderColor, shape)
-            .padding(vertical = 14.dp, horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StatMetricColumn(
-            icon = Icons.Rounded.PlayArrow,
-            value = stats.totalPlays.toString(),
-            label = stringResource(R.string.history_stats_plays),
-            iconTint = primary,
-            modifier = Modifier.weight(1f),
-        )
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(42.dp)
-                .background(dividerColor),
-        )
-        StatMetricColumn(
-            icon = Icons.Rounded.GraphicEq,
-            value = stats.uniqueTracksPlayed.toString(),
-            label = stringResource(R.string.history_stats_tracks),
-            iconTint = primary,
-            modifier = Modifier.weight(1f),
-        )
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(42.dp)
-                .background(dividerColor),
-        )
-        StatMetricColumn(
-            icon = Icons.Rounded.Schedule,
-            value = AudioTextFormatter.formatDuration(stats.totalListeningMs),
-            label = stringResource(R.string.history_stats_time),
-            iconTint = primary,
-            modifier = Modifier.weight(1.15f),
-        )
-    }
+    val liveTotalMs = persistedListeningMs + inFlightMs + liveSession.currentUncommittedMs(nowElapsedMs)
+    StatMetricColumn(
+        icon = Icons.Rounded.Schedule,
+        value = AudioTextFormatter.formatDuration(liveTotalMs),
+        label = stringResource(R.string.history_stats_time),
+        iconTint = iconTint,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -368,7 +284,7 @@ private fun StatMetricColumn(
     Column(
         modifier = modifier.padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
             imageVector = icon,
@@ -494,3 +410,8 @@ private val HISTORY_TAB_ITEMS = listOf(
     HistoryTabChipSpec(HistoryTab.MOST_PLAYED, R.string.history_tab_most_played, Icons.Rounded.BarChart),
     HistoryTabChipSpec(HistoryTab.RECENTLY_ADDED, R.string.history_tab_recently_added, Icons.Rounded.Add),
 )
+
+private val DEFAULT_LIVE_SESSION_FLOW: StateFlow<LiveListeningSession> =
+    MutableStateFlow(LiveListeningSession())
+
+private val DEFAULT_IN_FLIGHT_FLOW: StateFlow<Long> = MutableStateFlow(0L)
