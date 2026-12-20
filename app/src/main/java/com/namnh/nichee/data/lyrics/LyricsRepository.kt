@@ -41,6 +41,18 @@ data class LyricsCandidate(
     val rawContent: String,
 )
 
+internal sealed interface HttpFetchResult {
+    data class Success(val body: String) : HttpFetchResult
+    data object NotFound : HttpFetchResult
+    data object NetworkError : HttpFetchResult
+}
+
+internal sealed interface OnlineLyricsResult {
+    data class Found(val document: LyricsDocument) : OnlineLyricsResult
+    data object NotFound : OnlineLyricsResult
+    data object NetworkError : OnlineLyricsResult
+}
+
 /**
  * Offline-first lyrics repository:
  * 1. Room offline cache (`lyrics` table)
@@ -48,12 +60,31 @@ data class LyricsCandidate(
  * 3. Embedded FLAC Vorbis comments (`SYNCEDLYRICS` / `LYRICS` / `UNSYNCEDLYRICS`)
  * 4. Optional online lookup (LRCLIB primary + optional NetEase YRC for word-level sync), cached in Room.
  */
-class LyricsRepository(
-    private val context: Context,
+class LyricsRepository internal constructor(
     private val lyricsDao: LyricsDao,
-    private val preferences: LibraryPreferences,
+    private val readLocalLrc: (Track) -> String?,
+    private val readEmbeddedFlac: (Track) -> String?,
+    private val isOnlineEnabled: suspend () -> Boolean,
+    private val isNetEaseEnabled: suspend () -> Boolean,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val httpGet: (String, Map<String, String>) -> HttpFetchResult = ::defaultHttpGet,
+    private val lrcLibLookupOverride: ((Track) -> OnlineLyricsResult)? = null,
+    private val netEaseLookupOverride: ((Track) -> OnlineLyricsResult)? = null,
 ) {
+    constructor(
+        context: Context,
+        lyricsDao: LyricsDao,
+        preferences: LibraryPreferences,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ) : this(
+        lyricsDao = lyricsDao,
+        readLocalLrc = { track -> readLocalSidecarLrc(context, track) },
+        readEmbeddedFlac = { track -> readEmbeddedFlacLyrics(context, track) },
+        isOnlineEnabled = { preferences.onlineLyricsEnabled.first() },
+        isNetEaseEnabled = { preferences.neteaseLyricsEnabled.first() },
+        ioDispatcher = ioDispatcher,
+    )
+
     private val negativeLookupIds = Collections.synchronizedSet(HashSet<Long>())
 
     suspend fun loadLyrics(
@@ -75,7 +106,7 @@ class LyricsRepository(
 
         // 2. Sidecar .lrc next to audio file (100% offline, read-only)
         coroutineContext.ensureActive()
-        readLocalSidecarLrc(track)?.let { raw ->
+        readLocalLrc(track)?.let { raw ->
             LyricsParser.parse(raw, "Local .lrc")?.let { doc ->
                 saveToCache(track.id, doc)
                 return@withContext doc
@@ -84,7 +115,7 @@ class LyricsRepository(
 
         // 3. Embedded FLAC lyrics tag (100% offline, read-only)
         coroutineContext.ensureActive()
-        readEmbeddedFlacLyrics(track)?.let { raw ->
+        readEmbeddedFlac(track)?.let { raw ->
             LyricsParser.parse(raw, "Tag FLAC")?.let { doc ->
                 saveToCache(track.id, doc)
                 return@withContext doc
@@ -92,31 +123,40 @@ class LyricsRepository(
         }
 
         // 4. Online lookup (strictly gated by user preference)
-        val onlineEnabled = preferences.onlineLyricsEnabled.first()
-        if (!onlineEnabled) return@withContext null
+        if (!isOnlineEnabled()) return@withContext null
 
-        val neteaseEnabled = preferences.neteaseLyricsEnabled.first()
+        val neteaseEnabled = isNetEaseEnabled()
         var bestDoc: LyricsDocument? = null
+        var hadNetworkError = false
 
         // 4a. LRCLIB exact match, then fuzzy search with cleaned edition title
         coroutineContext.ensureActive()
-        bestDoc = fetchFromLrcLib(track)
+        when (val lrcResult = lrcLibLookupOverride?.invoke(track) ?: fetchFromLrcLib(track)) {
+            is OnlineLyricsResult.Found -> bestDoc = lrcResult.document
+            OnlineLyricsResult.NetworkError -> hadNetworkError = true
+            OnlineLyricsResult.NotFound -> Unit
+        }
 
         // 4b. NetEase YRC upgrade/fallback (if enabled and we don't yet have WORD_SYNCED)
         if (neteaseEnabled && bestDoc?.tier != LyricsSyncTier.WORD_SYNCED) {
             coroutineContext.ensureActive()
-            val neteaseDoc = fetchFromNetEase(track)
-            if (neteaseDoc != null) {
-                if (bestDoc == null || neteaseDoc.tier.ordinal < bestDoc.tier.ordinal) {
-                    bestDoc = neteaseDoc
+            when (val neteaseResult = netEaseLookupOverride?.invoke(track) ?: fetchFromNetEase(track)) {
+                is OnlineLyricsResult.Found -> {
+                    val neteaseDoc = neteaseResult.document
+                    if (bestDoc == null || neteaseDoc.tier.ordinal < bestDoc.tier.ordinal) {
+                        bestDoc = neteaseDoc
+                    }
                 }
+                OnlineLyricsResult.NetworkError -> hadNetworkError = true
+                OnlineLyricsResult.NotFound -> Unit
             }
         }
 
         coroutineContext.ensureActive()
         if (bestDoc != null) {
             saveToCache(track.id, bestDoc)
-        } else {
+        } else if (!hadNetworkError) {
+            // Only cache definitive server-side misses; transient network/timeout failures must stay retryable.
             negativeLookupIds.add(track.id)
         }
         bestDoc
@@ -125,11 +165,11 @@ class LyricsRepository(
     suspend fun searchManual(query: String): List<LyricsCandidate> = withContext(ioDispatcher) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
-        if (!preferences.onlineLyricsEnabled.first()) return@withContext emptyList()
+        if (!isOnlineEnabled()) return@withContext emptyList()
 
         val results = ArrayList<LyricsCandidate>()
         results.addAll(searchLrcLibCandidates(trimmed))
-        if (preferences.neteaseLyricsEnabled.first()) {
+        if (isNetEaseEnabled()) {
             results.addAll(searchNetEaseCandidates(trimmed))
         }
         results.sortedBy { it.tier.ordinal }
@@ -155,47 +195,11 @@ class LyricsRepository(
         )
     }
 
-    private fun readLocalSidecarLrc(track: Track): String? {
-        val baseName = track.fileName.substringBeforeLast('.')
-        if (baseName.isBlank()) return null
-        val targetName = "$baseName.lrc"
-
-        return runCatching {
-            val filesUri = MediaStore.Files.getContentUri("external")
-            val projection = arrayOf(MediaStore.Files.FileColumns._ID)
-            val (selection, args) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val relWithSlash = track.relativeFolderPath.trimEnd('/') + "/"
-                "${MediaStore.Files.FileColumns.DISPLAY_NAME} = ? AND ${MediaStore.Files.FileColumns.RELATIVE_PATH} = ?" to
-                    arrayOf(targetName, relWithSlash)
-            } else {
-                "${MediaStore.Files.FileColumns.DISPLAY_NAME} = ?" to arrayOf(targetName)
-            }
-
-            context.contentResolver.query(filesUri, projection, selection, args, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val id = cursor.getLong(0)
-                    val lrcUri = ContentUris.withAppendedId(filesUri, id)
-                    context.contentResolver.openInputStream(lrcUri)?.bufferedReader()?.use { it.readText() }
-                } else {
-                    null
-                }
-            }
-        }.getOrNull()?.takeIf { it.isNotBlank() }
-    }
-
-    private fun readEmbeddedFlacLyrics(track: Track): String? {
-        if (!track.formatLabel.equals("FLAC", ignoreCase = true)) return null
-        return runCatching {
-            context.contentResolver.openInputStream(Uri.parse(track.contentUri))?.use { raw ->
-                FlacHeaderParser.parse(BufferedInputStream(raw, 8192), track.sizeBytes)?.embeddedLyrics
-            }
-        }.getOrNull()?.takeIf { it.isNotBlank() }
-    }
-
-    private fun fetchFromLrcLib(track: Track): LyricsDocument? {
+    private fun fetchFromLrcLib(track: Track): OnlineLyricsResult {
         val durationSec = (track.durationMs / 1000L).toInt()
         val artist = track.effectiveArtist.ifBlank { track.artist }
         val cleanTitle = LyricsParser.cleanTrackTitleForSearch(track.title)
+        var hadNetworkError = false
 
         // Attempt 1: exact /api/get
         val exactParams = buildString {
@@ -204,17 +208,36 @@ class LyricsRepository(
             if (track.album.isNotBlank()) append("&album_name=").append(encode(track.album))
             if (durationSec > 0) append("&duration=").append(durationSec)
         }
-        httpGetJsonObject("$LRCLIB_BASE/api/get?$exactParams")?.let { obj ->
-            parseLrcLibJsonObject(obj)?.let { return it }
+        when (val exactResult = httpGet("$LRCLIB_BASE/api/get?$exactParams", emptyMap())) {
+            is HttpFetchResult.Success -> {
+                runCatching { JSONObject(exactResult.body) }.getOrNull()?.let { obj ->
+                    parseLrcLibJsonObject(obj)?.let { return OnlineLyricsResult.Found(it) }
+                }
+            }
+            HttpFetchResult.NetworkError -> hadNetworkError = true
+            HttpFetchResult.NotFound -> Unit
         }
 
-        // Attempt 2: fuzzy /api/search with cleaned title (handles Remastered / Steven Wilson Remix tags)
+        // Attempt 2: fuzzy /api/search with cleaned title (handles Remastered / Remix tags)
         val searchParams = buildString {
             append("track_name=").append(encode(cleanTitle))
             if (artist.isNotBlank()) append("&artist_name=").append(encode(artist))
         }
-        val array = httpGetJsonArray("$LRCLIB_BASE/api/search?$searchParams") ?: return null
-        return pickBestLrcLibFromArray(array, durationSec)
+        return when (val searchResult = httpGet("$LRCLIB_BASE/api/search?$searchParams", emptyMap())) {
+            is HttpFetchResult.Success -> {
+                val array = runCatching { JSONArray(searchResult.body) }.getOrNull()
+                val best = array?.let { pickBestLrcLibFromArray(it, durationSec) }
+                when {
+                    best != null -> OnlineLyricsResult.Found(best)
+                    hadNetworkError -> OnlineLyricsResult.NetworkError
+                    else -> OnlineLyricsResult.NotFound
+                }
+            }
+            HttpFetchResult.NetworkError -> OnlineLyricsResult.NetworkError
+            HttpFetchResult.NotFound -> {
+                if (hadNetworkError) OnlineLyricsResult.NetworkError else OnlineLyricsResult.NotFound
+            }
+        }
     }
 
     private fun searchLrcLibCandidates(query: String): List<LyricsCandidate> {
@@ -274,19 +297,27 @@ class LyricsRepository(
         return bestDoc
     }
 
-    private fun fetchFromNetEase(track: Track): LyricsDocument? {
+    private fun fetchFromNetEase(track: Track): OnlineLyricsResult {
         val cleanTitle = LyricsParser.cleanTrackTitleForSearch(track.title)
         val artist = track.effectiveArtist.ifBlank { track.artist }
         val query = listOf(artist, cleanTitle).filter { it.isNotBlank() }.joinToString(" ")
         val targetDurationSec = (track.durationMs / 1000L).toInt()
 
-        val searchJson = httpGetJsonObject(
+        val searchResult = httpGet(
             "https://music.163.com/api/search/get/web?s=${encode(query)}&type=1&limit=5",
-            extraHeaders = NETEASE_HEADERS,
-        ) ?: return null
-        val songs = searchJson.optJSONObject("result")?.optJSONArray("songs") ?: return null
+            NETEASE_HEADERS,
+        )
+        val searchJson = when (searchResult) {
+            is HttpFetchResult.Success -> runCatching { JSONObject(searchResult.body) }.getOrNull()
+                ?: return OnlineLyricsResult.NotFound
+            HttpFetchResult.NetworkError -> return OnlineLyricsResult.NetworkError
+            HttpFetchResult.NotFound -> return OnlineLyricsResult.NotFound
+        }
+        val songs = searchJson.optJSONObject("result")?.optJSONArray("songs")
+            ?: return OnlineLyricsResult.NotFound
 
         var bestDoc: LyricsDocument? = null
+        var hadNetworkError = false
         for (i in 0 until minOf(songs.length(), 3)) {
             val song = songs.optJSONObject(i) ?: continue
             val songId = song.optLong("id", 0L)
@@ -294,13 +325,23 @@ class LyricsRepository(
             val durSec = (song.optLong("duration", 0L) / 1000L).toInt()
             if (targetDurationSec > 0 && durSec > 0 && abs(durSec - targetDurationSec) > 8) continue
 
-            val doc = fetchNetEaseLyricsById(songId) ?: continue
-            if (doc.tier == LyricsSyncTier.WORD_SYNCED) return doc
-            if (bestDoc == null || doc.tier.ordinal < bestDoc.tier.ordinal) {
-                bestDoc = doc
+            when (val lyricResult = fetchNetEaseLyricsById(songId)) {
+                is OnlineLyricsResult.Found -> {
+                    val doc = lyricResult.document
+                    if (doc.tier == LyricsSyncTier.WORD_SYNCED) return OnlineLyricsResult.Found(doc)
+                    if (bestDoc == null || doc.tier.ordinal < bestDoc.tier.ordinal) {
+                        bestDoc = doc
+                    }
+                }
+                OnlineLyricsResult.NetworkError -> hadNetworkError = true
+                OnlineLyricsResult.NotFound -> Unit
             }
         }
-        return bestDoc
+        return when {
+            bestDoc != null -> OnlineLyricsResult.Found(bestDoc)
+            hadNetworkError -> OnlineLyricsResult.NetworkError
+            else -> OnlineLyricsResult.NotFound
+        }
     }
 
     private fun searchNetEaseCandidates(query: String): List<LyricsCandidate> {
@@ -314,7 +355,7 @@ class LyricsRepository(
             val song = songs.optJSONObject(i) ?: continue
             val songId = song.optLong("id", 0L)
             if (songId <= 0L) continue
-            val doc = fetchNetEaseLyricsById(songId) ?: continue
+            val doc = (fetchNetEaseLyricsById(songId) as? OnlineLyricsResult.Found)?.document ?: continue
             val artists = song.optJSONArray("artists")
             val artistName = artists?.optJSONObject(0)?.optString("name").orEmpty()
             val albumName = song.optJSONObject("album")?.optString("name").orEmpty()
@@ -334,75 +375,40 @@ class LyricsRepository(
         return out
     }
 
-    private fun fetchNetEaseLyricsById(songId: Long): LyricsDocument? {
-        val json = httpGetJsonObject(
+    private fun fetchNetEaseLyricsById(songId: Long): OnlineLyricsResult {
+        val fetchResult = httpGet(
             "https://music.163.com/api/song/lyric?os=pc&id=$songId&lv=-1&kv=-1&tv=-1&yv=-1",
-            extraHeaders = NETEASE_HEADERS,
-        ) ?: return null
+            NETEASE_HEADERS,
+        )
+        val json = when (fetchResult) {
+            is HttpFetchResult.Success -> runCatching { JSONObject(fetchResult.body) }.getOrNull()
+                ?: return OnlineLyricsResult.NotFound
+            HttpFetchResult.NetworkError -> return OnlineLyricsResult.NetworkError
+            HttpFetchResult.NotFound -> return OnlineLyricsResult.NotFound
+        }
 
         val yrc = json.optJSONObject("yrc")?.optString("lyric")?.takeIf { it.isNotBlank() }
         if (yrc != null) {
-            LyricsParser.parse(yrc, "NetEase YRC")?.let { return it }
+            LyricsParser.parse(yrc, "NetEase YRC")?.let { return OnlineLyricsResult.Found(it) }
         }
         val lrc = json.optJSONObject("lrc")?.optString("lyric")?.takeIf { it.isNotBlank() }
         if (lrc != null) {
-            LyricsParser.parse(lrc, "NetEase LRC")?.let { return it }
+            LyricsParser.parse(lrc, "NetEase LRC")?.let { return OnlineLyricsResult.Found(it) }
         }
-        return null
-    }
-
-    private fun httpGetString(
-        urlStr: String,
-        extraHeaders: Map<String, String> = emptyMap(),
-    ): String? {
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 6_000
-                readTimeout = 8_000
-                setRequestProperty("User-Agent", USER_AGENT)
-                setRequestProperty("Accept", "application/json")
-                extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
-            }
-            if (conn.responseCode in 200..299) {
-                conn.inputStream.use { readBoundedUtf8(it, MAX_HTTP_RESPONSE_BYTES) }
-            } else {
-                conn.errorStream?.close()
-                null
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "HTTP lyrics fetch failed: ${e.message}")
-            null
-        } finally {
-            conn?.disconnect()
-        }
-    }
-
-    private fun readBoundedUtf8(stream: java.io.InputStream, maxBytes: Int): String {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(4096)
-        var total = 0
-        while (total < maxBytes) {
-            val read = stream.read(buf, 0, minOf(buf.size, maxBytes - total))
-            if (read <= 0) break
-            out.write(buf, 0, read)
-            total += read
-        }
-        return out.toString("UTF-8")
+        return OnlineLyricsResult.NotFound
     }
 
     private fun httpGetJsonObject(
         urlStr: String,
         extraHeaders: Map<String, String> = emptyMap(),
-    ): JSONObject? = httpGetString(urlStr, extraHeaders)?.let {
+    ): JSONObject? = (httpGet(urlStr, extraHeaders) as? HttpFetchResult.Success)?.body?.let {
         runCatching { JSONObject(it) }.getOrNull()
     }
 
     private fun httpGetJsonArray(
         urlStr: String,
         extraHeaders: Map<String, String> = emptyMap(),
-    ): JSONArray? = httpGetString(urlStr, extraHeaders)?.let {
+    ): JSONArray? = (httpGet(urlStr, extraHeaders) as? HttpFetchResult.Success)?.body?.let {
         runCatching { JSONArray(it) }.getOrNull()
     }
 
@@ -416,5 +422,90 @@ class LyricsRepository(
         private val NETEASE_HEADERS = mapOf(
             "Referer" to "https://music.163.com/",
         )
+
+        internal fun classifyHttpErrorCode(responseCode: Int): HttpFetchResult = when {
+            responseCode == 408 || responseCode == 429 || responseCode >= 500 -> HttpFetchResult.NetworkError
+            else -> HttpFetchResult.NotFound
+        }
+
+        private fun defaultHttpGet(
+            urlStr: String,
+            extraHeaders: Map<String, String> = emptyMap(),
+        ): HttpFetchResult {
+            var conn: HttpURLConnection? = null
+            return try {
+                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 6_000
+                    readTimeout = 8_000
+                    setRequestProperty("User-Agent", USER_AGENT)
+                    setRequestProperty("Accept", "application/json")
+                    extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
+                }
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    val body = conn.inputStream.use { readBoundedUtf8(it, MAX_HTTP_RESPONSE_BYTES) }
+                    HttpFetchResult.Success(body)
+                } else {
+                    conn.errorStream?.close()
+                    classifyHttpErrorCode(code)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "HTTP lyrics fetch failed: ${e.message}")
+                HttpFetchResult.NetworkError
+            } finally {
+                conn?.disconnect()
+            }
+        }
+
+        private fun readBoundedUtf8(stream: java.io.InputStream, maxBytes: Int): String {
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(4096)
+            var total = 0
+            while (total < maxBytes) {
+                val read = stream.read(buf, 0, minOf(buf.size, maxBytes - total))
+                if (read <= 0) break
+                out.write(buf, 0, read)
+                total += read
+            }
+            return out.toString("UTF-8")
+        }
+
+        private fun readLocalSidecarLrc(context: Context, track: Track): String? {
+            val baseName = track.fileName.substringBeforeLast('.')
+            if (baseName.isBlank()) return null
+            val targetName = "$baseName.lrc"
+
+            return runCatching {
+                val filesUri = MediaStore.Files.getContentUri("external")
+                val projection = arrayOf(MediaStore.Files.FileColumns._ID)
+                val (selection, args) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val relWithSlash = track.relativeFolderPath.trimEnd('/') + "/"
+                    "${MediaStore.Files.FileColumns.DISPLAY_NAME} = ? AND ${MediaStore.Files.FileColumns.RELATIVE_PATH} = ?" to
+                        arrayOf(targetName, relWithSlash)
+                } else {
+                    "${MediaStore.Files.FileColumns.DISPLAY_NAME} = ?" to arrayOf(targetName)
+                }
+
+                context.contentResolver.query(filesUri, projection, selection, args, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val id = cursor.getLong(0)
+                        val lrcUri = ContentUris.withAppendedId(filesUri, id)
+                        context.contentResolver.openInputStream(lrcUri)?.bufferedReader()?.use { it.readText() }
+                    } else {
+                        null
+                    }
+                }
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
+
+        private fun readEmbeddedFlacLyrics(context: Context, track: Track): String? {
+            if (!track.formatLabel.equals("FLAC", ignoreCase = true)) return null
+            return runCatching {
+                context.contentResolver.openInputStream(Uri.parse(track.contentUri))?.use { raw ->
+                    FlacHeaderParser.parse(BufferedInputStream(raw, 8192), track.sizeBytes)?.embeddedLyrics
+                }
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
     }
 }
