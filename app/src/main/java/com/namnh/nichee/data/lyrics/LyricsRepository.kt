@@ -509,6 +509,7 @@ class LyricsRepository internal constructor(
         }
 
         private fun readEmbeddedFlacLyrics(context: Context, track: Track): String? {
+            if (track.isCueTrack) return null
             if (!track.formatLabel.equals("FLAC", ignoreCase = true)) return null
             return runCatching {
                 context.contentResolver.openInputStream(Uri.parse(track.contentUri))?.use { raw ->

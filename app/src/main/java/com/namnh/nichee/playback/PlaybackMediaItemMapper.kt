@@ -47,10 +47,24 @@ object PlaybackMediaItemMapper {
             metadataBuilder.setDurationMs(track.durationMs)
         }
 
-        return MediaItem.Builder()
+        val builder = MediaItem.Builder()
             .setMediaId(track.id.toString())
             .setUri(Uri.parse(track.contentUri))
             .setMediaMetadata(metadataBuilder.build())
-            .build()
+
+        if (track.isCueTrack) {
+            val clipping = MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(track.clipStartMs.coerceAtLeast(0L))
+                .apply {
+                    if (track.clipEndMs > track.clipStartMs) {
+                        setEndPositionMs(track.clipEndMs)
+                    }
+                }
+                .setRelativeToDefaultPosition(false)
+                .build()
+            builder.setClippingConfiguration(clipping)
+        }
+
+        return builder.build()
     }
 }

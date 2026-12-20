@@ -16,6 +16,29 @@ object PathNormalizer {
         return combined.lowercase(Locale.ROOT)
     }
 
+    /**
+     * Builds a deterministic stable key for a virtual track sliced from a single-file album via CUE.
+     */
+    fun buildCueTrackStableKey(
+        relativeFolderPath: String,
+        fileName: String,
+        cueTrackNumber: Int,
+    ): String {
+        val base = buildTrackStableKey(relativeFolderPath, fileName)
+        val safeNum = cueTrackNumber.coerceIn(1, 999)
+        return "$base#cue:%02d".format(Locale.ROOT, safeNum)
+    }
+
+    /**
+     * Builds a deterministic negative Track.id for a virtual CUE track so it never collides
+     * with positive Android MediaStore `_ID` values.
+     */
+    fun buildCueVirtualTrackId(sourceMediaId: Long, cueTrackNumber: Int): Long {
+        val safeSource = sourceMediaId.coerceAtLeast(1L)
+        val safeNum = cueTrackNumber.coerceIn(1, 999)
+        return -(safeSource * 1_000L + safeNum)
+    }
+
     private val SUPPORTED_EXTENSIONS = setOf(
         "flac", "mp3", "m4a", "mp4", "ogg", "oga", "opus", "wav", "aac", "alac", "wma",
     )

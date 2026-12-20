@@ -22,18 +22,22 @@ data class AudioTechnicalMetadata(
     val replayGainAlbumDb: Float? = null,
     val replayGainTrackPeak: Float? = null,
     val replayGainAlbumPeak: Float? = null,
+    val embeddedCueSheetText: String? = null,
+    val binaryCueTrackOffsetsMs: List<Pair<Int, Long>> = emptyList(),
 )
 
 /**
- * Pure-Kotlin read-only parser for FLAC STREAMINFO and VORBIS_COMMENT headers.
+ * Pure-Kotlin read-only parser for FLAC STREAMINFO, VORBIS_COMMENT, and CUESHEET headers.
  * Reads only the leading metadata blocks without decoding audio frames.
  */
 object FlacHeaderParser {
 
     private const val BLOCK_STREAMINFO = 0
     private const val BLOCK_VORBIS_COMMENT = 4
+    private const val BLOCK_CUESHEET = 5
     private const val MAX_STREAMINFO_BYTES = 1024
     private const val MAX_VORBIS_COMMENT_BYTES = 256 * 1024
+    private const val MAX_CUESHEET_BYTES = 256 * 1024
     private val YEAR_REGEX = Regex("(19|20)\\d{2}")
 
     fun parse(
@@ -69,8 +73,10 @@ object FlacHeaderParser {
         var bitDepth = 0
         var durationMs = 0L
         var comments = emptyMap<String, String>()
+        var binaryCueTrackSamples = emptyList<Pair<Int, Long>>()
         var hasStreamInfo = false
         var hasComments = false
+        var hasBinaryCue = false
 
         val blockHeader = ByteArray(4)
         while (readFully(input, blockHeader, 0, 4)) {
@@ -109,14 +115,27 @@ object FlacHeaderParser {
                 if (!readFully(input, buf, 0, length)) break
                 comments = parseVorbisComments(buf)
                 hasComments = true
+            } else if (blockType == BLOCK_CUESHEET && length in 396..MAX_CUESHEET_BYTES) {
+                val buf = ByteArray(length)
+                if (!readFully(input, buf, 0, length)) break
+                binaryCueTrackSamples = parseBinaryCueSheetBlock(buf)
+                hasBinaryCue = true
             } else {
                 if (!skipFully(input, length.toLong())) break
             }
 
-            if (isLast || (hasStreamInfo && hasComments)) break
+            if (isLast || (hasStreamInfo && hasComments && (hasBinaryCue || comments.containsKey("CUESHEET")))) break
         }
 
         if (!hasStreamInfo && !hasComments) return null
+
+        val binaryCueTrackOffsetsMs = if (sampleRateHz > 0 && binaryCueTrackSamples.isNotEmpty()) {
+            binaryCueTrackSamples.map { (trackNum, sampleOffset) ->
+                trackNum to ((sampleOffset * 1_000L) / sampleRateHz.toLong())
+            }
+        } else {
+            emptyList()
+        }
 
         val bitrateKbps = if (fileSizeBytes > 0L && durationMs > 0L) {
             ((fileSizeBytes * 8L) / durationMs).toInt()
@@ -150,7 +169,60 @@ object FlacHeaderParser {
             replayGainAlbumDb = parseReplayGainDb(comments["REPLAYGAIN_ALBUM_GAIN"]),
             replayGainTrackPeak = parseFloatSafe(comments["REPLAYGAIN_TRACK_PEAK"]),
             replayGainAlbumPeak = parseFloatSafe(comments["REPLAYGAIN_ALBUM_PEAK"]),
+            embeddedCueSheetText = comments["CUESHEET"]?.takeIf { it.isNotBlank() },
+            binaryCueTrackOffsetsMs = binaryCueTrackOffsetsMs,
         )
+    }
+
+    /**
+     * Parses FLAC METADATA_BLOCK_CUESHEET (block type 5, RFC 9639 §8.7):
+     * 128B catalog + 8B lead-in + 1B flags + 258B reserved + 1B track count = 396B header,
+     * followed by track entries (36B each + N * 12B index points).
+     * Returns `(trackNumber, startSampleOffset)` for non-lead-out audio tracks.
+     */
+    private fun parseBinaryCueSheetBlock(buf: ByteArray): List<Pair<Int, Long>> {
+        if (buf.size < 396) return emptyList()
+        val trackCount = buf[395].toInt() and 0xFF
+        var offset = 396
+        val result = ArrayList<Pair<Int, Long>>(trackCount)
+        repeat(trackCount) {
+            if (offset + 36 > buf.size) return result
+            val trackSampleOffset = readLongBe(buf, offset)
+            val trackNumber = buf[offset + 8].toInt() and 0xFF
+            // offset + 9..20 = ISRC (12B), offset + 21 = flags (bit 7: 0=audio, 1=non-audio)
+            val isNonAudio = (buf[offset + 21].toInt() and 0x80) != 0
+            // offset + 22..34 = 13B reserved, offset + 35 = number of index points
+            val numIndices = buf[offset + 35].toInt() and 0xFF
+            offset += 36
+
+            var index01Delta: Long? = null
+            repeat(numIndices) {
+                if (offset + 12 > buf.size) return result
+                val indexOffset = readLongBe(buf, offset)
+                val indexPointNumber = buf[offset + 8].toInt() and 0xFF
+                if (indexPointNumber == 1) {
+                    index01Delta = indexOffset
+                }
+                offset += 12
+            }
+
+            // Track numbers 170 (0xAA) and 255 (0xFF) are CD/FLAC lead-out markers; skip non-audio.
+            if (!isNonAudio && trackNumber in 1..99) {
+                val effectiveSample = trackSampleOffset + (index01Delta ?: 0L)
+                if (effectiveSample >= 0L) {
+                    result.add(trackNumber to effectiveSample)
+                }
+            }
+        }
+        return result
+    }
+
+    private fun readLongBe(buf: ByteArray, offset: Int): Long {
+        var acc = 0L
+        for (i in 0 until 8) {
+            acc = (acc shl 8) or (buf[offset + i].toLong() and 0xFFL)
+        }
+        return acc
     }
 
     private fun parseVorbisComments(buf: ByteArray): Map<String, String> {

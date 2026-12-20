@@ -29,7 +29,13 @@ data class Track(
     val replayGainTrackPeak: Float?,
     val replayGainAlbumPeak: Float?,
     val stableKey: String = PathNormalizer.buildTrackStableKey(relativeFolderPath, fileName),
+    val sourceMediaId: Long = 0L,
+    val clipStartMs: Long = 0L,
+    val clipEndMs: Long = 0L,
 ) {
     val effectiveArtist: String
         get() = albumArtist.ifBlank { artist }
+
+    val isCueTrack: Boolean
+        get() = sourceMediaId > 0L || clipStartMs > 0L || clipEndMs > 0L
 }

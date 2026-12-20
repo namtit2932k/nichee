@@ -176,7 +176,7 @@ class LibraryRepository(
     }
 
     companion object {
-        private const val CURRENT_METADATA_SCHEMA_VERSION = 2
+        private const val CURRENT_METADATA_SCHEMA_VERSION = 3
         private const val SQLITE_BIND_CHUNK = 500
     }
 

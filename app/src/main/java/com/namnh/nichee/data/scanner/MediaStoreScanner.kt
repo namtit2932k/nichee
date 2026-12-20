@@ -2,21 +2,28 @@ package com.namnh.nichee.data.scanner
 
 import android.content.ContentUris
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
 import com.namnh.nichee.core.model.ScanProgress
+import com.namnh.nichee.data.db.TrackCacheSnapshot
 import com.namnh.nichee.data.db.TrackDao
 import com.namnh.nichee.data.db.TrackEntity
 import com.namnh.nichee.data.library.MediaStoreSyncStamp
+import com.namnh.nichee.domain.CueSheet
+import com.namnh.nichee.domain.CueSheetParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 /**
  * Scans device audio files through MediaStore (read-only) and caches parsed metadata into Room.
- * Uses incremental change detection (DATE_MODIFIED + SIZE) to skip unchanged files.
+ * Uses incremental change detection (DATE_MODIFIED + SIZE) to skip unchanged files and expands
+ * single-file FLAC/audio albums carrying embedded `CUESHEET` or sidecar `.cue` files into
+ * clipped virtual tracks without ever modifying the source audio file.
  */
 class MediaStoreScanner(
     private val context: Context,
@@ -43,37 +50,60 @@ class MediaStoreScanner(
         onProgress: (ScanProgress) -> Unit,
     ): Result<Int> = withContext(ioDispatcher) {
         runCatching {
-            val existingSnapshots = trackDao.getAllCacheSnapshots().associateBy { it.id }
-            val showProgress = showProgressWhenUnchanged || existingSnapshots.isEmpty()
+            val allSnapshots = trackDao.getAllCacheSnapshots()
+            val snapshotsByMediaId = HashMap<Long, MutableList<TrackCacheSnapshot>>(allSnapshots.size)
+            for (snap in allSnapshots) {
+                val physicalId = if (snap.sourceMediaId > 0L) snap.sourceMediaId else snap.id
+                snapshotsByMediaId.getOrPut(physicalId) { ArrayList(1) }.add(snap)
+            }
+
+            val showProgress = showProgressWhenUnchanged || allSnapshots.isEmpty()
             if (showProgress) {
                 onProgress(ScanProgress(isScanning = true))
             }
             val rawItems = queryMediaStore()
+            val sidecarCuesByFolder = querySidecarCueFiles()
+            val cueTextCache = HashMap<Long, String>()
+
             val total = rawItems.size
             if (showProgress) {
                 onProgress(ScanProgress(isScanning = true, scannedCount = 0, totalCount = total))
             }
 
-            val seenIds = HashSet<Long>(total)
-            val changedItems = ArrayList<RawMediaItem>()
+            val seenMediaIds = HashSet<Long>(total)
+            val changedItems = ArrayList<Pair<RawMediaItem, SidecarCueFile?>>()
+
             for (item in rawItems) {
-                seenIds.add(item.id)
-                val cached = existingSnapshots[item.id]
+                seenMediaIds.add(item.id)
+                val matchingCue = findMatchingSidecarCue(
+                    item = item,
+                    folderCues = sidecarCuesByFolder[item.relativeFolderPath].orEmpty(),
+                    cueTextCache = cueTextCache,
+                )
+                val effectiveModSec = maxOf(item.dateModifiedSec, matchingCue?.dateModifiedSec ?: 0L)
+                val cachedRows = snapshotsByMediaId[item.id].orEmpty()
+                val hasVirtualRows = cachedRows.any { it.sourceMediaId > 0L }
                 val isUnchanged = !forceMetadataRefresh &&
-                    cached != null &&
-                    cached.dateModifiedSec == item.dateModifiedSec &&
-                    cached.sizeBytes == item.sizeBytes
+                    cachedRows.isNotEmpty() &&
+                    cachedRows.all { it.dateModifiedSec == effectiveModSec && it.sizeBytes == item.sizeBytes } &&
+                    (matchingCue == null || hasVirtualRows)
                 if (!isUnchanged) {
-                    changedItems.add(item)
+                    changedItems.add(item to matchingCue)
                 }
             }
 
-            val deletedIds = existingSnapshots.keys.filter { it !in seenIds }
+            val deletedIds = ArrayList<Long>()
+            for ((physicalId, snaps) in snapshotsByMediaId) {
+                if (physicalId !in seenMediaIds) {
+                    snaps.forEach { deletedIds.add(it.id) }
+                }
+            }
+
             if (changedItems.isEmpty() && deletedIds.isEmpty()) {
                 if (showProgress) {
                     onProgress(ScanProgress(isScanning = false, scannedCount = total, totalCount = total))
                 }
-                return@runCatching total
+                return@runCatching allSnapshots.size.coerceAtLeast(total)
             }
 
             val toUpsert = ArrayList<TrackEntity>(BATCH_SIZE)
@@ -84,10 +114,17 @@ class MediaStoreScanner(
                 onProgress(ScanProgress(isScanning = true, scannedCount = 0, totalCount = progressTarget))
             }
 
-            for (item in changedItems) {
-                val entity = buildTrackEntity(item)
-                if (entity != null) {
-                    toUpsert.add(entity)
+            for ((item, matchingCue) in changedItems) {
+                val cueText = matchingCue?.let { readSidecarCueText(it, cueTextCache) }
+                val entities = buildTrackEntities(item, matchingCue, cueText)
+                if (entities.isNotEmpty()) {
+                    val newIds = entities.mapTo(HashSet(entities.size)) { it.id }
+                    snapshotsByMediaId[item.id]?.forEach { oldSnap ->
+                        if (oldSnap.id !in newIds) {
+                            deletedIds.add(oldSnap.id)
+                        }
+                    }
+                    toUpsert.addAll(entities)
                     if (toUpsert.size >= BATCH_SIZE) {
                         trackDao.upsertAll(toUpsert)
                         toUpsert.clear()
@@ -106,19 +143,138 @@ class MediaStoreScanner(
             }
 
             if (deletedIds.isNotEmpty()) {
-                deletedIds.chunked(DELETE_CHUNK_SIZE).forEach { chunk ->
+                deletedIds.distinct().chunked(DELETE_CHUNK_SIZE).forEach { chunk ->
                     trackDao.deleteByIds(chunk)
                 }
             }
 
+            val finalCount = trackDao.count()
             if (emitChangedProgress) {
                 onProgress(ScanProgress(isScanning = false, scannedCount = progressTarget, totalCount = progressTarget))
             }
-            total
+            finalCount
         }.onFailure { err ->
             Log.e(TAG, "Library scan failed", err)
             onProgress(ScanProgress(isScanning = false, errorMessage = err.message))
         }
+    }
+
+    private fun querySidecarCueFiles(): Map<String, List<SidecarCueFile>> {
+        val result = HashMap<String, MutableList<SidecarCueFile>>()
+        val filesUri = MediaStore.Files.getContentUri("external")
+        val projection = buildList {
+            add(MediaStore.Files.FileColumns._ID)
+            add(MediaStore.Files.FileColumns.DISPLAY_NAME)
+            add(MediaStore.Files.FileColumns.DATE_MODIFIED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(MediaStore.Files.FileColumns.RELATIVE_PATH)
+            } else {
+                @Suppress("DEPRECATION")
+                add(MediaStore.Files.FileColumns.DATA)
+            }
+        }.toTypedArray()
+
+        val selection = "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?"
+        val selectionArgs = arrayOf("%.cue")
+
+        runCatching {
+            context.contentResolver.query(
+                filesUri,
+                projection,
+                selection,
+                selectionArgs,
+                null,
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                val nameIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val modIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
+                val relIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Files.FileColumns.RELATIVE_PATH)
+                } else {
+                    -1
+                }
+                @Suppress("DEPRECATION")
+                val dataIdx = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                } else {
+                    -1
+                }
+
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idIdx)
+                    val displayName = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
+                    val modSec = if (modIdx >= 0) cursor.getLong(modIdx).coerceAtLeast(0L) else 0L
+                    val (folderPath, resolvedName) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val rel = if (relIdx >= 0) cursor.getString(relIdx) else null
+                        PathNormalizer.normalizeRelativePath(rel) to displayName
+                    } else {
+                        val raw = if (dataIdx >= 0) cursor.getString(dataIdx) else null
+                        val (dir, nameFromData) = PathNormalizer.parseLegacyFilePath(raw)
+                        dir to displayName.ifBlank { nameFromData }
+                    }
+                    if (!resolvedName.endsWith(".cue", ignoreCase = true)) continue
+                    val uri = ContentUris.withAppendedId(filesUri, id)
+                    result.getOrPut(folderPath) { ArrayList(1) }.add(
+                        SidecarCueFile(
+                            id = id,
+                            uri = uri,
+                            fileName = resolvedName,
+                            dateModifiedSec = modSec,
+                        ),
+                    )
+                }
+            }
+        }.onFailure { err ->
+            Log.w(TAG, "Sidecar .cue query skipped: ${err.message}")
+        }
+        return result
+    }
+
+    private fun findMatchingSidecarCue(
+        item: RawMediaItem,
+        folderCues: List<SidecarCueFile>,
+        cueTextCache: HashMap<Long, String>,
+    ): SidecarCueFile? {
+        if (folderCues.isEmpty()) return null
+        val audioStem = item.fileName.substringBeforeLast('.', item.fileName)
+        // Fast path: exact stem match (e.g. "Album.cue" <-> "Album.flac")
+        folderCues.firstOrNull { cue ->
+            cue.fileName.substringBeforeLast('.', cue.fileName).equals(audioStem, ignoreCase = true)
+        }?.let { return it }
+
+        // Fallback: inspect FILE "..." directive inside any .cue in the same folder
+        for (cue in folderCues) {
+            val text = readSidecarCueText(cue, cueTextCache) ?: continue
+            val parsed = CueSheetParser.parse(text, targetFileName = item.fileName)
+            if (parsed != null && parsed.tracks.any { CueSheetParser.matchesAudioFileName(it.fileNameRef, item.fileName) }) {
+                return cue
+            }
+        }
+        return null
+    }
+
+    private fun readSidecarCueText(
+        cue: SidecarCueFile,
+        cache: HashMap<Long, String>,
+    ): String? {
+        cache[cue.id]?.let { return it }
+        val bytes = runCatching {
+            context.contentResolver.openInputStream(cue.uri)?.use { stream ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(4096)
+                var total = 0
+                while (total < MAX_CUE_FILE_BYTES) {
+                    val read = stream.read(buf, 0, minOf(buf.size, MAX_CUE_FILE_BYTES - total))
+                    if (read <= 0) break
+                    out.write(buf, 0, read)
+                    total += read
+                }
+                out.toByteArray()
+            }
+        }.getOrNull() ?: return null
+        val decoded = CueSheetParser.decodeCueBytes(bytes).takeIf { it.isNotBlank() } ?: return null
+        cache[cue.id] = decoded
+        return decoded
     }
 
     private fun queryMediaStore(): List<RawMediaItem> {
@@ -252,7 +408,11 @@ class MediaStoreScanner(
         return items
     }
 
-    private suspend fun buildTrackEntity(item: RawMediaItem): TrackEntity? =
+    private suspend fun buildTrackEntities(
+        item: RawMediaItem,
+        matchingCue: SidecarCueFile?,
+        sidecarCueText: String?,
+    ): List<TrackEntity> =
         try {
             val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, item.id)
             val tech = metadataReader.read(
@@ -269,7 +429,8 @@ class MediaStoreScanner(
                 item.sizeBytes > 0L && resolvedDuration > 0L -> ((item.sizeBytes * 8L) / resolvedDuration).toInt()
                 else -> 0
             }
-            TrackEntity(
+            val effectiveModSec = maxOf(item.dateModifiedSec, matchingCue?.dateModifiedSec ?: 0L)
+            val baseEntity = TrackEntity(
                 id = item.id,
                 contentUri = uri.toString(),
                 title = (tech.title ?: item.title).ifBlank { fallbackTitle },
@@ -282,7 +443,7 @@ class MediaStoreScanner(
                 genre = (tech.genre ?: item.genre).ifBlank { "" },
                 durationMs = resolvedDuration,
                 sizeBytes = item.sizeBytes,
-                dateModifiedSec = item.dateModifiedSec,
+                dateModifiedSec = effectiveModSec,
                 relativeFolderPath = item.relativeFolderPath,
                 fileName = item.fileName,
                 mimeType = item.mimeType,
@@ -296,17 +457,35 @@ class MediaStoreScanner(
                 replayGainTrackPeak = tech.replayGainTrackPeak,
                 replayGainAlbumPeak = tech.replayGainAlbumPeak,
             )
+
+            val resolvedCue = resolveCueSheet(
+                base = baseEntity,
+                tech = tech,
+                sidecarCueText = sidecarCueText,
+            )
+            if (resolvedCue != null && resolvedCue.tracks.size >= 2) {
+                expandCueVirtualTracks(base = baseEntity, cue = resolvedCue)
+            } else {
+                listOf(baseEntity)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Skipping unreadable audio file: ${item.fileName}", e)
-            null
+            emptyList()
         }
 
     private fun cleanUnknown(raw: String?): String {
         val value = raw?.trim().orEmpty()
         return if (value.equals("<unknown>", ignoreCase = true)) "" else value
     }
+
+    private data class SidecarCueFile(
+        val id: Long,
+        val uri: Uri,
+        val fileName: String,
+        val dateModifiedSec: Long,
+    )
 
     private data class RawMediaItem(
         val id: Long,
@@ -333,5 +512,95 @@ class MediaStoreScanner(
         private const val DELETE_CHUNK_SIZE = 500
         private const val PROGRESS_STEP = 50
         private const val SILENT_CHANGE_THRESHOLD = 10
+        private const val MAX_CUE_FILE_BYTES = 256 * 1024
+
+        /**
+         * Resolves CUE metadata with clear priority:
+         * 1. Embedded FLAC Vorbis `CUESHEET` text tag (richest metadata, no extra permissions)
+         * 2. Sidecar `.cue` text file in the same folder (full track titles & performers)
+         * 3. Binary FLAC `METADATA_BLOCK_CUESHEET` offsets (fallback when no text CUE exists)
+         */
+        internal fun resolveCueSheet(
+            base: TrackEntity,
+            tech: AudioTechnicalMetadata,
+            sidecarCueText: String?,
+        ): CueSheet? {
+            tech.embeddedCueSheetText?.let { embedded ->
+                CueSheetParser.parse(
+                    rawCueText = embedded,
+                    audioDurationMs = base.durationMs,
+                    targetFileName = base.fileName,
+                )?.takeIf { it.tracks.size >= 2 }?.let { return it }
+            }
+            if (!sidecarCueText.isNullOrBlank()) {
+                CueSheetParser.parse(
+                    rawCueText = sidecarCueText,
+                    audioDurationMs = base.durationMs,
+                    targetFileName = base.fileName,
+                )?.takeIf { it.tracks.size >= 2 }?.let { return it }
+            }
+            if (tech.binaryCueTrackOffsetsMs.size >= 2) {
+                CueSheetParser.fromBinaryFlacOffsets(
+                    trackOffsetsMs = tech.binaryCueTrackOffsetsMs,
+                    audioDurationMs = base.durationMs,
+                    albumTitle = base.album.ifBlank { base.title },
+                    albumArtist = base.albumArtist.ifBlank { base.artist },
+                    genre = base.genre,
+                    year = base.year,
+                    discNumber = base.discNumber,
+                )?.let { return it }
+            }
+            return null
+        }
+
+        /**
+         * Expands a single-file album entity into virtual clipped [TrackEntity] rows inheriting
+         * album ReplayGain, cover art URI, and technical audio info without modifying the source file.
+         */
+        internal fun expandCueVirtualTracks(
+            base: TrackEntity,
+            cue: CueSheet,
+        ): List<TrackEntity> {
+            val resolvedAlbum = cue.albumTitle.ifBlank { base.album.ifBlank { base.title } }
+            val resolvedAlbumArtist = cue.albumPerformer.ifBlank { base.albumArtist.ifBlank { base.artist } }
+            val resolvedGenre = cue.genre.ifBlank { base.genre }
+            val resolvedYear = if (cue.year > 0) cue.year else base.year
+            val resolvedDisc = if (cue.discNumber > 0) cue.discNumber else base.discNumber
+            val albumGainDb = cue.replayGainAlbumDb ?: base.replayGainAlbumDb
+            val albumPeak = cue.replayGainAlbumPeak ?: base.replayGainAlbumPeak
+
+            return cue.tracks.map { entry ->
+                val effectiveDuration = if (entry.durationMs > 0L) {
+                    entry.durationMs
+                } else {
+                    (base.durationMs - entry.startMs).coerceAtLeast(0L)
+                }
+                base.copy(
+                    id = PathNormalizer.buildCueVirtualTrackId(base.id, entry.trackNumber),
+                    title = entry.title,
+                    artist = entry.performer.ifBlank { resolvedAlbumArtist },
+                    album = resolvedAlbum,
+                    albumArtist = resolvedAlbumArtist,
+                    trackNumber = entry.trackNumber,
+                    discNumber = resolvedDisc,
+                    year = resolvedYear,
+                    genre = resolvedGenre,
+                    durationMs = effectiveDuration,
+                    // Preserve album ReplayGain across all virtual tracks of the single-file image.
+                    replayGainAlbumDb = albumGainDb,
+                    replayGainAlbumPeak = albumPeak,
+                    replayGainTrackDb = entry.replayGainTrackDb ?: albumGainDb ?: base.replayGainTrackDb,
+                    replayGainTrackPeak = entry.replayGainTrackPeak ?: albumPeak ?: base.replayGainTrackPeak,
+                    stableKey = PathNormalizer.buildCueTrackStableKey(
+                        relativeFolderPath = base.relativeFolderPath,
+                        fileName = base.fileName,
+                        cueTrackNumber = entry.trackNumber,
+                    ),
+                    sourceMediaId = base.id,
+                    clipStartMs = entry.startMs,
+                    clipEndMs = entry.endMs,
+                )
+            }
+        }
     }
 }

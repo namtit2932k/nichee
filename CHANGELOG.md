@@ -1,4 +1,12 @@
 # Changelog
+## v1.8.0 (2026-12-20)
+- **Hỗ trợ Album 1 tệp FLAC + `.cue` (`M13 / T-35`, Room `v7`):**
+  - Thêm bộ phân tích `CueSheetParser` thuần Kotlin hỗ trợ đọc theo thứ tự ưu tiên: thẻ `CUESHEET` nhúng trong Vorbis Comment của tệp FLAC, tệp `.cue` đặt cạnh tệp nhạc qua `MediaStore.Files` (không xin thêm quyền mới), và khối nhị phân `METADATA_BLOCK_CUESHEET` (block type 5, RFC 9639) của FLAC.
+  - Hỗ trợ đầy đủ mốc khung CD `MM:SS:FF` (75 khung/giây), `INDEX 00` (pregap) & `INDEX 01`, nhiều khối `FILE` (bao gồm cả `.cue` kiểu EAC multi-file không tách nhầm tệp lẻ), khớp tên không phân biệt đuôi (`.wav` ↔ `.flac`), giải mã Unicode an toàn (UTF-8 có/không BOM, UTF-16LE/BE, fallback Windows-1252).
+  - Mở rộng album 1 tệp thành các bài ảo trong Room `v7` (`MIGRATION_6_7`, xuất schema `7.json`, thêm cột `sourceMediaId`, `clipStartMs`, `clipEndMs`) với `id` âm xác định và `stableKey` riêng dạng `#cue:01`, kế thừa trọn vẹn ảnh bìa, thông số Hi-Res và **album ReplayGain**; **tuyệt đối không cắt hay sửa tệp nhạc gốc**.
+  - Phát mượt từng bài ảo bằng `MediaItem.ClippingConfiguration` của Media3 cho phép tua đúng mốc từ `0:00` và chuyển bài liền mạch (gapless) giữa các track trong cùng tệp ảnh FLAC, đồng thời tương thích đầy đủ với Playlist, Lyrics cache và chỉnh sửa thông tin nội bộ.
+- **Kiểm chứng:** 151/151 unit test đạt (thêm `CueSheetParserAndVirtualTrackTest` phủ `INDEX 00/01`, Unicode UTF-8/UTF-16, EAC multi-file, FLAC Vorbis + binary block 5, mở rộng bài ảo + schema Room `7.json`), `lintDebug` & `lintVitalRelease` 0 lỗi, xác minh trực tiếp nâng cấp cài đè Room `v6 → v7` và quét lại toàn bộ 3.531 bài (có sẵn nhiều `.cue` EAC multi-file) trên thiết bị thật với `0` lỗi SQLite/Room (APK release `3.31 MB`).
+
 ## v1.7.7 (2026-12-20)
 - **Khôi phục tìm lời chạy từng chữ (`Word-synced` / `NetEase YRC`):**
   - Sửa lỗi nguồn tìm lời mở rộng NetEase không trả kết quả: chuyển endpoint tìm kiếm từ `/api/search/get/web` (đã bị mã hoá) sang `https://music.163.com/api/search/get` và endpoint tải lời sang `https://interface.music.163.com/api/song/lyric/v1?...&yv=0` kèm header `User-Agent` chuẩn.
