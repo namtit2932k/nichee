@@ -460,11 +460,12 @@ fun TrackArtwork(
     iconSize: Dp = 24.dp,
     cacheKey: String? = null,
     crossfadeMs: Int = 120,
+    decodePxOverride: Int? = null,
 ) {
     val sizedModifier = if (size != null) modifier.size(size) else modifier
     val context = LocalContext.current
     val density = LocalDensity.current
-    val decodePx = when {
+    val decodePx = decodePxOverride ?: when {
         size == null -> 900
         size <= 80.dp -> 256
         else -> with(density) { size.toPx().roundToInt().coerceIn(96, 360) }

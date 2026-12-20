@@ -147,8 +147,8 @@ fun BrowserScreen(
     } else {
         with(LocalDensity.current) { BrowserHeaderMetrics.CollapsibleRange.toPx() }
     }
-    val listStateCache = remember { HashMap<String, LazyListState>() }
-    val headerOffsetCache = remember { HashMap<String, MutableFloatState>() }
+    val listStateCache = remember { LinkedHashMap<String, LazyListState>() }
+    val headerOffsetCache = remember { LinkedHashMap<String, MutableFloatState>() }
     // Shared horizontal strip state keeps Browse Mode Strip scroll position when tapping Genres / Years.
     val browseModeStripState = remember { LazyListState() }
     var lastDestinationKey by remember { mutableStateOf(state.destinationKey) }
@@ -309,13 +309,19 @@ fun BrowserScreen(
             }
         }
 
-        // Evict transient album-detail caches once their exit animation finishes.
+        // Evict transient album-detail caches once their exit animation finishes, and bound
+        // long-session folder/category scroll caches to 24 entries so memory never grows unbounded (H-04).
         DisposableEffect(pageState.destinationKey) {
             onDispose {
                 val key = pageState.destinationKey
                 if (key != latestDestinationKey && (key.startsWith("album:") || key.startsWith("cat_album:"))) {
                     listStateCache.remove(key)
                     headerOffsetCache.remove(key)
+                }
+                while (listStateCache.size > MAX_SCROLL_CACHE_ENTRIES) {
+                    val oldestKey = listStateCache.keys.firstOrNull { it != latestDestinationKey } ?: break
+                    listStateCache.remove(oldestKey)
+                    headerOffsetCache.remove(oldestKey)
                 }
             }
         }
@@ -495,6 +501,17 @@ fun BrowserScreen(
                             pageListState
                         } else {
                             LazyListState(0, 0)
+                        }
+                    }
+                    val playableIndexByEntryId = remember(sortedPageState.activePlaylist) {
+                        val itemsList = sortedPageState.activePlaylist?.items.orEmpty()
+                        buildMap<Long, Int>(itemsList.size) {
+                            var idx = 0
+                            for (entry in itemsList) {
+                                if (!entry.isMissing) {
+                                    put(entry.entryId, idx++)
+                                }
+                            }
                         }
                     }
                     SideEffect {
@@ -686,14 +703,6 @@ fun BrowserScreen(
                                         EmptyStateMessage(text = stringResource(R.string.playlist_detail_empty_hint))
                                     }
                                 } else {
-                                    val playableIndexByEntryId = buildMap<Long, Int>(playableTracks.size) {
-                                        var idx = 0
-                                        for (entry in itemsList) {
-                                            if (!entry.isMissing) {
-                                                put(entry.entryId, idx++)
-                                            }
-                                        }
-                                    }
                                     items(
                                         items = itemsList,
                                         key = { "pitem_${it.entryId}" },
@@ -1368,3 +1377,5 @@ private fun BrowserScreenGroupedPreview() {
         )
     }
 }
+
+private const val MAX_SCROLL_CACHE_ENTRIES = 24

@@ -144,7 +144,7 @@ internal fun PlaylistRow(
                 trackUri = playlist.coverTrackUri,
                 cacheKey = playlist.coverCacheKey,
                 contentDescription = playlist.name,
-                modifier = Modifier.size(62.dp),
+                size = 62.dp,
                 shape = RoundedCornerShape(12.dp),
                 iconSize = 26.dp,
             )

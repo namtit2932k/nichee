@@ -3,6 +3,7 @@ package com.namnh.nichee.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -540,6 +541,8 @@ private fun LibraryTabHost(
     onPlaySelected: () -> Unit,
 ) {
     val browserState by browserViewModel.uiState.collectAsStateWithLifecycle()
+    // Report TTFD to Android once library items (or final empty state) finish rendering (M15 H-07).
+    ReportDrawnWhen { browserState.trackCount > 0 || !browserState.scanProgress.isScanning }
     BrowserScreen(
         state = browserState,
         activeTrackId = activeTrackId,

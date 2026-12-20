@@ -208,6 +208,7 @@ fun BrowserHeader(
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(0.dp),
                 iconSize = 64.dp,
+                decodePxOverride = 512,
             )
             Box(
                 modifier = Modifier
