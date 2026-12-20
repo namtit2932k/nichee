@@ -154,7 +154,6 @@ fun QueueBottomSheet(
                             IconButton(
                                 onClick = { if (index > 0) onMoveItem(index, index - 1) },
                                 enabled = index > 0,
-                                modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowUp,
@@ -165,7 +164,6 @@ fun QueueBottomSheet(
                             IconButton(
                                 onClick = { if (index < queue.lastIndex) onMoveItem(index, index + 1) },
                                 enabled = index < queue.lastIndex,
-                                modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowDown,
@@ -175,7 +173,6 @@ fun QueueBottomSheet(
                             }
                             IconButton(
                                 onClick = { onRemoveIndex(index) },
-                                modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,

@@ -1,6 +1,7 @@
 package com.namnh.nichee.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,8 +9,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ForcedSize
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,15 +22,23 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.namnh.nichee.core.model.Album
+import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.core.ui.AlbumRow
+import com.namnh.nichee.core.ui.MEDIA_ROW_ARTWORK_TAG
+import com.namnh.nichee.core.ui.TrackRow
+import com.namnh.nichee.core.ui.theme.NicheeDimens
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.domain.HistoryTab
 import com.namnh.nichee.domain.LibraryBrowseMode
+import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.ListeningStatsSummary
 import com.namnh.nichee.feature.browser.BrowserScreen
 import com.namnh.nichee.feature.browser.BrowserScreenMode
 import com.namnh.nichee.feature.browser.BrowserUiState
+import com.namnh.nichee.feature.browser.CategoryGroupRow
+import com.namnh.nichee.feature.browser.FolderRow
 import com.namnh.nichee.feature.player.NowPlayingScreen
 import com.namnh.nichee.feature.settings.MenuAndAudioOutputScreen
 import com.namnh.nichee.feature.settings.SettingsUiState
@@ -221,6 +233,48 @@ class ResponsiveLayoutComposeTest {
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
         composeRule.onNodeWithText("Display").assertIsDisplayed()
         composeRule.onNodeWithText("Music library").assertIsDisplayed()
+    }
+
+    @Test
+    fun mediaRowsShareUniform66dpArtworkSize() {
+        val folder = FolderNode(
+            path = "Music/Classic",
+            name = "Classic",
+            trackCount = 10,
+            albumCount = 1,
+            totalDurationMs = 2_400_000L,
+            coverTrackUri = sampleTrack.contentUri,
+        )
+        val group = LibraryCategoryGroup(
+            id = "artist:bon jovi",
+            title = "Bon Jovi",
+            albumCount = 1,
+            trackCount = 1,
+            totalDurationMs = sampleTrack.durationMs,
+            coverTrackUri = sampleTrack.contentUri,
+            tracks = listOf(sampleTrack),
+        )
+        composeRule.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(390.dp, 844.dp)),
+            ) {
+                NicheeTheme(themeMode = AppThemeMode.ORANGE_DARK) {
+                    Column(modifier = Modifier.size(390.dp, 844.dp)) {
+                        AlbumRow(album = sampleAlbum, onClick = {})
+                        FolderRow(folder = folder, isSelectionMode = false, isSelected = false, onClick = {})
+                        TrackRow(track = sampleTrack, isCurrent = false, onClick = {})
+                        CategoryGroupRow(group = group, isSelectionMode = false, isSelected = false, onClick = {})
+                    }
+                }
+            }
+        }
+
+        val artworks = composeRule.onAllNodesWithTag(MEDIA_ROW_ARTWORK_TAG)
+        for (i in 0 until 4) {
+            artworks[i]
+                .assertWidthIsEqualTo(NicheeDimens.MediaRowArtworkSize)
+                .assertHeightIsEqualTo(NicheeDimens.MediaRowArtworkSize)
+        }
     }
 
     private fun verifyNowPlayingViewport(width: Dp, height: Dp) {

@@ -61,14 +61,16 @@ fun FolderActionsDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ActionMenuRow(
+                ActionDialogRow(
                     icon = Icons.Rounded.Edit,
                     label = stringResource(R.string.folder_action_rename),
+                    iconTint = MaterialTheme.colorScheme.primary,
                     onClick = onRenameClick,
                 )
-                ActionMenuRow(
+                ActionDialogRow(
                     icon = Icons.Rounded.VisibilityOff,
                     label = stringResource(R.string.folder_action_exclude),
+                    iconTint = MaterialTheme.colorScheme.primary,
                     onClick = onExcludeClick,
                 )
             }
@@ -295,33 +297,4 @@ private fun DialogTextField(
         label = { Text(text = stringResource(labelRes)) },
         modifier = modifier,
     )
-}
-
-@Composable
-private fun ActionMenuRow(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-    }
 }

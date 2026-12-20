@@ -112,13 +112,12 @@ fun HistoryHeaderPanel(
             if (stats.totalPlays > 0) {
                 IconButton(
                     onClick = onRequestClearHistory,
-                    modifier = Modifier.size(34.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = stringResource(R.string.history_clear_title),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }

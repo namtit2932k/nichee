@@ -93,6 +93,8 @@ import com.namnh.nichee.core.ui.nicheeFilterChipBorder
 import com.namnh.nichee.core.ui.nicheeFilterChipColors
 import com.namnh.nichee.core.ui.rememberSleepTimerSummary
 import com.namnh.nichee.core.ui.theme.LightBackground
+import com.namnh.nichee.core.ui.theme.NicheeDimens
+import com.namnh.nichee.feature.browser.ClearListeningHistoryDialog
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.core.ui.theme.OledBackground
@@ -561,28 +563,12 @@ fun MenuAndAudioOutputScreen(
     }
 
     if (showClearHistoryDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearHistoryDialog = false },
-            title = { Text(text = stringResource(R.string.history_clear_title)) },
-            text = { Text(text = stringResource(R.string.history_clear_confirm_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onClearListeningHistory()
-                        showClearHistoryDialog = false
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.history_clear_action),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+        ClearListeningHistoryDialog(
+            onConfirm = {
+                onClearListeningHistory()
+                showClearHistoryDialog = false
             },
-            dismissButton = {
-                TextButton(onClick = { showClearHistoryDialog = false }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { showClearHistoryDialog = false },
         )
     }
 
@@ -1019,7 +1005,7 @@ private fun MusicFoldersPickerSheet(
                                             expandedPaths + node.path
                                         }
                                     },
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier.size(NicheeDimens.MinTouchTarget),
                                 ) {
                                     Icon(
                                         imageVector = if (isExpanded) {
@@ -1027,13 +1013,16 @@ private fun MusicFoldersPickerSheet(
                                         } else {
                                             Icons.Rounded.ExpandMore
                                         },
-                                        contentDescription = null,
+                                        contentDescription = stringResource(
+                                            if (isExpanded) R.string.cd_collapse_folder else R.string.cd_expand_folder,
+                                            node.name,
+                                        ),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
                             } else {
-                                Spacer(modifier = Modifier.width(34.dp))
+                                Spacer(modifier = Modifier.width(NicheeDimens.MinTouchTarget))
                             }
 
                             Column(modifier = Modifier.weight(1f)) {

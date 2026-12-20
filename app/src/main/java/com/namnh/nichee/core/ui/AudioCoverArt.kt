@@ -45,6 +45,7 @@ import coil3.request.Options
 import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Size as CoilSize
+import com.namnh.nichee.core.ui.theme.NicheeDimens
 import com.namnh.nichee.domain.FolderCoverMatcher
 import com.namnh.nichee.widget.WidgetArtworkPolicy
 import kotlinx.coroutines.CancellationException
@@ -456,7 +457,7 @@ fun TrackArtwork(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     size: Dp? = null,
-    shape: Shape = RoundedCornerShape(10.dp),
+    shape: Shape = NicheeDimens.ArtworkShape,
     iconSize: Dp = 24.dp,
     cacheKey: String? = null,
     crossfadeMs: Int = 120,

@@ -3,7 +3,6 @@ package com.namnh.nichee.feature.browser
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Icon
@@ -19,9 +18,10 @@ import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.ui.MediaListRow
-import com.namnh.nichee.core.ui.TrackArtwork
+import com.namnh.nichee.core.ui.MediaRowArtwork
 import com.namnh.nichee.core.ui.albumCoverCacheKey
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
+import com.namnh.nichee.core.ui.theme.NicheeDimens
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.LibraryCategoryGroup
 
@@ -39,21 +39,19 @@ fun FolderRow(
         isSelectionMode = isSelectionMode,
         isSelected = isSelected,
         leading = {
-            Box(
-                modifier = Modifier
-                    .size(66.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (folder.coverTrackUri != null) {
-                    TrackArtwork(
-                        trackUri = folder.coverTrackUri,
-                        contentDescription = folder.name,
-                        size = 66.dp,
-                        iconSize = 26.dp,
-                    )
-                } else {
+            if (folder.coverTrackUri != null) {
+                MediaRowArtwork(
+                    trackUri = folder.coverTrackUri,
+                    contentDescription = folder.name,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(NicheeDimens.MediaRowArtworkSize)
+                        .clip(NicheeDimens.ArtworkShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Folder,
                         contentDescription = null,
@@ -99,12 +97,10 @@ fun CategoryGroupRow(
         isSelectionMode = isSelectionMode,
         isSelected = isSelected,
         leading = {
-            TrackArtwork(
+            MediaRowArtwork(
                 trackUri = group.coverTrackUri,
                 cacheKey = group.tracks.firstOrNull()?.albumCoverCacheKey(),
                 contentDescription = group.title,
-                size = 62.dp,
-                iconSize = 26.dp,
             )
         },
     ) {

@@ -285,4 +285,6 @@
     <!-- About Footer -->
     <string name="about_app_version">%1$s · v%2$s</string>
     <string name="about_developer">Phát triển bởi %1$s</string>
+    <string name="cd_expand_folder">Mở rộng %1$s</string>
+    <string name="cd_collapse_folder">Thu gọn %1$s</string>
 </resources>

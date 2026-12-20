@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,7 +29,32 @@ import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
+import com.namnh.nichee.core.ui.theme.NicheeDimens
 import com.namnh.nichee.domain.AudioTextFormatter
+
+/**
+ * Single-source leading thumbnail for all standard Library/Search rows (`A-01`):
+ * uniform 66 dp artwork with 26 dp fallback icon and shared 10 dp rounded corners.
+ */
+@Composable
+fun MediaRowArtwork(
+    trackUri: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    cacheKey: String? = null,
+) {
+    TrackArtwork(
+        trackUri = trackUri,
+        contentDescription = contentDescription,
+        modifier = modifier.testTag(MEDIA_ROW_ARTWORK_TAG),
+        size = NicheeDimens.MediaRowArtworkSize,
+        shape = NicheeDimens.ArtworkShape,
+        iconSize = NicheeDimens.MediaRowFallbackIconSize,
+        cacheKey = cacheKey,
+    )
+}
+
+internal const val MEDIA_ROW_ARTWORK_TAG = "media_row_artwork"
 
 /**
  * Shared row container for Library, Search, and Queue lists: handles selection checkbox,
@@ -44,9 +70,9 @@ fun MediaListRow(
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
     backgroundColor: Color = Color.Transparent,
-    leadingSpacing: Dp = 14.dp,
-    verticalPadding: Dp = 10.dp,
-    contentSpacing: Dp = 4.dp,
+    leadingSpacing: Dp = NicheeDimens.MediaRowLeadingSpacing,
+    verticalPadding: Dp = NicheeDimens.MediaRowVerticalPadding,
+    contentSpacing: Dp = NicheeDimens.MediaRowContentSpacing,
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -60,7 +86,7 @@ fun MediaListRow(
             .fillMaxWidth()
             .then(if (backgroundColor != Color.Transparent) Modifier.background(backgroundColor) else Modifier)
             .then(interactionModifier)
-            .padding(horizontal = 16.dp, vertical = verticalPadding),
+            .padding(horizontal = NicheeDimens.ScreenHorizontalPadding, vertical = verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isSelectionMode) {
@@ -100,12 +126,10 @@ fun AlbumRow(
         isSelectionMode = isSelectionMode,
         isSelected = isSelected,
         leading = {
-            TrackArtwork(
+            MediaRowArtwork(
                 trackUri = album.coverTrackUri,
                 cacheKey = album.tracks.firstOrNull()?.albumCoverCacheKey(),
                 contentDescription = album.title,
-                size = 66.dp,
-                iconSize = 26.dp,
             )
         },
     ) {
@@ -164,13 +188,10 @@ fun TrackRow(
         isSelectionMode = isSelectionMode,
         isSelected = isSelected,
         backgroundColor = highlightBg,
-        leadingSpacing = 14.dp,
         leading = {
-            TrackArtwork(
+            MediaRowArtwork(
                 trackUri = track.contentUri,
                 contentDescription = track.title,
-                size = 62.dp,
-                iconSize = 24.dp,
                 cacheKey = track.albumCoverCacheKey(),
             )
         },

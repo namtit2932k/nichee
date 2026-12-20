@@ -814,8 +814,8 @@ private fun SavedPresetChip(
         )
         Box(
             modifier = Modifier
-                .size(26.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .size(36.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .clickable(enabled = enabled, onClick = onDelete),
             contentAlignment = Alignment.Center,
         ) {
@@ -1107,7 +1107,7 @@ private fun VerticalBandSlider(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = formatCompactDb(gainDb),
+                text = formatDb(gainDb, compact = true),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                 color = if (abs(gainDb) >= 0.05f) primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -1408,31 +1408,21 @@ private fun ParametricBandRow(index: Int, band: EqualizerBand) {
     }
 }
 
-private fun formatDb(db: Float): String {
+private fun formatDb(db: Float, compact: Boolean = false): String {
     val tenths = (db * 10f).roundToInt()
-    if (tenths == 0) return "0.0 dB"
-    val absTenths = abs(tenths)
-    return buildString(10) {
-        append(if (tenths > 0) '+' else '-')
-        append(absTenths / 10)
-        append('.')
-        append(absTenths % 10)
-        append(" dB")
-    }
-}
-
-private fun formatCompactDb(db: Float): String {
-    val tenths = (db * 10f).roundToInt()
-    if (tenths == 0) return "0"
+    if (tenths == 0) return if (compact) "0" else "0.0 dB"
     val absTenths = abs(tenths)
     val whole = absTenths / 10
     val frac = absTenths % 10
-    return buildString(6) {
+    return buildString(10) {
         append(if (tenths > 0) '+' else '-')
         append(whole)
-        if (frac != 0) {
+        if (!compact || frac != 0) {
             append('.')
             append(frac)
+        }
+        if (!compact) {
+            append(" dB")
         }
     }
 }

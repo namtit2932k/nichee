@@ -54,8 +54,9 @@ import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.core.ui.MediaRowArtwork
 import com.namnh.nichee.core.ui.NicheePillButton
-import com.namnh.nichee.core.ui.TrackArtwork
+import com.namnh.nichee.core.ui.theme.NicheeDimens
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.data.library.M3uImportOutcome
 import com.namnh.nichee.domain.PlaylistItem
@@ -140,19 +141,16 @@ internal fun PlaylistRow(
             )
         }
         if (playlist.coverTrackUri != null) {
-            TrackArtwork(
+            MediaRowArtwork(
                 trackUri = playlist.coverTrackUri,
                 cacheKey = playlist.coverCacheKey,
                 contentDescription = playlist.name,
-                size = 62.dp,
-                shape = RoundedCornerShape(12.dp),
-                iconSize = 26.dp,
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(62.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(NicheeDimens.MediaRowArtworkSize)
+                    .clip(NicheeDimens.ArtworkShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
@@ -596,16 +594,17 @@ internal fun M3uImportResultDialog(
 }
 
 @Composable
-private fun ActionDialogRow(
+internal fun ActionDialogRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onBackground,
+    iconTint: androidx.compose.ui.graphics.Color = tint,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(NicheeDimens.ArtworkShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -613,7 +612,7 @@ private fun ActionDialogRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = tint,
+            tint = iconTint,
             modifier = Modifier.size(20.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))
