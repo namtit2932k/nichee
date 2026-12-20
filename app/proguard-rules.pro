@@ -3,7 +3,5 @@
 -keep @androidx.room.Entity class *
 -dontwarn androidx.room.paging.**
 
-# Keep Media3 PlaybackService and MediaSession components
+# Keep PlaybackService entry point; Media3 1.11.1 modules supply their own consumer ProGuard rules.
 -keep class com.namnh.nichee.playback.PlaybackService { *; }
--keep class androidx.media3.** { *; }
--dontwarn androidx.media3.**
