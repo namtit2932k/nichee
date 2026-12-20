@@ -8,9 +8,9 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
 import android.util.Xml
-import org.xmlpull.v1.XmlPullParser
 import java.io.InputStream
 import java.util.Locale
+import org.xmlpull.v1.XmlPullParser
 
 enum class AppLanguage(val tag: String) {
     ENGLISH("en"),
@@ -199,6 +199,5 @@ private class LocalizedOverrideResources(
 
     override fun getText(id: Int): CharSequence = lookupOverride(id) ?: delegate.getText(id)
 
-    override fun getText(id: Int, def: CharSequence?): CharSequence? =
-        lookupOverride(id) ?: delegate.getText(id, def)
+    override fun getText(id: Int, def: CharSequence?): CharSequence? = lookupOverride(id) ?: delegate.getText(id, def)
 }

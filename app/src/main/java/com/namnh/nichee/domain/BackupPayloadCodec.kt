@@ -175,7 +175,11 @@ object BackupPayloadCodec {
             }
         }
         val excluded = obj.arrOrEmpty("excludedFolders")
-            .mapNotNull { (it as? JsonValue.Str)?.value?.let(PathNormalizer::normalizeRelativePath)?.takeIf { s -> s.isNotEmpty() } }
+            .mapNotNull {
+                (it as? JsonValue.Str)?.value?.let(PathNormalizer::normalizeRelativePath)?.takeIf { s ->
+                    s.isNotEmpty()
+                }
+            }
             .toSet()
         val rawRootFolder = obj.stringOrNull("rootFolder")
         val normalizedRootFolder = if (rawRootFolder != null) {
@@ -407,19 +411,20 @@ object BackupPayloadCodec {
     private fun longNum(value: Long): JsonValue.Num = JsonValue.Num(value.toDouble(), value.toString())
     private fun floatNum(value: Float): JsonValue.Num =
         JsonValue.Num(value.toDouble(), String.format(Locale.US, "%.2f", value))
-    private fun doubleNum(value: Double): JsonValue.Num =
-        JsonValue.Num(value, String.format(Locale.US, "%.3f", value))
+    private fun doubleNum(value: Double): JsonValue.Num = JsonValue.Num(value, String.format(Locale.US, "%.3f", value))
 
     private fun JsonValue.Obj.objOrNull(key: String): JsonValue.Obj? = fields[key] as? JsonValue.Obj
-    private fun JsonValue.Obj.arrOrEmpty(key: String): List<JsonValue> = (fields[key] as? JsonValue.Arr)?.items.orEmpty()
+    private fun JsonValue.Obj.arrOrEmpty(key: String): List<JsonValue> =
+        (fields[key] as? JsonValue.Arr)?.items.orEmpty()
     private fun JsonValue.Obj.stringOrNull(key: String): String? = (fields[key] as? JsonValue.Str)?.value
     private fun JsonValue.Obj.boolOrDefault(key: String, default: Boolean): Boolean =
         (fields[key] as? JsonValue.Bool)?.value ?: default
-    private fun JsonValue.Obj.intOrNull(key: String): Int? =
-        (fields[key] as? JsonValue.Num)?.let {
-            it.raw.toIntOrNull()
-                ?: it.value.takeIf { d -> d.isFinite() && d % 1.0 == 0.0 && d >= Int.MIN_VALUE && d <= Int.MAX_VALUE }?.toInt()
-        }
+    private fun JsonValue.Obj.intOrNull(key: String): Int? = (fields[key] as? JsonValue.Num)?.let {
+        it.raw.toIntOrNull()
+            ?: it.value.takeIf { d ->
+                d.isFinite() && d % 1.0 == 0.0 && d >= Int.MIN_VALUE && d <= Int.MAX_VALUE
+            }?.toInt()
+    }
     private fun JsonValue.Obj.longOrDefault(key: String, default: Long): Long =
         (fields[key] as? JsonValue.Num)?.let { it.raw.toLongOrNull() ?: it.value.toLong() } ?: default
     private fun JsonValue.Obj.floatOrNull(key: String): Float? = (fields[key] as? JsonValue.Num)?.value?.toFloat()

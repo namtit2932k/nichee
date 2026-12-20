@@ -12,8 +12,16 @@ class BluetoothAudioPolicyTest {
     fun `selectPreferredCandidate prefers Bluetooth A2DP over SCO`() {
         val candidates = listOf(
             AudioRouteCandidate(index = 0, routeType = AudioRouteType.SPEAKER),
-            AudioRouteCandidate(index = 1, routeType = AudioRouteType.BLUETOOTH, bluetoothTransport = BluetoothTransport.SCO),
-            AudioRouteCandidate(index = 2, routeType = AudioRouteType.BLUETOOTH, bluetoothTransport = BluetoothTransport.A2DP),
+            AudioRouteCandidate(
+                index = 1,
+                routeType = AudioRouteType.BLUETOOTH,
+                bluetoothTransport = BluetoothTransport.SCO,
+            ),
+            AudioRouteCandidate(
+                index = 2,
+                routeType = AudioRouteType.BLUETOOTH,
+                bluetoothTransport = BluetoothTransport.A2DP,
+            ),
         )
         val picked = BluetoothAudioPolicy.selectPreferredCandidate(candidates)
         assertEquals(2, picked?.index)
@@ -23,7 +31,11 @@ class BluetoothAudioPolicyTest {
     @Test
     fun `selectPreferredCandidate prefers USB DAC and wired over Bluetooth`() {
         val candidates = listOf(
-            AudioRouteCandidate(index = 0, routeType = AudioRouteType.BLUETOOTH, bluetoothTransport = BluetoothTransport.LE_AUDIO),
+            AudioRouteCandidate(
+                index = 0,
+                routeType = AudioRouteType.BLUETOOTH,
+                bluetoothTransport = BluetoothTransport.LE_AUDIO,
+            ),
             AudioRouteCandidate(index = 1, routeType = AudioRouteType.WIRED_HEADSET),
             AudioRouteCandidate(index = 2, routeType = AudioRouteType.USB_DAC),
         )

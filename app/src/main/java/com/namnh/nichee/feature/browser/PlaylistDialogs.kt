@@ -57,17 +57,13 @@ import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.MediaRowArtwork
 import com.namnh.nichee.core.ui.NicheePillButton
 import com.namnh.nichee.core.ui.theme.NicheeDimens
-import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.data.library.M3uImportOutcome
+import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.PlaylistItem
 import com.namnh.nichee.domain.PlaylistSummary
 
 @Composable
-internal fun PlaylistActionBar(
-    onCreatePlaylist: () -> Unit,
-    onImportM3u: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun PlaylistActionBar(onCreatePlaylist: () -> Unit, onImportM3u: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -134,7 +130,11 @@ internal fun PlaylistRow(
             Icon(
                 imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                 contentDescription = null,
-                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 modifier = Modifier
                     .padding(end = 12.dp)
                     .size(22.dp),
@@ -217,7 +217,11 @@ internal fun MissingPlaylistTrackRow(
             Icon(
                 imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                 contentDescription = null,
-                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 modifier = Modifier
                     .padding(end = 12.dp)
                     .size(22.dp),
@@ -530,10 +534,7 @@ internal fun AddToPlaylistDialog(
 }
 
 @Composable
-internal fun M3uImportResultDialog(
-    outcome: M3uImportOutcome,
-    onDismiss: () -> Unit,
-) {
+internal fun M3uImportResultDialog(outcome: M3uImportOutcome, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {

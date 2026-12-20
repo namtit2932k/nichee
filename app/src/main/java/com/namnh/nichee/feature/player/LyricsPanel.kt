@@ -353,7 +353,10 @@ fun LyricsPanel(
                                         )
                                         .padding(vertical = 2.dp)
 
-                                    if (isActive && document.tier == LyricsSyncTier.WORD_SYNCED && line.words.isNotEmpty()) {
+                                    if (isActive &&
+                                        document.tier == LyricsSyncTier.WORD_SYNCED &&
+                                        line.words.isNotEmpty()
+                                    ) {
                                         WordSyncedLyricLine(
                                             document = document,
                                             lineIndex = index,
@@ -590,11 +593,14 @@ private fun SlimLyricsProgressBar(
                         onHorizontalDrag = { change, _ ->
                             change.consume()
                             if (size.width > 0) {
-                                dragFractionState.floatValue = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                dragFractionState.floatValue =
+                                    (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
                             }
                         },
                         onDragEnd = {
-                            val targetMs = (dragFractionState.floatValue * latestDuration).toLong().coerceIn(0L, latestDuration)
+                            val targetMs = (dragFractionState.floatValue * latestDuration)
+                                .toLong()
+                                .coerceIn(0L, latestDuration)
                             clock.commitSeek(targetMs)
                             isDragging = false
                             latestOnSeekTo(targetMs)

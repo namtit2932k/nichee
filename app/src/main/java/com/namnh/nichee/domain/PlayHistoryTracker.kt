@@ -1,16 +1,9 @@
 package com.namnh.nichee.domain
 
 sealed interface PlayCommitEvent {
-    data class RecordPlay(
-        val stableKey: String,
-        val playedAtMs: Long,
-        val deltaPlayedMs: Long,
-    ) : PlayCommitEvent
+    data class RecordPlay(val stableKey: String, val playedAtMs: Long, val deltaPlayedMs: Long) : PlayCommitEvent
 
-    data class AddListeningTime(
-        val stableKey: String,
-        val deltaPlayedMs: Long,
-    ) : PlayCommitEvent
+    data class AddListeningTime(val stableKey: String, val deltaPlayedMs: Long) : PlayCommitEvent
 }
 
 /**
@@ -90,9 +83,7 @@ class PlayHistoryTracker {
         return evaluateQualification(nowElapsedMs, nowWallMs)
     }
 
-    fun onPlayingPaused(nowElapsedMs: Long, nowWallMs: Long): PlayCommitEvent? {
-        return flushCurrent(nowElapsedMs, nowWallMs)
-    }
+    fun onPlayingPaused(nowElapsedMs: Long, nowWallMs: Long): PlayCommitEvent? = flushCurrent(nowElapsedMs, nowWallMs)
 
     /**
      * Called when the one-shot qualification timer fires while playback is still running.

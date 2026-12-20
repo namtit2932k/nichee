@@ -104,17 +104,15 @@ class PlaybackService : MediaLibraryService() {
     }
 
     @OptIn(UnstableApi::class)
-    private fun classifyCaller(
-        session: MediaSession,
-        controller: MediaSession.ControllerInfo,
-    ): MediaCallerTrust = MediaCallerAccessPolicy.classifyCaller(
-        callerUid = controller.uid,
-        myUid = Process.myUid(),
-        isMediaNotificationController = session.isMediaNotificationController(controller),
-        isAutomotiveController = session.isAutomotiveController(controller),
-        isAutoCompanionController = session.isAutoCompanionController(controller),
-        isPlatformTrusted = controller.isTrusted,
-    )
+    private fun classifyCaller(session: MediaSession, controller: MediaSession.ControllerInfo): MediaCallerTrust =
+        MediaCallerAccessPolicy.classifyCaller(
+            callerUid = controller.uid,
+            myUid = Process.myUid(),
+            isMediaNotificationController = session.isMediaNotificationController(controller),
+            isAutomotiveController = session.isAutomotiveController(controller),
+            isAutoCompanionController = session.isAutoCompanionController(controller),
+            isPlatformTrusted = controller.isTrusted,
+        )
 
     private val mediaSessionCallback = object : MediaLibrarySession.Callback {
         @OptIn(UnstableApi::class)
@@ -124,10 +122,11 @@ class PlaybackService : MediaLibraryService() {
         ): MediaSession.ConnectionResult {
             val trust = classifyCaller(session, controller)
             val sessionCommands = when (trust) {
-                MediaCallerTrust.SELF -> MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
-                    .buildUpon()
-                    .add(SessionCommand(COMMAND_WIDGET_RESUME_LAST, Bundle.EMPTY))
-                    .build()
+                MediaCallerTrust.SELF ->
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                        .buildUpon()
+                        .add(SessionCommand(COMMAND_WIDGET_RESUME_LAST, Bundle.EMPTY))
+                        .build()
 
                 MediaCallerTrust.TRUSTED_SYSTEM_OR_AUTO ->
                     MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
@@ -302,7 +301,9 @@ class PlaybackService : MediaLibraryService() {
             val trust = classifyCaller(mediaSession, controller)
             // Only the app's own PlaybackController may supply direct playable URIs; external
             // callers must resolve strictly through our local library tree (prevents arbitrary URI injection).
-            if (MediaCallerAccessPolicy.canPassDirectMediaUris(trust) && mediaItems.all { it.localConfiguration != null }) {
+            if (MediaCallerAccessPolicy.canPassDirectMediaUris(trust) &&
+                mediaItems.all { it.localConfiguration != null }
+            ) {
                 return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
             }
             if (!MediaCallerAccessPolicy.canBrowseLibrary(trust)) {
@@ -322,7 +323,9 @@ class PlaybackService : MediaLibraryService() {
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> {
             val trust = classifyCaller(mediaSession, controller)
-            if (MediaCallerAccessPolicy.canPassDirectMediaUris(trust) && mediaItems.all { it.localConfiguration != null }) {
+            if (MediaCallerAccessPolicy.canPassDirectMediaUris(trust) &&
+                mediaItems.all { it.localConfiguration != null }
+            ) {
                 return super.onAddMediaItems(mediaSession, controller, mediaItems)
             }
             if (!MediaCallerAccessPolicy.canBrowseLibrary(trust)) {
@@ -517,40 +520,35 @@ class PlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
-    private fun buildConfiguredPlayer(enableFloatOutput: Boolean): ExoPlayer {
-        return PlayerFactory.create(
-            context = this,
-            enableFloatOutput = enableFloatOutput,
-            equalizerController = equalizerSinkController,
-        ) { actualFormat ->
-            currentActualOutput = actualFormat
-            val existing = lastAudioOutputInfo
-            val info = if (existing != null) {
-                existing.copy(actualOutput = actualFormat)
-            } else {
-                audioOutputInspector.inspect(
-                    actualOutput = currentActualOutput,
-                    bitPerfectRequested = currentBitPerfect,
-                    targetSampleRateHz = currentTrackSampleRate(),
-                    targetBitDepth = currentTrackBitDepth(),
-                    allowBitPerfect = !recreateCoordinator.integerOutputDisabledAfterFailure,
-                )
-            }
-            lastAudioOutputInfo = info
-            PlaybackDiagnosticsStore.update(info)
-        }.apply {
-            addListener(playerListener)
+    private fun buildConfiguredPlayer(enableFloatOutput: Boolean): ExoPlayer = PlayerFactory.create(
+        context = this,
+        enableFloatOutput = enableFloatOutput,
+        equalizerController = equalizerSinkController,
+    ) { actualFormat ->
+        currentActualOutput = actualFormat
+        val existing = lastAudioOutputInfo
+        val info = if (existing != null) {
+            existing.copy(actualOutput = actualFormat)
+        } else {
+            audioOutputInspector.inspect(
+                actualOutput = currentActualOutput,
+                bitPerfectRequested = currentBitPerfect,
+                targetSampleRateHz = currentTrackSampleRate(),
+                targetBitDepth = currentTrackBitDepth(),
+                allowBitPerfect = !recreateCoordinator.integerOutputDisabledAfterFailure,
+            )
         }
+        lastAudioOutputInfo = info
+        PlaybackDiagnosticsStore.update(info)
+    }.apply {
+        addListener(playerListener)
     }
 
     /**
      * Schedules ExoPlayer recreation off active Player.Listener callbacks (posted onto MainLooper
      * and coalesced) when switching between float PCM and integer PCM for Android 14+ USB DAC playback.
      */
-    private fun recreatePlayerWithFloatMode(
-        enableFloatOutput: Boolean,
-        forceRecreate: Boolean = false,
-    ) {
+    private fun recreatePlayerWithFloatMode(enableFloatOutput: Boolean, forceRecreate: Boolean = false) {
         if (mediaSession == null) return
         recreateCoordinator.scheduleRecreate(
             enableFloatOutput = enableFloatOutput,
@@ -561,15 +559,14 @@ class PlaybackService : MediaLibraryService() {
     @OptIn(UnstableApi::class)
     private fun createRecreateAdapter(): RecreatablePlayerAdapter<ExoPlayer, MediaItem> =
         object : RecreatablePlayerAdapter<ExoPlayer, MediaItem> {
-            override fun captureSnapshot(player: ExoPlayer): RecreatePlayerSnapshot<MediaItem> =
-                RecreatePlayerSnapshot(
-                    items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) },
-                    currentIndex = player.currentMediaItemIndex.coerceAtLeast(0),
-                    positionMs = player.currentPosition.coerceAtLeast(0L),
-                    playWhenReady = player.playWhenReady,
-                    shuffleEnabled = player.shuffleModeEnabled,
-                    repeatMode = player.repeatMode,
-                )
+            override fun captureSnapshot(player: ExoPlayer): RecreatePlayerSnapshot<MediaItem> = RecreatePlayerSnapshot(
+                items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) },
+                currentIndex = player.currentMediaItemIndex.coerceAtLeast(0),
+                positionMs = player.currentPosition.coerceAtLeast(0L),
+                playWhenReady = player.playWhenReady,
+                shuffleEnabled = player.shuffleModeEnabled,
+                repeatMode = player.repeatMode,
+            )
 
             override fun detachAndRelease(player: ExoPlayer) {
                 player.removeListener(playerListener)

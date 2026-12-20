@@ -34,14 +34,7 @@ object NaturalSort : Comparator<String> {
         return (lenA - i).compareTo(lenB - j)
     }
 
-    private fun compareNumericRuns(
-        a: String,
-        startA: Int,
-        endA: Int,
-        b: String,
-        startB: Int,
-        endB: Int,
-    ): Int {
+    private fun compareNumericRuns(a: String, startA: Int, endA: Int, b: String, startB: Int, endB: Int): Int {
         var idxA = startA
         while (idxA < endA && a[idxA] == '0') idxA++
         var idxB = startB

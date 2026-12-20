@@ -1,13 +1,13 @@
 package com.namnh.nichee.data.scanner
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
 
 class FlacHeaderParserTest {
 
@@ -54,12 +54,7 @@ class FlacHeaderParserTest {
         assertNull(parsed)
     }
 
-    private fun buildSyntheticFlac(
-        sampleRate: Int,
-        channels: Int,
-        bitDepth: Int,
-        comments: List<String>,
-    ): ByteArray {
+    private fun buildSyntheticFlac(sampleRate: Int, channels: Int, bitDepth: Int, comments: List<String>): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(byteArrayOf('f'.code.toByte(), 'L'.code.toByte(), 'a'.code.toByte(), 'C'.code.toByte()))
 

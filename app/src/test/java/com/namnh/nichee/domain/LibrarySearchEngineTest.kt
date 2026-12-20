@@ -10,8 +10,20 @@ class LibrarySearchEngineTest {
     @Test
     fun search_matchesMultiTokenAcrossTitleArtistAlbumAndFolder() {
         val tracks = listOf(
-            sampleTrack(1, "Concorde", "Black Country, New Road", "Ants from up There", "Music/Modern/Black Country, New Road/2022 - Ants from up There"),
-            sampleTrack(2, "Turbines/Pigs", "Black Country, New Road", "Live at Bush Hall", "Music/Modern/Black Country, New Road/2023 - Live at Bush Hall"),
+            sampleTrack(
+                1,
+                "Concorde",
+                "Black Country, New Road",
+                "Ants from up There",
+                "Music/Modern/Black Country, New Road/2022 - Ants from up There",
+            ),
+            sampleTrack(
+                2,
+                "Turbines/Pigs",
+                "Black Country, New Road",
+                "Live at Bush Hall",
+                "Music/Modern/Black Country, New Road/2023 - Live at Bush Hall",
+            ),
             sampleTrack(3, "Starless", "King Crimson", "Red", "Music/Prog/King Crimson/1974 - Red"),
         )
 
@@ -27,7 +39,13 @@ class LibrarySearchEngineTest {
     @Test
     fun search_isDiacriticInsensitiveForVietnameseAndUnicodeQueries() {
         val tracks = listOf(
-            sampleTrack(1, "Svefn-g-englar", "Sigur Rós", "Ágætis byrjun", "Music/Modern/Sigur Rós/1999 - Ágætis byrjun"),
+            sampleTrack(
+                1,
+                "Svefn-g-englar",
+                "Sigur Rós",
+                "Ágætis byrjun",
+                "Music/Modern/Sigur Rós/1999 - Ágætis byrjun",
+            ),
             sampleTrack(2, "Đêm Nằm Mơ Phố", "Thu Phương", "Nhạc Việt", "Music/Others/Thu Phương/Nhạc Việt"),
         )
 
@@ -60,7 +78,13 @@ class LibrarySearchEngineTest {
     @Test
     fun buildIndex_and_searchIndex_matchesDirectSearchAndReusesNormalizedTokens() {
         val tracks = listOf(
-            sampleTrack(1, "Svefn-g-englar", "Sigur Rós", "Ágætis byrjun", "Music/Modern/Sigur Rós/1999 - Ágætis byrjun"),
+            sampleTrack(
+                1,
+                "Svefn-g-englar",
+                "Sigur Rós",
+                "Ágætis byrjun",
+                "Music/Modern/Sigur Rós/1999 - Ágætis byrjun",
+            ),
             sampleTrack(2, "Đêm Nằm Mơ Phố", "Thu Phương", "Nhạc Việt", "Music/Others/Thu Phương/Nhạc Việt"),
             sampleTrack(3, "Starless", "King Crimson", "Red", "Music/Prog/King Crimson/1974 - Red"),
         )
@@ -75,13 +99,7 @@ class LibrarySearchEngineTest {
         assertEquals(listOf(3L), r3.tracks.map { it.id })
     }
 
-    private fun sampleTrack(
-        id: Long,
-        title: String,
-        artist: String,
-        album: String,
-        folder: String,
-    ): Track = Track(
+    private fun sampleTrack(id: Long, title: String, artist: String, album: String, folder: String): Track = Track(
         id = id,
         contentUri = "content://media/external/audio/media/$id",
         title = title,

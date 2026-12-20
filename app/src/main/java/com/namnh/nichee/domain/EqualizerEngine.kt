@@ -50,7 +50,10 @@ data class EqualizerConfig(
 ) {
     val activePreampDb: Float
         get() = when (mode) {
-            EqualizerMode.GRAPHIC_10_BAND -> preampDb.coerceIn(EqualizerDefaults.MIN_GAIN_DB, EqualizerDefaults.MAX_GAIN_DB)
+            EqualizerMode.GRAPHIC_10_BAND -> preampDb.coerceIn(
+                EqualizerDefaults.MIN_GAIN_DB,
+                EqualizerDefaults.MAX_GAIN_DB,
+            )
             EqualizerMode.PARAMETRIC -> parametricPreampDb.coerceIn(
                 EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB,
                 EqualizerDefaults.MAX_GAIN_DB,
@@ -129,11 +132,7 @@ object EqualizerDefaults {
      * Parses a user-typed dB string (accepts both '.' and ',' decimals and optional leading '+').
      * Returns null when empty, malformed, or outside [[minDb], [maxDb]] so callers revert to the old value.
      */
-    fun parseGainInput(
-        raw: String,
-        minDb: Float = MIN_GAIN_DB,
-        maxDb: Float = MAX_GAIN_DB,
-    ): Float? {
+    fun parseGainInput(raw: String, minDb: Float = MIN_GAIN_DB, maxDb: Float = MAX_GAIN_DB): Float? {
         val normalized = raw.trim().replace(',', '.')
         if (normalized.isEmpty()) return null
         val parsed = normalized.toFloatOrNull() ?: return null
@@ -204,13 +203,7 @@ object EqualizerPresets {
  * Normalized 2nd-order IIR biquad coefficients (RBJ Audio EQ Cookbook) computed in 64-bit Double
  * precision so low-frequency filters (31-62 Hz) remain numerically rock-solid even at 192 kHz.
  */
-data class BiquadCoefficients(
-    val b0: Double,
-    val b1: Double,
-    val b2: Double,
-    val a1: Double,
-    val a2: Double,
-) {
+data class BiquadCoefficients(val b0: Double, val b1: Double, val b2: Double, val a1: Double, val a2: Double) {
     /**
      * Evaluates the exact analytical magnitude response in dB at [frequencyHz] for [sampleRateHz].
      * Used for both the live EQ response curve UI and unit tests.
@@ -321,12 +314,7 @@ class EqualizerDspBank {
     private var z1: DoubleArray = DoubleArray(0)
     private var z2: DoubleArray = DoubleArray(0)
 
-    fun configure(
-        sampleRateHz: Int,
-        channelCount: Int,
-        config: EqualizerConfig,
-        resetStates: Boolean,
-    ) {
+    fun configure(sampleRateHz: Int, channelCount: Int, config: EqualizerConfig, resetStates: Boolean) {
         val safeRate = sampleRateHz.coerceAtLeast(8_000)
         val safeChannels = channelCount.coerceIn(1, 8)
         // Keep every band pinned to its fixed slot index (0 dB -> IDENTITY) so dragging a slider
@@ -412,11 +400,7 @@ class EqualizerDspBank {
          * Computes the total combined frequency response (Preamp + all bands) in dB at [frequencyHz]
          * for drawing the live EQ curve in UI.
          */
-        fun combinedMagnitudeDb(
-            config: EqualizerConfig,
-            frequencyHz: Double,
-            sampleRateHz: Int = 48_000,
-        ): Double {
+        fun combinedMagnitudeDb(config: EqualizerConfig, frequencyHz: Double, sampleRateHz: Int = 48_000): Double {
             if (!config.enabled) return 0.0
             var totalDb = config.activePreampDb.toDouble()
             config.activeBands().forEach { band ->

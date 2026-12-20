@@ -10,9 +10,26 @@ import org.junit.Test
 
 class AndroidAutoLibraryTreeTest {
 
-    private val t1 = sampleTrack(1L, "Music/Classic/Queen", "01.flac", "Bohemian Rhapsody", "Queen", "A Night at the Opera", dateModified = 100L)
-    private val t2 = sampleTrack(2L, "Music/Classic/Queen", "02.flac", "Love of My Life", "Queen", "A Night at the Opera", dateModified = 200L)
-    private val t3 = sampleTrack(3L, "Music/Viet/Trinh", "01.flac", "Diễm Xưa", "Trịnh Công Sơn", "Tuyển Tập", dateModified = 300L)
+    private val t1 = sampleTrack(
+        1L,
+        "Music/Classic/Queen",
+        "01.flac",
+        "Bohemian Rhapsody",
+        "Queen",
+        "A Night at the Opera",
+        dateModified = 100L,
+    )
+    private val t2 = sampleTrack(
+        2L,
+        "Music/Classic/Queen",
+        "02.flac",
+        "Love of My Life",
+        "Queen",
+        "A Night at the Opera",
+        dateModified = 200L,
+    )
+    private val t3 =
+        sampleTrack(3L, "Music/Viet/Trinh", "01.flac", "Diễm Xưa", "Trịnh Công Sơn", "Tuyển Tập", dateModified = 300L)
 
     private fun sampleSnapshot(withHistory: Boolean = true): AutoLibrarySnapshot {
         val playlist = PlaylistSummary(
@@ -64,10 +81,16 @@ class AndroidAutoLibraryTreeTest {
 
     @Test
     fun `recent tab prefers play history and falls back to recently added when history is empty`() {
-        val fromHistory = AndroidAutoLibraryTree.getChildren(AndroidAutoLibraryTree.RECENT_ID, sampleSnapshot(withHistory = true))
+        val fromHistory = AndroidAutoLibraryTree.getChildren(
+            AndroidAutoLibraryTree.RECENT_ID,
+            sampleSnapshot(withHistory = true),
+        )
         assertEquals(listOf(1L, 3L), fromHistory.mapNotNull { it.track?.id })
 
-        val fallback = AndroidAutoLibraryTree.getChildren(AndroidAutoLibraryTree.RECENT_ID, sampleSnapshot(withHistory = false))
+        val fallback = AndroidAutoLibraryTree.getChildren(
+            AndroidAutoLibraryTree.RECENT_ID,
+            sampleSnapshot(withHistory = false),
+        )
         assertEquals(listOf(3L, 2L, 1L), fallback.mapNotNull { it.track?.id })
     }
 

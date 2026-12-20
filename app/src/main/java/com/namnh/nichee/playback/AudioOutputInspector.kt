@@ -25,11 +25,7 @@ data class ActualOutputFormat(
     val isFloatPcm: Boolean = false,
 )
 
-data class SupportedMixerFormat(
-    val encodingLabel: String,
-    val sampleRateHz: Int,
-    val isBitPerfect: Boolean,
-)
+data class SupportedMixerFormat(val encodingLabel: String, val sampleRateHz: Int, val isBitPerfect: Boolean)
 
 data class AudioOutputInfo(
     val routeType: AudioRouteType = AudioRouteType.SPEAKER,
@@ -46,10 +42,9 @@ data class AudioOutputInfo(
      * Single source of truth for whether USB Original-quality mode actively bypasses EQ DSP
      * and ReplayGain volume scaling (active on both BIT_PERFECT and HIFI_NATIVE_RATE USB routes).
      */
-    fun isOriginalQualityBypassActive(settingEnabled: Boolean): Boolean =
-        settingEnabled &&
-            routeType == AudioRouteType.USB_DAC &&
-            usbMixerMode != UsbMixerMode.SYSTEM_DEFAULT
+    fun isOriginalQualityBypassActive(settingEnabled: Boolean): Boolean = settingEnabled &&
+        routeType == AudioRouteType.USB_DAC &&
+        usbMixerMode != UsbMixerMode.SYSTEM_DEFAULT
 }
 
 /**
@@ -57,9 +52,7 @@ data class AudioOutputInfo(
  * USB DAC mixer attributes (true MIXER_BEHAVIOR_BIT_PERFECT when supported by HAL,
  * or native sample-rate hi-res USB mixer fallback when HAL exposes hifi_playback with mixerBehaviors=0).
  */
-class AudioOutputInspector(
-    context: Context,
-) {
+class AudioOutputInspector(context: Context) {
     private val audioManager: AudioManager =
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -273,7 +266,8 @@ class AudioOutputInspector(
             }
 
             val chosenAttr = attrsList[selection.candidate.index]
-            val attrKey = "${selection.candidate.encodingId}:${selection.candidate.sampleRateHz}:${selection.candidate.isBitPerfect}"
+            val chosen = selection.candidate
+            val attrKey = "${chosen.encodingId}:${chosen.sampleRateHz}:${chosen.isBitPerfect}"
             val applied = if (lastPreferredDeviceId == device.id && lastPreferredAttrKey == attrKey) {
                 true
             } else {

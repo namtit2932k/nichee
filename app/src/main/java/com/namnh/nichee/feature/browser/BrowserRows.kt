@@ -86,12 +86,7 @@ fun FolderRow(
 }
 
 @Composable
-fun CategoryGroupRow(
-    group: LibraryCategoryGroup,
-    isSelectionMode: Boolean,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-) {
+fun CategoryGroupRow(group: LibraryCategoryGroup, isSelectionMode: Boolean, isSelected: Boolean, onClick: () -> Unit) {
     MediaListRow(
         onClick = onClick,
         isSelectionMode = isSelectionMode,

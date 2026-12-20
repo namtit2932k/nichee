@@ -66,97 +66,97 @@ fun SearchScreen(
                 .fillMaxSize()
                 .widthIn(max = 760.dp),
         ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.search_placeholder),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = onClearQuery) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.search_clear),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.search_placeholder),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = onClearQuery) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.search_clear),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                }
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = if (isCompactHeight) 12.dp else 16.dp,
-                    vertical = if (isCompactHeight) 6.dp else 12.dp,
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                 ),
-        )
-
-        when {
-            query.isBlank() -> EmptyStateMessage(text = stringResource(R.string.search_empty_prompt))
-
-            result.query == query && result.albums.isEmpty() && result.tracks.isEmpty() -> EmptyStateMessage(
-                text = stringResource(R.string.search_no_results, query.trim()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = if (isCompactHeight) 12.dp else 16.dp,
+                        vertical = if (isCompactHeight) 6.dp else 12.dp,
+                    ),
             )
 
-            else -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                ) {
-                    if (result.albums.isNotEmpty()) {
-                        item(key = "header_albums", contentType = "header") {
-                            SectionTitle(text = stringResource(R.string.search_section_albums, result.albums.size))
-                        }
-                        items(
-                            items = result.albums,
-                            key = { "salb:${it.id}" },
-                            contentType = { "album" },
-                        ) { album ->
-                            AlbumRow(album = album, onClick = { onOpenAlbum(album) })
-                        }
-                    }
+            when {
+                query.isBlank() -> EmptyStateMessage(text = stringResource(R.string.search_empty_prompt))
 
-                    if (result.tracks.isNotEmpty()) {
-                        item(key = "header_tracks", contentType = "header") {
-                            SectionTitle(text = stringResource(R.string.search_section_tracks, result.tracks.size))
+                result.query == query && result.albums.isEmpty() && result.tracks.isEmpty() -> EmptyStateMessage(
+                    text = stringResource(R.string.search_no_results, query.trim()),
+                )
+
+                else -> {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                    ) {
+                        if (result.albums.isNotEmpty()) {
+                            item(key = "header_albums", contentType = "header") {
+                                SectionTitle(text = stringResource(R.string.search_section_albums, result.albums.size))
+                            }
+                            items(
+                                items = result.albums,
+                                key = { "salb:${it.id}" },
+                                contentType = { "album" },
+                            ) { album ->
+                                AlbumRow(album = album, onClick = { onOpenAlbum(album) })
+                            }
                         }
-                        itemsIndexed(
-                            items = result.tracks,
-                            key = { _, track -> "strk:${track.id}" },
-                            contentType = { _, _ -> "track" },
-                        ) { index, track ->
-                            val isCurrent = track.id == activeTrackId
-                            TrackRow(
-                                track = track,
-                                isCurrent = isCurrent,
-                                isPlaying = isCurrent && isPlaying,
-                                onClick = { onPlayTracks(result.tracks, index) },
-                            )
+
+                        if (result.tracks.isNotEmpty()) {
+                            item(key = "header_tracks", contentType = "header") {
+                                SectionTitle(text = stringResource(R.string.search_section_tracks, result.tracks.size))
+                            }
+                            itemsIndexed(
+                                items = result.tracks,
+                                key = { _, track -> "strk:${track.id}" },
+                                contentType = { _, _ -> "track" },
+                            ) { index, track ->
+                                val isCurrent = track.id == activeTrackId
+                                TrackRow(
+                                    track = track,
+                                    isCurrent = isCurrent,
+                                    isPlaying = isCurrent && isPlaying,
+                                    onClick = { onPlayTracks(result.tracks, index) },
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
         }
     }
 }

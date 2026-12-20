@@ -15,21 +15,21 @@ import com.namnh.nichee.data.scanner.PathNormalizer
 import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.domain.LyricsParser
 import com.namnh.nichee.domain.LyricsSyncTier
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Collections
+import kotlin.coroutines.coroutineContext
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.util.Collections
-import kotlin.coroutines.coroutineContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedInputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
-import kotlin.math.abs
 
 data class LyricsCandidate(
     val id: String,
@@ -88,10 +88,7 @@ class LyricsRepository internal constructor(
 
     private val negativeLookupKeys = Collections.synchronizedSet(HashSet<String>())
 
-    suspend fun loadLyrics(
-        track: Track,
-        forceRefresh: Boolean = false,
-    ): LyricsDocument? = withContext(ioDispatcher) {
+    suspend fun loadLyrics(track: Track, forceRefresh: Boolean = false): LyricsDocument? = withContext(ioDispatcher) {
         val key = track.stableKey
         if (forceRefresh) {
             negativeLookupKeys.remove(key)
@@ -401,22 +398,17 @@ class LyricsRepository internal constructor(
         return OnlineLyricsResult.NotFound
     }
 
-    private fun JSONObject.optNonNullString(key: String): String =
-        if (isNull(key)) "" else optString(key, "")
+    private fun JSONObject.optNonNullString(key: String): String = if (isNull(key)) "" else optString(key, "")
 
-    private fun httpGetJsonObject(
-        urlStr: String,
-        extraHeaders: Map<String, String> = emptyMap(),
-    ): JSONObject? = (httpGet(urlStr, extraHeaders) as? HttpFetchResult.Success)?.body?.let {
-        runCatching { JSONObject(it) }.getOrNull()
-    }
+    private fun httpGetJsonObject(urlStr: String, extraHeaders: Map<String, String> = emptyMap()): JSONObject? =
+        (httpGet(urlStr, extraHeaders) as? HttpFetchResult.Success)?.body?.let {
+            runCatching { JSONObject(it) }.getOrNull()
+        }
 
-    private fun httpGetJsonArray(
-        urlStr: String,
-        extraHeaders: Map<String, String> = emptyMap(),
-    ): JSONArray? = (httpGet(urlStr, extraHeaders) as? HttpFetchResult.Success)?.body?.let {
-        runCatching { JSONArray(it) }.getOrNull()
-    }
+    private fun httpGetJsonArray(urlStr: String, extraHeaders: Map<String, String> = emptyMap()): JSONArray? =
+        (httpGet(urlStr, extraHeaders) as? HttpFetchResult.Success)?.body?.let {
+            runCatching { JSONArray(it) }.getOrNull()
+        }
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
@@ -441,10 +433,7 @@ class LyricsRepository internal constructor(
             else -> HttpFetchResult.NotFound
         }
 
-        private fun defaultHttpGet(
-            urlStr: String,
-            extraHeaders: Map<String, String> = emptyMap(),
-        ): HttpFetchResult {
+        private fun defaultHttpGet(urlStr: String, extraHeaders: Map<String, String> = emptyMap()): HttpFetchResult {
             var conn: HttpURLConnection? = null
             return try {
                 conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -500,8 +489,9 @@ class LyricsRepository internal constructor(
                 }
                 val (selection, args) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val relWithSlash = track.relativeFolderPath.trimEnd('/') + "/"
-                    "${MediaStore.Files.FileColumns.DISPLAY_NAME} = ? AND ${MediaStore.Files.FileColumns.RELATIVE_PATH} = ?" to
-                        arrayOf(targetName, relWithSlash)
+                    val displayCol = MediaStore.Files.FileColumns.DISPLAY_NAME
+                    val relCol = MediaStore.Files.FileColumns.RELATIVE_PATH
+                    "$displayCol = ? AND $relCol = ?" to arrayOf(targetName, relWithSlash)
                 } else {
                     "${MediaStore.Files.FileColumns.DISPLAY_NAME} = ?" to arrayOf(targetName)
                 }

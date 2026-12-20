@@ -202,14 +202,13 @@ class PlaybackControllerTest {
         assertTrue(controller.state.value.isConnected)
     }
 
-    private fun newController(connector: suspend () -> PlaybackTransport): PlaybackController =
-        PlaybackController(
-            transportConnector = connector,
-            mainDispatcher = Dispatchers.Unconfined,
-            defaultDispatcher = Dispatchers.Unconfined,
-            elapsedRealtimeMs = { 1_000L },
-            mediaItemMapper = { track -> MediaItem.Builder().setMediaId(track.id.toString()).build() },
-        )
+    private fun newController(connector: suspend () -> PlaybackTransport): PlaybackController = PlaybackController(
+        transportConnector = connector,
+        mainDispatcher = Dispatchers.Unconfined,
+        defaultDispatcher = Dispatchers.Unconfined,
+        elapsedRealtimeMs = { 1_000L },
+        mediaItemMapper = { track -> MediaItem.Builder().setMediaId(track.id.toString()).build() },
+    )
 
     private fun fakeTrack(id: Long): Track = Track(
         id = id,
@@ -292,14 +291,20 @@ class PlaybackControllerTest {
         }
 
         override fun hasNextMediaItem(): Boolean = currentMediaItemIndex < items.lastIndex
-        override fun seekToNextMediaItem() { if (hasNextMediaItem()) currentMediaItemIndex++ }
+        override fun seekToNextMediaItem() {
+            if (hasNextMediaItem()) currentMediaItemIndex++
+        }
         override fun hasPreviousMediaItem(): Boolean = currentMediaItemIndex > 0
-        override fun seekToPreviousMediaItem() { if (hasPreviousMediaItem()) currentMediaItemIndex-- }
+        override fun seekToPreviousMediaItem() {
+            if (hasPreviousMediaItem()) currentMediaItemIndex--
+        }
         override fun seekToDefaultPosition(mediaItemIndex: Int) {
             currentMediaItemIndex = mediaItemIndex
             currentPosition = 0L
         }
-        override fun removeMediaItem(index: Int) { items.removeAt(index) }
+        override fun removeMediaItem(index: Int) {
+            items.removeAt(index)
+        }
         override fun moveMediaItem(currentIndex: Int, newIndex: Int) {
             val item = items.removeAt(currentIndex)
             items.add(newIndex, item)

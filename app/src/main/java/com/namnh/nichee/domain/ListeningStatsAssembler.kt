@@ -9,12 +9,7 @@ enum class HistoryTab {
     RECENTLY_ADDED,
 }
 
-data class PlayedTrackEntry(
-    val track: Track,
-    val playCount: Int,
-    val lastPlayedAtMs: Long,
-    val totalPlayedMs: Long,
-)
+data class PlayedTrackEntry(val track: Track, val playCount: Int, val lastPlayedAtMs: Long, val totalPlayedMs: Long)
 
 data class ListeningStatsSummary(
     val totalPlays: Int = 0,
@@ -81,10 +76,7 @@ object ListeningStatsAssembler {
             .toList()
     }
 
-    fun recentlyAdded(
-        tracks: List<Track>,
-        limit: Int = DEFAULT_LIMIT,
-    ): List<Track> {
+    fun recentlyAdded(tracks: List<Track>, limit: Int = DEFAULT_LIMIT): List<Track> {
         if (tracks.isEmpty() || limit <= 0) return emptyList()
         return tracks
             .sortedWith(

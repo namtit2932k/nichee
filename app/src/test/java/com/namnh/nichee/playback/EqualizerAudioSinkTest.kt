@@ -13,11 +13,6 @@ import com.namnh.nichee.domain.AutoEqParser
 import com.namnh.nichee.domain.EqualizerConfig
 import com.namnh.nichee.domain.EqualizerDefaults
 import com.namnh.nichee.domain.EqualizerMode
-import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -27,6 +22,11 @@ import kotlin.math.log10
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /**
  * End-to-end PCM verification of [EqualizerAudioSink]:
@@ -86,7 +86,8 @@ class EqualizerAudioSinkTest {
                 config = EqualizerConfig(enabled = true, preampDb = 0f, bandGainsDb = boostBands),
                 bypassedByOriginalQuality = false,
             )
-            val src62 = encodeStereoSine(encoding, freqHz = 62.0, sampleRate = sampleRate, frames = frames, amplitude = 0.15)
+            val src62 =
+                encodeStereoSine(encoding, freqHz = 62.0, sampleRate = sampleRate, frames = frames, amplitude = 0.15)
             val inRms = measureStereoRms(src62.duplicate(), encoding, skipFrames = 4000)
             assertTrue(eqSink.handleBuffer(src62, 0L, 1))
             val outRms = measureStereoRms(
@@ -104,7 +105,8 @@ class EqualizerAudioSinkTest {
                 config = EqualizerConfig(enabled = true, preampDb = 0f, bandGainsDb = cutBands),
                 bypassedByOriginalQuality = false,
             )
-            val src4k = encodeStereoSine(encoding, freqHz = 4_000.0, sampleRate = sampleRate, frames = frames, amplitude = 0.30)
+            val src4k =
+                encodeStereoSine(encoding, freqHz = 4_000.0, sampleRate = sampleRate, frames = frames, amplitude = 0.30)
             val inRms4k = measureStereoRms(src4k.duplicate(), encoding, skipFrames = 4000)
             assertTrue(eqSink.handleBuffer(src4k, 0L, 1))
             val outRms4k = measureStereoRms(
@@ -121,7 +123,8 @@ class EqualizerAudioSinkTest {
                 config = EqualizerConfig(enabled = true, preampDb = -6.0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
                 bypassedByOriginalQuality = false,
             )
-            val src1k = encodeStereoSine(encoding, freqHz = 1_000.0, sampleRate = sampleRate, frames = frames, amplitude = 0.30)
+            val src1k =
+                encodeStereoSine(encoding, freqHz = 1_000.0, sampleRate = sampleRate, frames = frames, amplitude = 0.30)
             val inRms1k = measureStereoRms(src1k.duplicate(), encoding, skipFrames = 1000)
             assertTrue(eqSink.handleBuffer(src1k, 0L, 1))
             val outRms1k = measureStereoRms(
@@ -428,7 +431,13 @@ class EqualizerAudioSinkTest {
 
             // Disable EQ mid-stream -> smooth ramp to dry, then subsequent buffer is 100% bit-exact
             controller.update(cfg.copy(enabled = false), bypassedByOriginalQuality = false)
-            val b1 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = framesPerBuf, frames = framesPerBuf, amplitude = 0.65)
+            val b1 = encodeStereoSinePhase(
+                freqHz,
+                sampleRate,
+                startFrame = framesPerBuf,
+                frames = framesPerBuf,
+                amplitude = 0.65,
+            )
             assertTrue(eqSink.handleBuffer(b1, 21_250L, 1))
             val jumpOff = maxBoundaryJumpLeft(last0, fakeSink.lastWrittenBytes)
             assertTrue(
@@ -437,7 +446,13 @@ class EqualizerAudioSinkTest {
             )
 
             // After ramp finishes, next buffer must be 100% bit-exact passthrough
-            val b2 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = framesPerBuf * 2, frames = framesPerBuf, amplitude = 0.65)
+            val b2 = encodeStereoSinePhase(
+                freqHz,
+                sampleRate,
+                startFrame = framesPerBuf * 2,
+                frames = framesPerBuf,
+                amplitude = 0.65,
+            )
             val b2Expected = b2.toByteArrayCopy()
             assertTrue(eqSink.handleBuffer(b2, 42_500L, 1))
             assertArrayEquals(b2Expected, fakeSink.lastWrittenBytes)
@@ -445,7 +460,13 @@ class EqualizerAudioSinkTest {
 
             // Re-enable EQ mid-stream -> smooth ramp back into wet
             controller.update(cfg.copy(enabled = true), bypassedByOriginalQuality = false)
-            val b3 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = framesPerBuf * 3, frames = framesPerBuf, amplitude = 0.65)
+            val b3 = encodeStereoSinePhase(
+                freqHz,
+                sampleRate,
+                startFrame = framesPerBuf * 3,
+                frames = framesPerBuf,
+                amplitude = 0.65,
+            )
             assertTrue(eqSink.handleBuffer(b3, 63_750L, 1))
             val jumpOn = maxBoundaryJumpLeft(last2, fakeSink.lastWrittenBytes)
             assertTrue(
@@ -479,7 +500,13 @@ class EqualizerAudioSinkTest {
                 EqualizerConfig(enabled = true, preampDb = 0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS),
                 bypassedByOriginalQuality = false,
             )
-            val b1 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = peakFrames, frames = peakFrames, amplitude = 0.998)
+            val b1 = encodeStereoSinePhase(
+                freqHz,
+                sampleRate,
+                startFrame = peakFrames,
+                frames = peakFrames,
+                amplitude = 0.998,
+            )
             assertTrue(eqSink.handleBuffer(b1, 22_500L, 1))
             val jumpToFlat = maxBoundaryJumpLeft(last0, fakeSink.lastWrittenBytes)
             assertTrue(
@@ -488,7 +515,13 @@ class EqualizerAudioSinkTest {
             )
 
             // Next buffer after ramp completes must be 100% bit-exact passthrough
-            val b2 = encodeStereoSinePhase(freqHz, sampleRate, startFrame = peakFrames * 2, frames = peakFrames, amplitude = 0.998)
+            val b2 = encodeStereoSinePhase(
+                freqHz,
+                sampleRate,
+                startFrame = peakFrames * 2,
+                frames = peakFrames,
+                amplitude = 0.998,
+            )
             val b2Expected = b2.toByteArrayCopy()
             assertTrue(eqSink.handleBuffer(b2, 45_000L, 1))
             assertArrayEquals(b2Expected, fakeSink.lastWrittenBytes)
@@ -703,6 +736,7 @@ class EqualizerAudioSinkTest {
         override fun supportsFormat(format: Format): Boolean = true
         override fun getFormatSupport(format: Format): Int = AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
         override fun getCurrentPositionUs(sourceEnded: Boolean): Long = 0L
+
         @Suppress("OVERRIDE_DEPRECATION")
         override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
             pendingInputBuffer = null

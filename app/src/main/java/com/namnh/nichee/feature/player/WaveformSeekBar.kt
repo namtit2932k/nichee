@@ -20,9 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -53,18 +50,21 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.namnh.nichee.core.ui.LocalHapticFeedbackEnabled
 import com.namnh.nichee.core.ui.performNicheeHapticClick
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.playback.PlaybackPositionState
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * Advances the visual playback clock using vsync frame delta (`dtMs`) while gently phase-locking
@@ -184,7 +184,9 @@ internal fun rememberSmoothPlaybackClock(
         if (!isPlaying || isUserScrubbing) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val keepAliveJob = launch {
-                positionStateFlow.collect { /* Keeps PlaybackController position ticker active with 0 recompositions */ }
+                positionStateFlow.collect {
+                    /* Keeps PlaybackController position ticker active with 0 recompositions */
+                }
             }
             try {
                 var lastFrameNanos = 0L
@@ -376,10 +378,13 @@ fun ScrollingWaveformSeekBar(
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
                             val deltaFraction = -dragAmount / totalWaveWidthPx
-                            scrubFractionState.floatValue = (scrubFractionState.floatValue + deltaFraction).coerceIn(0f, 1f)
+                            scrubFractionState.floatValue =
+                                (scrubFractionState.floatValue + deltaFraction).coerceIn(0f, 1f)
                         },
                         onDragEnd = {
-                            val targetMs = (scrubFractionState.floatValue * latestDuration).toLong().coerceIn(0L, latestDuration)
+                            val targetMs = (scrubFractionState.floatValue * latestDuration)
+                                .toLong()
+                                .coerceIn(0L, latestDuration)
                             clock.commitSeek(targetMs)
                             latestOnSeekTo(targetMs)
                             performNicheeHapticClick(view, latestHapticsEnabled)

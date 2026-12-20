@@ -1,12 +1,12 @@
 package com.namnh.nichee.domain
 
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.sin
 
 class EqualizerEngineTest {
 
@@ -68,7 +68,13 @@ class EqualizerEngineTest {
     @Test
     fun `flat or disabled config reports isEffectivelyFlat for zero-overhead bypass`() {
         assertTrue(EqualizerConfig(enabled = false, preampDb = 6f).isEffectivelyFlat())
-        assertTrue(EqualizerConfig(enabled = true, preampDb = 0f, bandGainsDb = EqualizerDefaults.FLAT_BANDS).isEffectivelyFlat())
+        assertTrue(
+            EqualizerConfig(
+                enabled = true,
+                preampDb = 0f,
+                bandGainsDb = EqualizerDefaults.FLAT_BANDS,
+            ).isEffectivelyFlat(),
+        )
         assertFalse(EqualizerConfig(enabled = true, preampDb = -2f).isEffectivelyFlat())
         assertFalse(
             EqualizerConfig(
@@ -126,8 +132,9 @@ class EqualizerEngineTest {
             parametricBands = listOf(EqualizerBand(frequencyHz = 100.0, gainDb = 8.0f, q = 1.0)),
         )
         assertEquals(-16.5f, config.activePreampDb, 0.001f)
-        assertEquals(-16.5f, EqualizerDefaults.parseGainInput("-16.5", minDb = EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB)!!, 0.001f)
-        assertEquals(null, EqualizerDefaults.parseGainInput("-20.5", minDb = EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB))
+        val minParametric = EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB
+        assertEquals(-16.5f, EqualizerDefaults.parseGainInput("-16.5", minDb = minParametric)!!, 0.001f)
+        assertEquals(null, EqualizerDefaults.parseGainInput("-20.5", minDb = minParametric))
     }
 
     @Test

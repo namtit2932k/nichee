@@ -13,11 +13,11 @@ import com.namnh.nichee.data.db.TrackEntity
 import com.namnh.nichee.data.library.MediaStoreSyncStamp
 import com.namnh.nichee.domain.CueSheet
 import com.namnh.nichee.domain.CueSheetParser
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 
 /**
  * Scans device audio files through MediaStore (read-only) and caches parsed metadata into Room.
@@ -129,7 +129,13 @@ class MediaStoreScanner(
                 processed++
                 if (emitChangedProgress && (processed % PROGRESS_STEP == 0 || processed == changedItems.size)) {
                     val countToReport = if (showProgress) total - changedItems.size + processed else processed
-                    onProgress(ScanProgress(isScanning = true, scannedCount = countToReport, totalCount = progressTarget))
+                    onProgress(
+                        ScanProgress(
+                            isScanning = true,
+                            scannedCount = countToReport,
+                            totalCount = progressTarget,
+                        ),
+                    )
                 }
             }
 
@@ -188,6 +194,7 @@ class MediaStoreScanner(
                 } else {
                     -1
                 }
+
                 @Suppress("DEPRECATION")
                 val dataIdx = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                     cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
@@ -241,17 +248,16 @@ class MediaStoreScanner(
         for (cue in folderCues) {
             val text = readSidecarCueText(cue, cueTextCache) ?: continue
             val parsed = CueSheetParser.parse(text, targetFileName = item.fileName)
-            if (parsed != null && parsed.tracks.any { CueSheetParser.matchesAudioFileName(it.fileNameRef, item.fileName) }) {
+            if (parsed != null &&
+                parsed.tracks.any { CueSheetParser.matchesAudioFileName(it.fileNameRef, item.fileName) }
+            ) {
                 return cue
             }
         }
         return null
     }
 
-    private fun readSidecarCueText(
-        cue: SidecarCueFile,
-        cache: HashMap<Long, String>,
-    ): String? {
+    private fun readSidecarCueText(cue: SidecarCueFile, cache: HashMap<Long, String>): String? {
         cache[cue.id]?.let { return it }
         val bytes = runCatching {
             context.contentResolver.openInputStream(cue.uri)?.use { stream ->
@@ -326,6 +332,7 @@ class MediaStoreScanner(
             } else {
                 -1
             }
+
             @Suppress("DEPRECATION")
             val dataIdx = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
@@ -407,80 +414,74 @@ class MediaStoreScanner(
         item: RawMediaItem,
         matchingCue: SidecarCueFile?,
         sidecarCueText: String?,
-    ): List<TrackEntity> =
-        try {
-            val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, item.id)
-            val tech = metadataReader.read(
-                contentUri = uri,
-                fileName = item.fileName,
-                mimeType = item.mimeType,
-                fileSizeBytes = item.sizeBytes,
-            )
-            val fallbackTitle = item.fileName.substringBeforeLast('.').ifBlank { item.fileName }
-            val resolvedDuration = if (item.durationMs > 0L) item.durationMs else tech.durationMs
-            val resolvedBitrate = when {
-                tech.bitrateKbps > 0 -> tech.bitrateKbps
-                item.bitrateKbps > 0 -> item.bitrateKbps
-                item.sizeBytes > 0L && resolvedDuration > 0L -> ((item.sizeBytes * 8L) / resolvedDuration).toInt()
-                else -> 0
-            }
-            val effectiveModSec = maxOf(item.dateModifiedSec, matchingCue?.dateModifiedSec ?: 0L)
-            val baseEntity = TrackEntity(
-                id = item.id,
-                contentUri = uri.toString(),
-                title = (tech.title ?: item.title).ifBlank { fallbackTitle },
-                artist = (tech.artist ?: item.artist).ifBlank { "" },
-                album = (tech.album ?: item.album).ifBlank { "" },
-                albumArtist = (tech.albumArtist ?: item.albumArtist).ifBlank { "" },
-                trackNumber = tech.trackNumber ?: item.trackNumber,
-                discNumber = tech.discNumber ?: item.discNumber,
-                year = tech.year ?: item.year,
-                genre = (tech.genre ?: item.genre).ifBlank { "" },
-                durationMs = resolvedDuration,
-                sizeBytes = item.sizeBytes,
-                dateModifiedSec = effectiveModSec,
-                relativeFolderPath = item.relativeFolderPath,
-                fileName = item.fileName,
-                mimeType = item.mimeType,
-                formatLabel = PathNormalizer.formatLabel(item.fileName, item.mimeType),
-                sampleRateHz = tech.sampleRateHz,
-                bitDepth = tech.bitDepth,
-                bitrateKbps = resolvedBitrate,
-                channels = tech.channels,
-                replayGainTrackDb = tech.replayGainTrackDb,
-                replayGainAlbumDb = tech.replayGainAlbumDb,
-                replayGainTrackPeak = tech.replayGainTrackPeak,
-                replayGainAlbumPeak = tech.replayGainAlbumPeak,
-            )
-
-            val resolvedCue = resolveCueSheet(
-                base = baseEntity,
-                tech = tech,
-                sidecarCueText = sidecarCueText,
-            )
-            if (resolvedCue != null && resolvedCue.tracks.size >= 2) {
-                expandCueVirtualTracks(base = baseEntity, cue = resolvedCue)
-            } else {
-                listOf(baseEntity)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Skipping unreadable audio file: ${item.fileName}", e)
-            emptyList()
+    ): List<TrackEntity> = try {
+        val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, item.id)
+        val tech = metadataReader.read(
+            contentUri = uri,
+            fileName = item.fileName,
+            mimeType = item.mimeType,
+            fileSizeBytes = item.sizeBytes,
+        )
+        val fallbackTitle = item.fileName.substringBeforeLast('.').ifBlank { item.fileName }
+        val resolvedDuration = if (item.durationMs > 0L) item.durationMs else tech.durationMs
+        val resolvedBitrate = when {
+            tech.bitrateKbps > 0 -> tech.bitrateKbps
+            item.bitrateKbps > 0 -> item.bitrateKbps
+            item.sizeBytes > 0L && resolvedDuration > 0L -> ((item.sizeBytes * 8L) / resolvedDuration).toInt()
+            else -> 0
         }
+        val effectiveModSec = maxOf(item.dateModifiedSec, matchingCue?.dateModifiedSec ?: 0L)
+        val baseEntity = TrackEntity(
+            id = item.id,
+            contentUri = uri.toString(),
+            title = (tech.title ?: item.title).ifBlank { fallbackTitle },
+            artist = (tech.artist ?: item.artist).ifBlank { "" },
+            album = (tech.album ?: item.album).ifBlank { "" },
+            albumArtist = (tech.albumArtist ?: item.albumArtist).ifBlank { "" },
+            trackNumber = tech.trackNumber ?: item.trackNumber,
+            discNumber = tech.discNumber ?: item.discNumber,
+            year = tech.year ?: item.year,
+            genre = (tech.genre ?: item.genre).ifBlank { "" },
+            durationMs = resolvedDuration,
+            sizeBytes = item.sizeBytes,
+            dateModifiedSec = effectiveModSec,
+            relativeFolderPath = item.relativeFolderPath,
+            fileName = item.fileName,
+            mimeType = item.mimeType,
+            formatLabel = PathNormalizer.formatLabel(item.fileName, item.mimeType),
+            sampleRateHz = tech.sampleRateHz,
+            bitDepth = tech.bitDepth,
+            bitrateKbps = resolvedBitrate,
+            channels = tech.channels,
+            replayGainTrackDb = tech.replayGainTrackDb,
+            replayGainAlbumDb = tech.replayGainAlbumDb,
+            replayGainTrackPeak = tech.replayGainTrackPeak,
+            replayGainAlbumPeak = tech.replayGainAlbumPeak,
+        )
+
+        val resolvedCue = resolveCueSheet(
+            base = baseEntity,
+            tech = tech,
+            sidecarCueText = sidecarCueText,
+        )
+        if (resolvedCue != null && resolvedCue.tracks.size >= 2) {
+            expandCueVirtualTracks(base = baseEntity, cue = resolvedCue)
+        } else {
+            listOf(baseEntity)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Skipping unreadable audio file: ${item.fileName}", e)
+        emptyList()
+    }
 
     private fun cleanUnknown(raw: String?): String {
         val value = raw?.trim().orEmpty()
         return if (value.equals("<unknown>", ignoreCase = true)) "" else value
     }
 
-    private data class SidecarCueFile(
-        val id: Long,
-        val uri: Uri,
-        val fileName: String,
-        val dateModifiedSec: Long,
-    )
+    private data class SidecarCueFile(val id: Long, val uri: Uri, val fileName: String, val dateModifiedSec: Long)
 
     private data class RawMediaItem(
         val id: Long,
@@ -552,10 +553,7 @@ class MediaStoreScanner(
          * Expands a single-file album entity into virtual clipped [TrackEntity] rows inheriting
          * album ReplayGain, cover art URI, and technical audio info without modifying the source file.
          */
-        internal fun expandCueVirtualTracks(
-            base: TrackEntity,
-            cue: CueSheet,
-        ): List<TrackEntity> {
+        internal fun expandCueVirtualTracks(base: TrackEntity, cue: CueSheet): List<TrackEntity> {
             val resolvedAlbum = cue.albumTitle.ifBlank { base.album.ifBlank { base.title } }
             val resolvedAlbumArtist = cue.albumPerformer.ifBlank { base.albumArtist.ifBlank { base.artist } }
             val resolvedGenre = cue.genre.ifBlank { base.genre }

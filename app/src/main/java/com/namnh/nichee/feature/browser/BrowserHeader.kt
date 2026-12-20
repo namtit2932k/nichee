@@ -375,10 +375,7 @@ fun BrowserHeader(
  * that opens the sort picker dialog on tap.
  */
 @Composable
-private fun SortModeTextButton(
-    sortMode: LibrarySortMode,
-    onClick: () -> Unit,
-) {
+private fun SortModeTextButton(sortMode: LibrarySortMode, onClick: () -> Unit) {
     val labelRes = when (sortMode) {
         LibrarySortMode.DEFAULT -> R.string.sort_short_default
         LibrarySortMode.NAME_ASC -> R.string.sort_short_name_asc
@@ -410,9 +407,7 @@ private fun SortModeTextButton(
 }
 
 @Composable
-private fun SelectEnterChip(
-    onClick: () -> Unit,
-) {
+private fun SelectEnterChip(onClick: () -> Unit) {
     NicheePillButton(onClick = onClick) {
         Icon(
             imageVector = Icons.Rounded.Checklist,

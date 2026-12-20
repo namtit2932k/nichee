@@ -39,7 +39,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +46,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +60,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -260,608 +259,621 @@ fun BrowserScreen(
     // Entire page (header + chips + list) lives inside AnimatedContent so each level
     // carries its own opaque background, header height, and scroll state with zero jump.
     Box(modifier = modifier.fillMaxSize()) {
-    AnimatedContent(
-        targetState = state,
-        contentKey = { it.destinationKey },
-        transitionSpec = { NicheeMotion.browserPageTransition() },
-        label = "browser_level_transition",
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) { pageState ->
-        val pageListState = remember(pageState.destinationKey) {
-            listStateCache.getOrPut(pageState.destinationKey) {
-                LazyListState(
-                    firstVisibleItemIndex = pageState.pendingScrollAnchor.firstVisibleItemIndex.coerceAtLeast(0),
-                    firstVisibleItemScrollOffset = pageState.pendingScrollAnchor.firstVisibleItemScrollOffset.coerceAtLeast(0),
-                )
+        AnimatedContent(
+            targetState = state,
+            contentKey = { it.destinationKey },
+            transitionSpec = { NicheeMotion.browserPageTransition() },
+            label = "browser_level_transition",
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) { pageState ->
+            val pageListState = remember(pageState.destinationKey) {
+                listStateCache.getOrPut(pageState.destinationKey) {
+                    val anchor = pageState.pendingScrollAnchor
+                    LazyListState(
+                        firstVisibleItemIndex = anchor.firstVisibleItemIndex.coerceAtLeast(0),
+                        firstVisibleItemScrollOffset = anchor.firstVisibleItemScrollOffset.coerceAtLeast(0),
+                    )
+                }
             }
-        }
-        val activeListStateHolder = remember(pageState.destinationKey) {
-            mutableStateOf(pageListState)
-        }
-        val pageHeaderOffsetState = remember(pageState.destinationKey) {
-            val startOffset = pendingHeaderGlide
-                ?.takeIf { it.destinationKey == pageState.destinationKey }
-                ?.fromOffset
-                ?: 0f
-            headerOffsetCache.getOrPut(pageState.destinationKey) { mutableFloatStateOf(startOffset) }
-        }
-        val userScrolledHeaderRef = remember(pageState.destinationKey) { mutableStateOf(false) }
-        val initialSortGeneration = remember(pageState.destinationKey) { pageState.sortGeneration }
-        val currentSortGeneration = pageState.sortGeneration
+            val activeListStateHolder = remember(pageState.destinationKey) {
+                mutableStateOf(pageListState)
+            }
+            val pageHeaderOffsetState = remember(pageState.destinationKey) {
+                val startOffset = pendingHeaderGlide
+                    ?.takeIf { it.destinationKey == pageState.destinationKey }
+                    ?.fromOffset
+                    ?: 0f
+                headerOffsetCache.getOrPut(pageState.destinationKey) { mutableFloatStateOf(startOffset) }
+            }
+            val userScrolledHeaderRef = remember(pageState.destinationKey) { mutableStateOf(false) }
+            val initialSortGeneration = remember(pageState.destinationKey) { pageState.sortGeneration }
+            val currentSortGeneration = pageState.sortGeneration
 
-        // Smoothly glide header height when switching between expanded and collapsed Browse Mode roots.
-        LaunchedEffect(pageState.destinationKey) {
-            val glide = pendingHeaderGlide
-            if (glide != null && glide.destinationKey == pageState.destinationKey) {
-                pendingHeaderGlide = null
-                userScrolledHeaderRef.value = false
-                androidx.compose.animation.core.animate(
-                    initialValue = glide.fromOffset,
-                    targetValue = glide.toOffset,
-                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                ) { value, _ ->
-                    if (!userScrolledHeaderRef.value) {
-                        pageHeaderOffsetState.floatValue = value
+            // Smoothly glide header height when switching between expanded and collapsed Browse Mode roots.
+            LaunchedEffect(pageState.destinationKey) {
+                val glide = pendingHeaderGlide
+                if (glide != null && glide.destinationKey == pageState.destinationKey) {
+                    pendingHeaderGlide = null
+                    userScrolledHeaderRef.value = false
+                    androidx.compose.animation.core.animate(
+                        initialValue = glide.fromOffset,
+                        targetValue = glide.toOffset,
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                    ) { value, _ ->
+                        if (!userScrolledHeaderRef.value) {
+                            pageHeaderOffsetState.floatValue = value
+                        }
                     }
                 }
             }
-        }
 
-        // Evict transient album-detail caches once their exit animation finishes, and bound
-        // long-session folder/category scroll caches to 24 entries so memory never grows unbounded (H-04).
-        DisposableEffect(pageState.destinationKey) {
-            onDispose {
-                val key = pageState.destinationKey
-                if (key != latestDestinationKey && (key.startsWith("album:") || key.startsWith("cat_album:"))) {
-                    listStateCache.remove(key)
-                    headerOffsetCache.remove(key)
-                }
-                while (listStateCache.size > MAX_SCROLL_CACHE_ENTRIES) {
-                    val oldestKey = listStateCache.keys.firstOrNull { it != latestDestinationKey } ?: break
-                    listStateCache.remove(oldestKey)
-                    headerOffsetCache.remove(oldestKey)
-                }
-            }
-        }
-
-        // Smoothly expand header when Sort by changes on this page.
-        LaunchedEffect(pageState.destinationKey, currentSortGeneration) {
-            if (currentSortGeneration != initialSortGeneration && pageHeaderOffsetState.floatValue != 0f) {
-                androidx.compose.animation.core.animate(
-                    initialValue = pageHeaderOffsetState.floatValue,
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                ) { value, _ ->
-                    pageHeaderOffsetState.floatValue = value
+            // Evict transient album-detail caches once their exit animation finishes, and bound
+            // long-session folder/category scroll caches to 24 entries so memory never grows unbounded (H-04).
+            DisposableEffect(pageState.destinationKey) {
+                onDispose {
+                    val key = pageState.destinationKey
+                    if (key != latestDestinationKey && (key.startsWith("album:") || key.startsWith("cat_album:"))) {
+                        listStateCache.remove(key)
+                        headerOffsetCache.remove(key)
+                    }
+                    while (listStateCache.size > MAX_SCROLL_CACHE_ENTRIES) {
+                        val oldestKey = listStateCache.keys.firstOrNull { it != latestDestinationKey } ?: break
+                        listStateCache.remove(oldestKey)
+                        headerOffsetCache.remove(oldestKey)
+                    }
                 }
             }
-        }
 
-        // Smooth scroll-to-top + header expand on rapid double-tap of active browse mode chip or Library tab.
-        LaunchedEffect(pageState.destinationKey, effectiveScrollToTopNonce) {
-            if (effectiveScrollToTopNonce == lastHandledScrollNonce) return@LaunchedEffect
-            if (pageState.destinationKey != latestDestinationKey) return@LaunchedEffect
-            lastHandledScrollNonce = effectiveScrollToTopNonce
-            val list = activeListStateHolder.value
-            val needsListScroll = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0
-            val needsHeaderExpand = pageHeaderOffsetState.floatValue != 0f
-            if (!needsListScroll && !needsHeaderExpand) return@LaunchedEffect
-            if (needsHeaderExpand) {
-                launch {
+            // Smoothly expand header when Sort by changes on this page.
+            LaunchedEffect(pageState.destinationKey, currentSortGeneration) {
+                if (currentSortGeneration != initialSortGeneration && pageHeaderOffsetState.floatValue != 0f) {
                     androidx.compose.animation.core.animate(
                         initialValue = pageHeaderOffsetState.floatValue,
                         targetValue = 0f,
-                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                     ) { value, _ ->
                         pageHeaderOffsetState.floatValue = value
                     }
                 }
             }
-            if (needsListScroll) {
-                if (list.firstVisibleItemIndex > SCROLL_TO_TOP_PREJUMP_INDEX) {
-                    list.scrollToItem(SCROLL_TO_TOP_PREJUMP_INDEX)
-                }
-                list.animateScrollToItem(0)
-            }
-        }
-        val pageNestedScroll = remember(activeListStateHolder, pageHeaderOffsetState, collapsibleRangePx) {
-            object : NestedScrollConnection {
-                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                    val currentList = activeListStateHolder.value
-                    val dy = available.y
-                    val current = pageHeaderOffsetState.floatValue
-                    if (dy < 0f &&
-                        current > -collapsibleRangePx &&
-                        (currentList.canScrollForward || currentList.canScrollBackward)
-                    ) {
-                        userScrolledHeaderRef.value = true
-                        val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
-                        pageHeaderOffsetState.floatValue = next
-                        return Offset(0f, next - current)
-                    }
-                    if (dy > 0f &&
-                        current < 0f &&
-                        currentList.firstVisibleItemIndex == 0 &&
-                        currentList.firstVisibleItemScrollOffset == 0
-                    ) {
-                        userScrolledHeaderRef.value = true
-                        val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
-                        pageHeaderOffsetState.floatValue = next
-                        return Offset(0f, next - current)
-                    }
-                    return Offset.Zero
-                }
 
-                override fun onPostScroll(
-                    consumed: Offset,
-                    available: Offset,
-                    source: NestedScrollSource,
-                ): Offset {
-                    val dy = available.y
-                    val current = pageHeaderOffsetState.floatValue
-                    if (dy > 0f && current < 0f) {
-                        userScrolledHeaderRef.value = true
-                        val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
-                        pageHeaderOffsetState.floatValue = next
-                        return Offset(0f, next - current)
-                    }
-                    return Offset.Zero
-                }
-            }
-        }
-        val pageCollapseFractionProvider: () -> Float = {
-            if (collapsibleRangePx > 0f) {
-                (-pageHeaderOffsetState.floatValue / collapsibleRangePx).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .nestedScroll(pageNestedScroll),
-        ) {
-            BrowserHeader(
-                state = pageState,
-                collapseFractionProvider = pageCollapseFractionProvider,
-                compactLandscape = isCompactHeight,
-                onNavigateUp = { onNavigateUp(currentScrollAnchor()) },
-                onShuffleAll = onShuffleAll,
-                onPlayAll = onPlayAll,
-                onToggleSelect = onToggleSelectMode,
-                onPlaySelected = onPlaySelected,
-                onClearSelection = onClearSelection,
-                onOpenSort = { showSortDialog = true },
-                onAddSelectedToPlaylist = {
-                    val picked = onResolveSelectedTracks()
-                    if (picked.isNotEmpty()) {
-                        tracksPendingPlaylistAdd = picked
-                    }
-                },
-                onRemoveSelectedFromPlaylist = onRemoveSelectedPlaylistEntries,
-            )
-
-            if (pageState.showBrowseModeBar) {
-                LibraryBrowseModeStrip(
-                    selectedMode = pageState.browseMode,
-                    listState = browseModeStripState,
-                    onSelectMode = onSelectBrowseMode,
-                    onDoubleTapSelectedMode = { chipScrollToTopNonce++ },
-                    compact = isCompactHeight,
-                )
-            }
-
-            if (pageState.scanProgress.isScanning) {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = stringResource(
-                        R.string.scanning_progress,
-                        pageState.scanProgress.scannedCount,
-                        pageState.scanProgress.totalCount,
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                )
-            }
-
-            val isCustomEmptyScreen = pageState.screenMode == BrowserScreenMode.PLAYLISTS ||
-                pageState.screenMode == BrowserScreenMode.PLAYLIST_DETAIL ||
-                pageState.screenMode == BrowserScreenMode.HISTORY
-            if (!isCustomEmptyScreen && pageState.trackCount == 0 && !pageState.scanProgress.isScanning) {
-                EmptyStateMessage(text = stringResource(R.string.library_empty, pageState.title))
-            } else {
-                AnimatedContent(
-                    targetState = pageState,
-                    contentKey = { it.sortGeneration },
-                    transitionSpec = {
-                        (fadeIn(animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)) +
-                            slideInVertically(
-                                animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
-                                initialOffsetY = { (it / 22).coerceAtMost(48) },
-                            )) togetherWith
-                            (fadeOut(animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)) +
-                                slideOutVertically(
-                                    animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
-                                    targetOffsetY = { -(it / 28).coerceAtMost(32) },
-                                ))
-                    },
-                    label = "library_sort_transition",
-                    modifier = Modifier.fillMaxSize(),
-                ) { sortedPageState ->
-                    val activeListState = remember(sortedPageState.destinationKey, sortedPageState.sortGeneration) {
-                        if (sortedPageState.sortGeneration == initialSortGeneration) {
-                            pageListState
-                        } else {
-                            LazyListState(0, 0)
+            // Smooth scroll-to-top + header expand on rapid double-tap of active browse mode chip or Library tab.
+            LaunchedEffect(pageState.destinationKey, effectiveScrollToTopNonce) {
+                if (effectiveScrollToTopNonce == lastHandledScrollNonce) return@LaunchedEffect
+                if (pageState.destinationKey != latestDestinationKey) return@LaunchedEffect
+                lastHandledScrollNonce = effectiveScrollToTopNonce
+                val list = activeListStateHolder.value
+                val needsListScroll = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0
+                val needsHeaderExpand = pageHeaderOffsetState.floatValue != 0f
+                if (!needsListScroll && !needsHeaderExpand) return@LaunchedEffect
+                if (needsHeaderExpand) {
+                    launch {
+                        androidx.compose.animation.core.animate(
+                            initialValue = pageHeaderOffsetState.floatValue,
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                        ) { value, _ ->
+                            pageHeaderOffsetState.floatValue = value
                         }
                     }
-                    val playableIndexByEntryId = remember(sortedPageState.activePlaylist) {
-                        val itemsList = sortedPageState.activePlaylist?.items.orEmpty()
-                        buildMap<Long, Int>(itemsList.size) {
-                            var idx = 0
-                            for (entry in itemsList) {
-                                if (!entry.isMissing) {
-                                    put(entry.entryId, idx++)
-                                }
-                            }
-                        }
+                }
+                if (needsListScroll) {
+                    if (list.firstVisibleItemIndex > SCROLL_TO_TOP_PREJUMP_INDEX) {
+                        list.scrollToItem(SCROLL_TO_TOP_PREJUMP_INDEX)
                     }
-                    SideEffect {
-                        if (sortedPageState.sortGeneration == currentSortGeneration) {
-                            listStateCache[sortedPageState.destinationKey] = activeListState
-                            activeListStateHolder.value = activeListState
-                        }
-                    }
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                        val gridColumns = if (maxWidth >= 680.dp) 2 else 1
-                        LazyColumn(
-                            state = activeListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
+                    list.animateScrollToItem(0)
+                }
+            }
+            val pageNestedScroll = remember(activeListStateHolder, pageHeaderOffsetState, collapsibleRangePx) {
+                object : NestedScrollConnection {
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        val currentList = activeListStateHolder.value
+                        val dy = available.y
+                        val current = pageHeaderOffsetState.floatValue
+                        if (dy < 0f &&
+                            current > -collapsibleRangePx &&
+                            (currentList.canScrollForward || currentList.canScrollBackward)
                         ) {
-                        when (sortedPageState.screenMode) {
-                            BrowserScreenMode.TREE -> {
-                                val tree = sortedPageState.treeContent
-                                responsiveGridItems(
-                                    items = tree?.subfolders.orEmpty(),
-                                    columns = gridColumns,
-                                    rowKeyPrefix = "folder_row",
-                                    itemKey = { it.path },
-                                ) { folder ->
-                                    val itemKey = "folder:${folder.path}"
-                                    FolderRow(
-                                        folder = folder,
-                                        isSelectionMode = sortedPageState.isSelectionMode,
-                                        isSelected = itemKey in sortedPageState.selectedKeys,
-                                        onClick = {
-                                            if (sortedPageState.isSelectionMode) {
-                                                onToggleSelectKey(itemKey)
-                                            } else {
-                                                onOpenFolder(folder.path, currentScrollAnchor())
-                                            }
-                                        },
-                                        onLongClick = {
-                                            if (!sortedPageState.isSelectionMode) {
-                                                folderMenuTarget = folder
-                                            }
-                                        },
+                            userScrolledHeaderRef.value = true
+                            val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
+                            pageHeaderOffsetState.floatValue = next
+                            return Offset(0f, next - current)
+                        }
+                        if (dy > 0f &&
+                            current < 0f &&
+                            currentList.firstVisibleItemIndex == 0 &&
+                            currentList.firstVisibleItemScrollOffset == 0
+                        ) {
+                            userScrolledHeaderRef.value = true
+                            val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
+                            pageHeaderOffsetState.floatValue = next
+                            return Offset(0f, next - current)
+                        }
+                        return Offset.Zero
+                    }
+
+                    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                        val dy = available.y
+                        val current = pageHeaderOffsetState.floatValue
+                        if (dy > 0f && current < 0f) {
+                            userScrolledHeaderRef.value = true
+                            val next = (current + dy).coerceIn(-collapsibleRangePx, 0f)
+                            pageHeaderOffsetState.floatValue = next
+                            return Offset(0f, next - current)
+                        }
+                        return Offset.Zero
+                    }
+                }
+            }
+            val pageCollapseFractionProvider: () -> Float = {
+                if (collapsibleRangePx > 0f) {
+                    (-pageHeaderOffsetState.floatValue / collapsibleRangePx).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .nestedScroll(pageNestedScroll),
+            ) {
+                BrowserHeader(
+                    state = pageState,
+                    collapseFractionProvider = pageCollapseFractionProvider,
+                    compactLandscape = isCompactHeight,
+                    onNavigateUp = { onNavigateUp(currentScrollAnchor()) },
+                    onShuffleAll = onShuffleAll,
+                    onPlayAll = onPlayAll,
+                    onToggleSelect = onToggleSelectMode,
+                    onPlaySelected = onPlaySelected,
+                    onClearSelection = onClearSelection,
+                    onOpenSort = { showSortDialog = true },
+                    onAddSelectedToPlaylist = {
+                        val picked = onResolveSelectedTracks()
+                        if (picked.isNotEmpty()) {
+                            tracksPendingPlaylistAdd = picked
+                        }
+                    },
+                    onRemoveSelectedFromPlaylist = onRemoveSelectedPlaylistEntries,
+                )
+
+                if (pageState.showBrowseModeBar) {
+                    LibraryBrowseModeStrip(
+                        selectedMode = pageState.browseMode,
+                        listState = browseModeStripState,
+                        onSelectMode = onSelectBrowseMode,
+                        onDoubleTapSelectedMode = { chipScrollToTopNonce++ },
+                        compact = isCompactHeight,
+                    )
+                }
+
+                if (pageState.scanProgress.isScanning) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.scanning_progress,
+                            pageState.scanProgress.scannedCount,
+                            pageState.scanProgress.totalCount,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                }
+
+                val isCustomEmptyScreen = pageState.screenMode == BrowserScreenMode.PLAYLISTS ||
+                    pageState.screenMode == BrowserScreenMode.PLAYLIST_DETAIL ||
+                    pageState.screenMode == BrowserScreenMode.HISTORY
+                if (!isCustomEmptyScreen && pageState.trackCount == 0 && !pageState.scanProgress.isScanning) {
+                    EmptyStateMessage(text = stringResource(R.string.library_empty, pageState.title))
+                } else {
+                    AnimatedContent(
+                        targetState = pageState,
+                        contentKey = { it.sortGeneration },
+                        transitionSpec = {
+                            (
+                                fadeIn(animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)) +
+                                    slideInVertically(
+                                        animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+                                        initialOffsetY = { (it / 22).coerceAtMost(48) },
                                     )
-                                }
-                                trackListItems(
-                                    tracks = tree?.directTracks.orEmpty(),
-                                    activeTrackId = activeTrackId,
-                                    isPlaying = isPlaying,
-                                    isSelectionMode = sortedPageState.isSelectionMode,
-                                    selectedKeys = sortedPageState.selectedKeys,
-                                    onToggleSelectKey = onToggleSelectKey,
-                                    onPlayTracks = onPlayTracks,
-                                    onEditTrack = { trackMenuTarget = it to null },
-                                )
-                            }
-
-                            BrowserScreenMode.GROUPED_ALBUMS -> {
-                                responsiveGridItems(
-                                    items = sortedPageState.albums,
-                                    columns = gridColumns,
-                                    rowKeyPrefix = "album_row",
-                                    itemKey = { it.id },
-                                ) { album ->
-                                    val itemKey = "album:${album.id}"
-                                    AlbumRow(
-                                        album = album,
-                                        isSelectionMode = sortedPageState.isSelectionMode,
-                                        isSelected = itemKey in sortedPageState.selectedKeys,
-                                        onClick = {
-                                            if (sortedPageState.isSelectionMode) {
-                                                onToggleSelectKey(itemKey)
-                                            } else {
-                                                onOpenAlbum(album, currentScrollAnchor())
-                                            }
-                                        },
-                                        onLongClick = {
-                                            if (!sortedPageState.isSelectionMode) {
-                                                albumMenuTarget = album
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-
-                            BrowserScreenMode.ALBUM_DETAIL -> {
-                                trackListItems(
-                                    tracks = sortedPageState.activeAlbum?.tracks.orEmpty(),
-                                    activeTrackId = activeTrackId,
-                                    isPlaying = isPlaying,
-                                    isSelectionMode = sortedPageState.isSelectionMode,
-                                    selectedKeys = sortedPageState.selectedKeys,
-                                    onToggleSelectKey = onToggleSelectKey,
-                                    onPlayTracks = onPlayTracks,
-                                    onEditTrack = { trackMenuTarget = it to null },
-                                )
-                            }
-
-                            BrowserScreenMode.ALL_TRACKS -> {
-                                trackListItems(
-                                    tracks = sortedPageState.flatTracks,
-                                    activeTrackId = activeTrackId,
-                                    isPlaying = isPlaying,
-                                    isSelectionMode = sortedPageState.isSelectionMode,
-                                    selectedKeys = sortedPageState.selectedKeys,
-                                    onToggleSelectKey = onToggleSelectKey,
-                                    onPlayTracks = onPlayTracks,
-                                    onEditTrack = { trackMenuTarget = it to null },
-                                )
-                            }
-
-                            BrowserScreenMode.CATEGORY_GROUPS -> {
-                                responsiveGridItems(
-                                    items = sortedPageState.categoryGroups,
-                                    columns = gridColumns,
-                                    rowKeyPrefix = "group_row",
-                                    itemKey = { it.id },
-                                ) { group ->
-                                    val itemKey = "group:${group.id}"
-                                    CategoryGroupRow(
-                                        group = group,
-                                        isSelectionMode = sortedPageState.isSelectionMode,
-                                        isSelected = itemKey in sortedPageState.selectedKeys,
-                                        onClick = {
-                                            if (sortedPageState.isSelectionMode) {
-                                                onToggleSelectKey(itemKey)
-                                            } else {
-                                                onOpenCategoryGroup(group, currentScrollAnchor())
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-
-                            BrowserScreenMode.PLAYLISTS -> {
-                                item(key = "playlist_actions", contentType = "playlist_actions") {
-                                    PlaylistActionBar(
-                                        onCreatePlaylist = { showCreatePlaylistDialog = true },
-                                        onImportM3u = {
-                                            m3uPickerLauncher.launch(
-                                                arrayOf(
-                                                    "audio/x-mpegurl",
-                                                    "application/vnd.apple.mpegurl",
-                                                    "audio/mpegurl",
-                                                    "text/plain",
-                                                    "*/*",
-                                                ),
-                                            )
-                                        },
-                                    )
-                                }
-                                if (sortedPageState.playlists.isEmpty()) {
-                                    item(key = "playlist_empty", contentType = "empty") {
-                                        EmptyStateMessage(text = stringResource(R.string.playlist_empty_hint))
-                                    }
-                                } else {
-                                    responsiveGridItems(
-                                        items = sortedPageState.playlists,
-                                        columns = gridColumns,
-                                        rowKeyPrefix = "playlist_row",
-                                        itemKey = { "pl_${it.id}" },
-                                    ) { playlist ->
-                                        val itemKey = "playlist:${playlist.id}"
-                                        PlaylistRow(
-                                            playlist = playlist,
-                                            isSelectionMode = sortedPageState.isSelectionMode,
-                                            isSelected = itemKey in sortedPageState.selectedKeys,
-                                            onClick = {
-                                                if (sortedPageState.isSelectionMode) {
-                                                    onToggleSelectKey(itemKey)
-                                                } else {
-                                                    onOpenPlaylist(playlist.id, currentScrollAnchor())
-                                                }
-                                            },
-                                            onLongClick = {
-                                                if (!sortedPageState.isSelectionMode) {
-                                                    playlistMenuTarget = playlist
-                                                }
-                                            },
+                                ) togetherWith
+                                (
+                                    fadeOut(animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)) +
+                                        slideOutVertically(
+                                            animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                                            targetOffsetY = { -(it / 28).coerceAtMost(32) },
                                         )
+                                    )
+                        },
+                        label = "library_sort_transition",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { sortedPageState ->
+                        val activeListState = remember(sortedPageState.destinationKey, sortedPageState.sortGeneration) {
+                            if (sortedPageState.sortGeneration == initialSortGeneration) {
+                                pageListState
+                            } else {
+                                LazyListState(0, 0)
+                            }
+                        }
+                        val playableIndexByEntryId = remember(sortedPageState.activePlaylist) {
+                            val itemsList = sortedPageState.activePlaylist?.items.orEmpty()
+                            buildMap<Long, Int>(itemsList.size) {
+                                var idx = 0
+                                for (entry in itemsList) {
+                                    if (!entry.isMissing) {
+                                        put(entry.entryId, idx++)
                                     }
                                 }
                             }
-
-                            BrowserScreenMode.PLAYLIST_DETAIL -> {
-                                val playlist = sortedPageState.activePlaylist
-                                val itemsList = playlist?.items.orEmpty()
-                                val playableTracks = playlist?.availableTracks.orEmpty()
-                                if (itemsList.isEmpty()) {
-                                    item(key = "playlist_detail_empty", contentType = "empty") {
-                                        EmptyStateMessage(text = stringResource(R.string.playlist_detail_empty_hint))
-                                    }
-                                } else {
-                                    items(
-                                        items = itemsList,
-                                        key = { "pitem_${it.entryId}" },
-                                        contentType = { if (it.isMissing) "missing_track" else "track" },
-                                    ) { item ->
-                                        val selKey = "pitem:${item.entryId}"
-                                        val track = item.track
-                                        if (track == null) {
-                                            MissingPlaylistTrackRow(
-                                                item = item,
+                        }
+                        SideEffect {
+                            if (sortedPageState.sortGeneration == currentSortGeneration) {
+                                listStateCache[sortedPageState.destinationKey] = activeListState
+                                activeListStateHolder.value = activeListState
+                            }
+                        }
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val gridColumns = if (maxWidth >= 680.dp) 2 else 1
+                            LazyColumn(
+                                state = activeListState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
+                            ) {
+                                when (sortedPageState.screenMode) {
+                                    BrowserScreenMode.TREE -> {
+                                        val tree = sortedPageState.treeContent
+                                        responsiveGridItems(
+                                            items = tree?.subfolders.orEmpty(),
+                                            columns = gridColumns,
+                                            rowKeyPrefix = "folder_row",
+                                            itemKey = { it.path },
+                                        ) { folder ->
+                                            val itemKey = "folder:${folder.path}"
+                                            FolderRow(
+                                                folder = folder,
                                                 isSelectionMode = sortedPageState.isSelectionMode,
-                                                isSelected = selKey in sortedPageState.selectedKeys,
-                                                onToggleSelect = { onToggleSelectKey(selKey) },
-                                                onRemove = {
-                                                    if (playlist != null) {
-                                                        onRemovePlaylistTrack(playlist.id, item.entryId)
-                                                    }
-                                                },
-                                            )
-                                        } else {
-                                            val isCurrent = track.id == activeTrackId
-                                            TrackRow(
-                                                track = track,
-                                                isCurrent = isCurrent,
-                                                isPlaying = isCurrent && isPlaying,
-                                                isSelectionMode = sortedPageState.isSelectionMode,
-                                                isSelected = selKey in sortedPageState.selectedKeys,
+                                                isSelected = itemKey in sortedPageState.selectedKeys,
                                                 onClick = {
                                                     if (sortedPageState.isSelectionMode) {
-                                                        onToggleSelectKey(selKey)
+                                                        onToggleSelectKey(itemKey)
                                                     } else {
-                                                        val playIdx = playableIndexByEntryId[item.entryId] ?: 0
-                                                        if (playlist != null) {
-                                                            onPlayPlaylistTracks(playlist.id, playableTracks, playIdx)
-                                                        } else {
-                                                            onPlayTracks(playableTracks, playIdx, false)
-                                                        }
+                                                        onOpenFolder(folder.path, currentScrollAnchor())
                                                     }
                                                 },
                                                 onLongClick = {
                                                     if (!sortedPageState.isSelectionMode) {
-                                                        trackMenuTarget = track to item.entryId
+                                                        folderMenuTarget = folder
+                                                    }
+                                                },
+                                            )
+                                        }
+                                        trackListItems(
+                                            tracks = tree?.directTracks.orEmpty(),
+                                            activeTrackId = activeTrackId,
+                                            isPlaying = isPlaying,
+                                            isSelectionMode = sortedPageState.isSelectionMode,
+                                            selectedKeys = sortedPageState.selectedKeys,
+                                            onToggleSelectKey = onToggleSelectKey,
+                                            onPlayTracks = onPlayTracks,
+                                            onEditTrack = { trackMenuTarget = it to null },
+                                        )
+                                    }
+
+                                    BrowserScreenMode.GROUPED_ALBUMS -> {
+                                        responsiveGridItems(
+                                            items = sortedPageState.albums,
+                                            columns = gridColumns,
+                                            rowKeyPrefix = "album_row",
+                                            itemKey = { it.id },
+                                        ) { album ->
+                                            val itemKey = "album:${album.id}"
+                                            AlbumRow(
+                                                album = album,
+                                                isSelectionMode = sortedPageState.isSelectionMode,
+                                                isSelected = itemKey in sortedPageState.selectedKeys,
+                                                onClick = {
+                                                    if (sortedPageState.isSelectionMode) {
+                                                        onToggleSelectKey(itemKey)
+                                                    } else {
+                                                        onOpenAlbum(album, currentScrollAnchor())
+                                                    }
+                                                },
+                                                onLongClick = {
+                                                    if (!sortedPageState.isSelectionMode) {
+                                                        albumMenuTarget = album
                                                     }
                                                 },
                                             )
                                         }
                                     }
-                                }
-                            }
 
-                            BrowserScreenMode.HISTORY -> {
-                                item(key = "history_header_panel", contentType = "history_header") {
-                                    HistoryHeaderPanel(
-                                        stats = sortedPageState.historyStats,
-                                        activeTab = sortedPageState.activeHistoryTab,
-                                        onSelectTab = onSelectHistoryTab,
-                                        onRequestClearHistory = { showClearHistoryDialog = true },
-                                        liveListeningSessionFlow = liveListeningSessionFlow,
-                                        inFlightListeningDeltaFlow = inFlightListeningDeltaFlow,
-                                    )
-                                }
-                                val historyTracks = sortedPageState.flatTracks
-                                if (historyTracks.isEmpty()) {
-                                    val emptyRes = when (sortedPageState.activeHistoryTab) {
-                                        HistoryTab.RECENTLY_PLAYED -> R.string.history_empty_recently_played
-                                        HistoryTab.MOST_PLAYED -> R.string.history_empty_most_played
-                                        HistoryTab.RECENTLY_ADDED -> R.string.history_empty_recently_added
-                                    }
-                                    item(key = "history_empty_${sortedPageState.activeHistoryTab.name}", contentType = "empty") {
-                                        EmptyStateMessage(text = stringResource(emptyRes))
-                                    }
-                                } else if (sortedPageState.activeHistoryTab == HistoryTab.MOST_PLAYED) {
-                                    val entries = sortedPageState.historyEntries
-                                    itemsIndexed(
-                                        items = entries,
-                                        key = { _, entry -> "hist_most:${entry.track.id}" },
-                                        contentType = { _, _ -> "track_row" },
-                                    ) { index, entry ->
-                                        val track = entry.track
-                                        val itemKey = "track:${track.id}"
-                                        val isCurrent = track.id == activeTrackId
-                                        TrackRow(
-                                            track = track,
-                                            isCurrent = isCurrent,
-                                            isPlaying = isCurrent && isPlaying,
+                                    BrowserScreenMode.ALBUM_DETAIL -> {
+                                        trackListItems(
+                                            tracks = sortedPageState.activeAlbum?.tracks.orEmpty(),
+                                            activeTrackId = activeTrackId,
+                                            isPlaying = isPlaying,
                                             isSelectionMode = sortedPageState.isSelectionMode,
-                                            isSelected = itemKey in sortedPageState.selectedKeys,
-                                            trailingBadge = stringResource(R.string.history_play_count_badge, entry.playCount),
-                                            onClick = {
-                                                if (sortedPageState.isSelectionMode) {
-                                                    onToggleSelectKey(itemKey)
-                                                } else {
-                                                    onPlayTracks(historyTracks, index, false)
-                                                }
-                                            },
-                                            onLongClick = {
-                                                if (!sortedPageState.isSelectionMode) {
-                                                    trackMenuTarget = track to null
-                                                }
-                                            },
+                                            selectedKeys = sortedPageState.selectedKeys,
+                                            onToggleSelectKey = onToggleSelectKey,
+                                            onPlayTracks = onPlayTracks,
+                                            onEditTrack = { trackMenuTarget = it to null },
                                         )
                                     }
-                                } else {
-                                    trackListItems(
-                                        tracks = historyTracks,
-                                        activeTrackId = activeTrackId,
-                                        isPlaying = isPlaying,
-                                        isSelectionMode = sortedPageState.isSelectionMode,
-                                        selectedKeys = sortedPageState.selectedKeys,
-                                        onToggleSelectKey = onToggleSelectKey,
-                                        onPlayTracks = onPlayTracks,
-                                        onEditTrack = { trackMenuTarget = it to null },
-                                    )
+
+                                    BrowserScreenMode.ALL_TRACKS -> {
+                                        trackListItems(
+                                            tracks = sortedPageState.flatTracks,
+                                            activeTrackId = activeTrackId,
+                                            isPlaying = isPlaying,
+                                            isSelectionMode = sortedPageState.isSelectionMode,
+                                            selectedKeys = sortedPageState.selectedKeys,
+                                            onToggleSelectKey = onToggleSelectKey,
+                                            onPlayTracks = onPlayTracks,
+                                            onEditTrack = { trackMenuTarget = it to null },
+                                        )
+                                    }
+
+                                    BrowserScreenMode.CATEGORY_GROUPS -> {
+                                        responsiveGridItems(
+                                            items = sortedPageState.categoryGroups,
+                                            columns = gridColumns,
+                                            rowKeyPrefix = "group_row",
+                                            itemKey = { it.id },
+                                        ) { group ->
+                                            val itemKey = "group:${group.id}"
+                                            CategoryGroupRow(
+                                                group = group,
+                                                isSelectionMode = sortedPageState.isSelectionMode,
+                                                isSelected = itemKey in sortedPageState.selectedKeys,
+                                                onClick = {
+                                                    if (sortedPageState.isSelectionMode) {
+                                                        onToggleSelectKey(itemKey)
+                                                    } else {
+                                                        onOpenCategoryGroup(group, currentScrollAnchor())
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+
+                                    BrowserScreenMode.PLAYLISTS -> {
+                                        item(key = "playlist_actions", contentType = "playlist_actions") {
+                                            PlaylistActionBar(
+                                                onCreatePlaylist = { showCreatePlaylistDialog = true },
+                                                onImportM3u = {
+                                                    m3uPickerLauncher.launch(
+                                                        arrayOf(
+                                                            "audio/x-mpegurl",
+                                                            "application/vnd.apple.mpegurl",
+                                                            "audio/mpegurl",
+                                                            "text/plain",
+                                                            "*/*",
+                                                        ),
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        if (sortedPageState.playlists.isEmpty()) {
+                                            item(key = "playlist_empty", contentType = "empty") {
+                                                EmptyStateMessage(text = stringResource(R.string.playlist_empty_hint))
+                                            }
+                                        } else {
+                                            responsiveGridItems(
+                                                items = sortedPageState.playlists,
+                                                columns = gridColumns,
+                                                rowKeyPrefix = "playlist_row",
+                                                itemKey = { "pl_${it.id}" },
+                                            ) { playlist ->
+                                                val itemKey = "playlist:${playlist.id}"
+                                                PlaylistRow(
+                                                    playlist = playlist,
+                                                    isSelectionMode = sortedPageState.isSelectionMode,
+                                                    isSelected = itemKey in sortedPageState.selectedKeys,
+                                                    onClick = {
+                                                        if (sortedPageState.isSelectionMode) {
+                                                            onToggleSelectKey(itemKey)
+                                                        } else {
+                                                            onOpenPlaylist(playlist.id, currentScrollAnchor())
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        if (!sortedPageState.isSelectionMode) {
+                                                            playlistMenuTarget = playlist
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    BrowserScreenMode.PLAYLIST_DETAIL -> {
+                                        val playlist = sortedPageState.activePlaylist
+                                        val itemsList = playlist?.items.orEmpty()
+                                        val playableTracks = playlist?.availableTracks.orEmpty()
+                                        if (itemsList.isEmpty()) {
+                                            item(key = "playlist_detail_empty", contentType = "empty") {
+                                                EmptyStateMessage(
+                                                    text = stringResource(R.string.playlist_detail_empty_hint),
+                                                )
+                                            }
+                                        } else {
+                                            items(
+                                                items = itemsList,
+                                                key = { "pitem_${it.entryId}" },
+                                                contentType = { if (it.isMissing) "missing_track" else "track" },
+                                            ) { item ->
+                                                val selKey = "pitem:${item.entryId}"
+                                                val track = item.track
+                                                if (track == null) {
+                                                    MissingPlaylistTrackRow(
+                                                        item = item,
+                                                        isSelectionMode = sortedPageState.isSelectionMode,
+                                                        isSelected = selKey in sortedPageState.selectedKeys,
+                                                        onToggleSelect = { onToggleSelectKey(selKey) },
+                                                        onRemove = {
+                                                            if (playlist != null) {
+                                                                onRemovePlaylistTrack(playlist.id, item.entryId)
+                                                            }
+                                                        },
+                                                    )
+                                                } else {
+                                                    val isCurrent = track.id == activeTrackId
+                                                    TrackRow(
+                                                        track = track,
+                                                        isCurrent = isCurrent,
+                                                        isPlaying = isCurrent && isPlaying,
+                                                        isSelectionMode = sortedPageState.isSelectionMode,
+                                                        isSelected = selKey in sortedPageState.selectedKeys,
+                                                        onClick = {
+                                                            if (sortedPageState.isSelectionMode) {
+                                                                onToggleSelectKey(selKey)
+                                                            } else {
+                                                                val playIdx = playableIndexByEntryId[item.entryId] ?: 0
+                                                                if (playlist != null) {
+                                                                    onPlayPlaylistTracks(
+                                                                        playlist.id,
+                                                                        playableTracks,
+                                                                        playIdx,
+                                                                    )
+                                                                } else {
+                                                                    onPlayTracks(playableTracks, playIdx, false)
+                                                                }
+                                                            }
+                                                        },
+                                                        onLongClick = {
+                                                            if (!sortedPageState.isSelectionMode) {
+                                                                trackMenuTarget = track to item.entryId
+                                                            }
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    BrowserScreenMode.HISTORY -> {
+                                        item(key = "history_header_panel", contentType = "history_header") {
+                                            HistoryHeaderPanel(
+                                                stats = sortedPageState.historyStats,
+                                                activeTab = sortedPageState.activeHistoryTab,
+                                                onSelectTab = onSelectHistoryTab,
+                                                onRequestClearHistory = { showClearHistoryDialog = true },
+                                                liveListeningSessionFlow = liveListeningSessionFlow,
+                                                inFlightListeningDeltaFlow = inFlightListeningDeltaFlow,
+                                            )
+                                        }
+                                        val historyTracks = sortedPageState.flatTracks
+                                        if (historyTracks.isEmpty()) {
+                                            val emptyRes = when (sortedPageState.activeHistoryTab) {
+                                                HistoryTab.RECENTLY_PLAYED -> R.string.history_empty_recently_played
+                                                HistoryTab.MOST_PLAYED -> R.string.history_empty_most_played
+                                                HistoryTab.RECENTLY_ADDED -> R.string.history_empty_recently_added
+                                            }
+                                            item(
+                                                key = "history_empty_${sortedPageState.activeHistoryTab.name}",
+                                                contentType = "empty",
+                                            ) {
+                                                EmptyStateMessage(text = stringResource(emptyRes))
+                                            }
+                                        } else if (sortedPageState.activeHistoryTab == HistoryTab.MOST_PLAYED) {
+                                            val entries = sortedPageState.historyEntries
+                                            itemsIndexed(
+                                                items = entries,
+                                                key = { _, entry -> "hist_most:${entry.track.id}" },
+                                                contentType = { _, _ -> "track_row" },
+                                            ) { index, entry ->
+                                                val track = entry.track
+                                                val itemKey = "track:${track.id}"
+                                                val isCurrent = track.id == activeTrackId
+                                                TrackRow(
+                                                    track = track,
+                                                    isCurrent = isCurrent,
+                                                    isPlaying = isCurrent && isPlaying,
+                                                    isSelectionMode = sortedPageState.isSelectionMode,
+                                                    isSelected = itemKey in sortedPageState.selectedKeys,
+                                                    trailingBadge = stringResource(
+                                                        R.string.history_play_count_badge,
+                                                        entry.playCount,
+                                                    ),
+                                                    onClick = {
+                                                        if (sortedPageState.isSelectionMode) {
+                                                            onToggleSelectKey(itemKey)
+                                                        } else {
+                                                            onPlayTracks(historyTracks, index, false)
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        if (!sortedPageState.isSelectionMode) {
+                                                            trackMenuTarget = track to null
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        } else {
+                                            trackListItems(
+                                                tracks = historyTracks,
+                                                activeTrackId = activeTrackId,
+                                                isPlaying = isPlaying,
+                                                isSelectionMode = sortedPageState.isSelectionMode,
+                                                selectedKeys = sortedPageState.selectedKeys,
+                                                onToggleSelectKey = onToggleSelectKey,
+                                                onPlayTracks = onPlayTracks,
+                                                onEditTrack = { trackMenuTarget = it to null },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = playlistFeedbackMessage != null,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+        ) {
+            val message = playlistFeedbackMessage.orEmpty()
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                shadowElevation = 6.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
-    }
-
-    AnimatedVisibility(
-        visible = playlistFeedbackMessage != null,
-        enter = fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 },
-        exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 2 },
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-    ) {
-        val message = playlistFeedbackMessage.orEmpty()
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
-            shadowElevation = 6.dp,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
     }
 
     val targetFolderMenu = folderMenuTarget
@@ -1314,11 +1326,7 @@ private fun LibraryBrowseModeStrip(
     }
 }
 
-private data class HeaderHeightGlide(
-    val destinationKey: String,
-    val fromOffset: Float,
-    val toOffset: Float,
-)
+private data class HeaderHeightGlide(val destinationKey: String, val fromOffset: Float, val toOffset: Float)
 
 private const val SCROLL_TO_TOP_PREJUMP_INDEX = 18
 

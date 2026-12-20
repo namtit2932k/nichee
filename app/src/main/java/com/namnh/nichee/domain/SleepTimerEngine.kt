@@ -64,9 +64,8 @@ object SleepTimerEngine {
     fun isPresetMinutes(state: SleepTimerState, minutes: Int): Boolean =
         state.mode == SleepTimerMode.COUNTDOWN && state.durationSeconds == minutes * 60
 
-    fun isCustomCountdown(state: SleepTimerState): Boolean =
-        state.mode == SleepTimerMode.COUNTDOWN &&
-            PRESET_MINUTES.none { state.durationSeconds == it * 60 }
+    fun isCustomCountdown(state: SleepTimerState): Boolean = state.mode == SleepTimerMode.COUNTDOWN &&
+        PRESET_MINUTES.none { state.durationSeconds == it * 60 }
 
     fun remainingMs(state: SleepTimerState, nowElapsedMs: Long): Long {
         if (state.mode != SleepTimerMode.COUNTDOWN) return 0L
@@ -107,13 +106,10 @@ object SleepTimerEngine {
      * Evaluates whether an automatic track transition should pause playback immediately.
      * Manual skips (Next/Prev) do not trigger stop so the user can pick another song while armed.
      */
-    fun shouldStopOnTrackTransition(
-        state: SleepTimerState,
-        isAutoTransition: Boolean,
-    ): Boolean = isAutoTransition && state.mode == SleepTimerMode.END_OF_TRACK
+    fun shouldStopOnTrackTransition(state: SleepTimerState, isAutoTransition: Boolean): Boolean =
+        isAutoTransition && state.mode == SleepTimerMode.END_OF_TRACK
 
-    fun shouldStopOnPlaybackEnded(state: SleepTimerState): Boolean =
-        state.mode == SleepTimerMode.END_OF_TRACK
+    fun shouldStopOnPlaybackEnded(state: SleepTimerState): Boolean = state.mode == SleepTimerMode.END_OF_TRACK
 
     fun formatCountdown(remainingMs: Long): String {
         val totalSec = ((remainingMs + 999L) / 1000L).coerceAtLeast(0L)

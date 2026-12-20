@@ -36,9 +36,7 @@ object MediaCallerAccessPolicy {
     fun canBrowseLibrary(trust: MediaCallerTrust): Boolean =
         trust == MediaCallerTrust.SELF || trust == MediaCallerTrust.TRUSTED_SYSTEM_OR_AUTO
 
-    fun canUseInternalWidgetCommands(trust: MediaCallerTrust): Boolean =
-        trust == MediaCallerTrust.SELF
+    fun canUseInternalWidgetCommands(trust: MediaCallerTrust): Boolean = trust == MediaCallerTrust.SELF
 
-    fun canPassDirectMediaUris(trust: MediaCallerTrust): Boolean =
-        trust == MediaCallerTrust.SELF
+    fun canPassDirectMediaUris(trust: MediaCallerTrust): Boolean = trust == MediaCallerTrust.SELF
 }

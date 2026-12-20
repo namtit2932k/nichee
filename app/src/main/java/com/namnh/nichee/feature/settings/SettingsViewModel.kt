@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
 sealed interface BackupUiFeedback {
     data class ExportSuccess(val summary: BackupSummary) : BackupUiFeedback
@@ -142,6 +141,7 @@ class SettingsViewModel(
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 val available = values[1] as List<String>
+
                 @Suppress("UNCHECKED_CAST")
                 val tracks = values[2] as List<*>
                 val uiPrefs = values[6] as UiPrefsBundle

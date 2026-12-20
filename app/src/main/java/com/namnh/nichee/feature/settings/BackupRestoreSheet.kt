@@ -44,12 +44,7 @@ fun defaultBackupFileName(nowMs: Long = System.currentTimeMillis()): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BackupRestoreSheet(
-    busy: Boolean,
-    onExportClick: () -> Unit,
-    onRestoreClick: () -> Unit,
-    onDismiss: () -> Unit,
-) {
+fun BackupRestoreSheet(busy: Boolean, onExportClick: () -> Unit, onRestoreClick: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -138,10 +133,7 @@ private fun BackupActionTile(
 }
 
 @Composable
-fun RestoreBackupConfirmDialog(
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
+fun RestoreBackupConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.backup_restore_confirm_title)) },
@@ -163,10 +155,7 @@ fun RestoreBackupConfirmDialog(
 }
 
 @Composable
-fun BackupFeedbackDialog(
-    feedback: BackupUiFeedback,
-    onDismiss: () -> Unit,
-) {
+fun BackupFeedbackDialog(feedback: BackupUiFeedback, onDismiss: () -> Unit) {
     val (title, body) = when (feedback) {
         is BackupUiFeedback.ExportSuccess -> {
             val s = feedback.summary

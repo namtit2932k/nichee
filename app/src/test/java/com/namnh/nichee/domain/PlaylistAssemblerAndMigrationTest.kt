@@ -3,12 +3,12 @@ package com.namnh.nichee.domain
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.db.PlaylistEntity
 import com.namnh.nichee.data.db.PlaylistTrackEntity
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class PlaylistAssemblerAndMigrationTest {
 
@@ -64,7 +64,11 @@ class PlaylistAssemblerAndMigrationTest {
     @Test
     fun `exported Room v6 schema json contains playlists and playlist_tracks tables with stableKey index`() {
         val direct = File("schemas/com.namnh.nichee.data.db.NicheeDatabase/6.json")
-        val schemaFile = if (direct.isFile) direct else File("app", "schemas/com.namnh.nichee.data.db.NicheeDatabase/6.json")
+        val schemaFile = if (direct.isFile) {
+            direct
+        } else {
+            File("app", "schemas/com.namnh.nichee.data.db.NicheeDatabase/6.json")
+        }
         assertTrue("Expected exported Room v6 schema at ${schemaFile.absolutePath}", schemaFile.isFile)
         val json = schemaFile.readText()
         assertTrue(json.contains("\"version\": 6"))

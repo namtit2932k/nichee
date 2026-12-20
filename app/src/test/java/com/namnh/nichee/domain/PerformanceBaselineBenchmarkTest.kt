@@ -2,9 +2,9 @@ package com.namnh.nichee.domain
 
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.db.PlayHistoryEntity
+import kotlin.system.measureNanoTime
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.system.measureNanoTime
 
 /**
  * Repeatable JVM micro-benchmark for core pure-Kotlin library pipelines at 3,500 and 20,000 tracks.

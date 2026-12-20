@@ -13,13 +13,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteStatement
 import com.namnh.nichee.data.scanner.PathNormalizer
+import java.io.File
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import java.util.Locale
 
 class TrackStableKeyAndMigrationTest {
 
@@ -107,8 +107,16 @@ class TrackStableKeyAndMigrationTest {
         assertEquals(9000L, migratedLyr.fetchedAtMs)
 
         // 4. Verify required DDL statements executed in order
-        assertTrue(fakeDb.executedSql.any { it.contains("ALTER TABLE tracks ADD COLUMN stableKey TEXT NOT NULL DEFAULT ''") })
-        assertTrue(fakeDb.executedSql.any { it.contains("CREATE INDEX IF NOT EXISTS index_tracks_stableKey ON tracks(stableKey)") })
+        assertTrue(
+            fakeDb.executedSql.any {
+                it.contains("ALTER TABLE tracks ADD COLUMN stableKey TEXT NOT NULL DEFAULT ''")
+            },
+        )
+        assertTrue(
+            fakeDb.executedSql.any {
+                it.contains("CREATE INDEX IF NOT EXISTS index_tracks_stableKey ON tracks(stableKey)")
+            },
+        )
         assertTrue(fakeDb.executedSql.any { it.contains("DROP TABLE track_overrides") })
         assertTrue(fakeDb.executedSql.any { it.contains("ALTER TABLE track_overrides_new RENAME TO track_overrides") })
         assertTrue(fakeDb.executedSql.any { it.contains("DROP TABLE lyrics") })
@@ -187,9 +195,29 @@ class TrackStableKeyAndMigrationTest {
                     )
                 normalized.contains("FROM track_overrides") ->
                     RowsCursor(
-                        arrayOf("trackId", "title", "artist", "album", "albumArtist", "genre", "year", "trackNumber", "updatedAtMs"),
+                        arrayOf(
+                            "trackId",
+                            "title",
+                            "artist",
+                            "album",
+                            "albumArtist",
+                            "genre",
+                            "year",
+                            "trackNumber",
+                            "updatedAtMs",
+                        ),
                         v4Overrides.sortedBy { it.updatedAtMs }.map {
-                            arrayOf<Any?>(it.trackId, it.title, it.artist, it.album, it.albumArtist, it.genre, it.year, it.trackNumber, it.updatedAtMs)
+                            arrayOf<Any?>(
+                                it.trackId,
+                                it.title,
+                                it.artist,
+                                it.album,
+                                it.albumArtist,
+                                it.genre,
+                                it.year,
+                                it.trackNumber,
+                                it.updatedAtMs,
+                            )
                         },
                     )
                 normalized.contains("FROM lyrics") ->
@@ -207,12 +235,24 @@ class TrackStableKeyAndMigrationTest {
             val normalized = sql.replace(Regex("\\s+"), " ").trim()
             return object : SupportSQLiteStatement {
                 private val bindings = HashMap<Int, Any?>()
-                override fun bindNull(index: Int) { bindings[index] = null }
-                override fun bindLong(index: Int, value: Long) { bindings[index] = value }
-                override fun bindDouble(index: Int, value: Double) { bindings[index] = value }
-                override fun bindString(index: Int, value: String) { bindings[index] = value }
-                override fun bindBlob(index: Int, value: ByteArray) { bindings[index] = value }
-                override fun clearBindings() { bindings.clear() }
+                override fun bindNull(index: Int) {
+                    bindings[index] = null
+                }
+                override fun bindLong(index: Int, value: Long) {
+                    bindings[index] = value
+                }
+                override fun bindDouble(index: Int, value: Double) {
+                    bindings[index] = value
+                }
+                override fun bindString(index: Int, value: String) {
+                    bindings[index] = value
+                }
+                override fun bindBlob(index: Int, value: ByteArray) {
+                    bindings[index] = value
+                }
+                override fun clearBindings() {
+                    bindings.clear()
+                }
                 override fun close() {}
                 override fun execute() {}
                 override fun executeUpdateDelete(): Int {
@@ -261,8 +301,12 @@ class TrackStableKeyAndMigrationTest {
         // Unused SupportSQLiteDatabase methods
         override fun beginTransaction() {}
         override fun beginTransactionNonExclusive() {}
-        override fun beginTransactionWithListener(transactionListener: android.database.sqlite.SQLiteTransactionListener) {}
-        override fun beginTransactionWithListenerNonExclusive(transactionListener: android.database.sqlite.SQLiteTransactionListener) {}
+        override fun beginTransactionWithListener(
+            transactionListener: android.database.sqlite.SQLiteTransactionListener,
+        ) {}
+        override fun beginTransactionWithListenerNonExclusive(
+            transactionListener: android.database.sqlite.SQLiteTransactionListener,
+        ) {}
         override fun endTransaction() {}
         override fun setTransactionSuccessful() {}
         override fun inTransaction(): Boolean = false
@@ -275,10 +319,17 @@ class TrackStableKeyAndMigrationTest {
         override var pageSize: Long = 4096L
         override fun query(query: String, bindArgs: Array<out Any?>): Cursor = query(query)
         override fun query(query: SupportSQLiteQuery): Cursor = query(query.sql)
-        override fun query(query: SupportSQLiteQuery, cancellationSignal: CancellationSignal?): Cursor = query(query.sql)
+        override fun query(query: SupportSQLiteQuery, cancellationSignal: CancellationSignal?): Cursor =
+            query(query.sql)
         override fun insert(table: String, conflictAlgorithm: Int, values: ContentValues): Long = 0L
         override fun delete(table: String, whereClause: String?, whereArgs: Array<out Any?>?): Int = 0
-        override fun update(table: String, conflictAlgorithm: Int, values: ContentValues, whereClause: String?, whereArgs: Array<out Any?>?): Int = 0
+        override fun update(
+            table: String,
+            conflictAlgorithm: Int,
+            values: ContentValues,
+            whereClause: String?,
+            whereArgs: Array<out Any?>?,
+        ): Int = 0
         override val isReadOnly: Boolean = false
         override val isOpen: Boolean = true
         override fun needUpgrade(newVersion: Int): Boolean = false
@@ -294,10 +345,7 @@ class TrackStableKeyAndMigrationTest {
         override fun close() {}
     }
 
-    private class RowsCursor(
-        private val cols: Array<String>,
-        private val rows: List<Array<Any?>>,
-    ) : Cursor {
+    private class RowsCursor(private val cols: Array<String>, private val rows: List<Array<Any?>>) : Cursor {
         private var pos: Int = -1
         private var closed: Boolean = false
 
@@ -333,11 +381,15 @@ class TrackStableKeyAndMigrationTest {
         override fun getDouble(columnIndex: Int): Double = (rows[pos][columnIndex] as Number).toDouble()
         override fun getType(columnIndex: Int): Int = Cursor.FIELD_TYPE_STRING
         override fun isNull(columnIndex: Int): Boolean = rows[pos][columnIndex] == null
+
         @Suppress("DEPRECATION")
         override fun deactivate() {}
+
         @Suppress("DEPRECATION")
         override fun requery(): Boolean = false
-        override fun close() { closed = true }
+        override fun close() {
+            closed = true
+        }
         override fun isClosed(): Boolean = closed
         override fun registerContentObserver(observer: ContentObserver?) {}
         override fun unregisterContentObserver(observer: ContentObserver?) {}

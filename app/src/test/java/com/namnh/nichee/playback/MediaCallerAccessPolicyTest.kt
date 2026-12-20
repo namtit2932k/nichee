@@ -1,10 +1,10 @@
 package com.namnh.nichee.playback
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class MediaCallerAccessPolicyTest {
 
@@ -25,13 +25,20 @@ class MediaCallerAccessPolicyTest {
     }
 
     @Test
-    fun `trusted system and Android Auto callers can browse library but cannot inject direct URIs or widget commands`() {
+    fun `trusted system and Auto callers can browse library but not inject direct URIs or widget commands`() {
         val cases = listOf(
             MediaCallerAccessPolicy.classifyCaller(10001, 10234, true, false, false, false),
             MediaCallerAccessPolicy.classifyCaller(10002, 10234, false, true, false, false),
             MediaCallerAccessPolicy.classifyCaller(10003, 10234, false, false, true, false),
             MediaCallerAccessPolicy.classifyCaller(10004, 10234, false, false, false, true),
-            MediaCallerAccessPolicy.classifyCaller(MediaCallerAccessPolicy.ANDROID_SYSTEM_UID, 10234, false, false, false, false),
+            MediaCallerAccessPolicy.classifyCaller(
+                MediaCallerAccessPolicy.ANDROID_SYSTEM_UID,
+                10234,
+                false,
+                false,
+                false,
+                false,
+            ),
         )
         for (trust in cases) {
             assertEquals(MediaCallerTrust.TRUSTED_SYSTEM_OR_AUTO, trust)

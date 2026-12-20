@@ -65,9 +65,7 @@ internal interface PlaybackTransport {
     fun release() {}
 }
 
-private class MediaControllerTransport(
-    private val delegate: MediaController,
-) : PlaybackTransport {
+private class MediaControllerTransport(private val delegate: MediaController) : PlaybackTransport {
     override val mediaItemCount: Int get() = delegate.mediaItemCount
     override val currentMediaItem: MediaItem? get() = delegate.currentMediaItem
     override val currentMediaItemIndex: Int get() = delegate.currentMediaItemIndex
@@ -78,10 +76,14 @@ private class MediaControllerTransport(
     override val playbackState: Int get() = delegate.playbackState
     override var shuffleModeEnabled: Boolean
         get() = delegate.shuffleModeEnabled
-        set(value) { delegate.shuffleModeEnabled = value }
+        set(value) {
+            delegate.shuffleModeEnabled = value
+        }
     override var repeatMode: Int
         get() = delegate.repeatMode
-        set(value) { delegate.repeatMode = value }
+        set(value) {
+            delegate.repeatMode = value
+        }
 
     override fun addListener(listener: Player.Listener) = delegate.addListener(listener)
     override fun getMediaItemAt(index: Int): MediaItem = delegate.getMediaItemAt(index)
@@ -186,8 +188,10 @@ class PlaybackController internal constructor(
     private var queueBuildJob: Job? = null
     private var restoreJob: Job? = null
     private var pendingPlayRequest: PendingPlayRequest? = null
+
     @Volatile
     private var activeSourcePlaylistId: Long? = null
+
     @Volatile
     private var tracksById: Map<Long, Track> = emptyMap()
     private var cachedQueueIds: List<Long> = emptyList()
@@ -370,8 +374,11 @@ class PlaybackController internal constructor(
     }
 
     fun restoreLastSessionIfEmpty(snapshot: LastPlaybackSnapshot, tracks: List<Track>) {
-        if (hasRestoredSession || pendingPlayRequest != null || queueBuildJob?.isActive == true ||
-            tracks.isEmpty() || snapshot.queueTrackIds.isEmpty()
+        if (hasRestoredSession ||
+            pendingPlayRequest != null ||
+            queueBuildJob?.isActive == true ||
+            tracks.isEmpty() ||
+            snapshot.queueTrackIds.isEmpty()
         ) {
             return
         }
@@ -417,12 +424,7 @@ class PlaybackController internal constructor(
         }
     }
 
-    fun playQueue(
-        tracks: List<Track>,
-        startIndex: Int = 0,
-        shuffle: Boolean = false,
-        sourcePlaylistId: Long? = null,
-    ) {
+    fun playQueue(tracks: List<Track>, startIndex: Int = 0, shuffle: Boolean = false, sourcePlaylistId: Long? = null) {
         if (tracks.isEmpty()) return
         restoreJob?.cancel()
         activeSourcePlaylistId = sourcePlaylistId
@@ -615,7 +617,8 @@ class PlaybackController internal constructor(
         val activeMediaId = c.currentMediaItem?.mediaId?.toLongOrNull()
         val rawIdx = c.currentMediaItemIndex
         val currentIdx = when {
-            rawIdx in queueTracks.indices && (activeMediaId == null || queueTracks[rawIdx].id == activeMediaId) -> rawIdx
+            rawIdx in queueTracks.indices &&
+                (activeMediaId == null || queueTracks[rawIdx].id == activeMediaId) -> rawIdx
             activeMediaId != null -> queueTracks.indexOfFirst { it.id == activeMediaId }
             else -> -1
         }

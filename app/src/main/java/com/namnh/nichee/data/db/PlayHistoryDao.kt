@@ -28,11 +28,7 @@ interface PlayHistoryDao {
      * API 24-safe atomic play increment (avoids SQLite 3.24+ UPSERT syntax unsupported on API 24-29).
      */
     @Transaction
-    suspend fun recordPlay(
-        stableKey: String,
-        playedAtMs: Long,
-        deltaPlayedMs: Long,
-    ) {
+    suspend fun recordPlay(stableKey: String, playedAtMs: Long, deltaPlayedMs: Long) {
         if (stableKey.isBlank()) return
         val safeDelta = deltaPlayedMs.coerceAtLeast(0L)
         val existing = getByStableKey(stableKey)
@@ -57,10 +53,7 @@ interface PlayHistoryDao {
     }
 
     @Transaction
-    suspend fun addListeningTime(
-        stableKey: String,
-        deltaPlayedMs: Long,
-    ) {
+    suspend fun addListeningTime(stableKey: String, deltaPlayedMs: Long) {
         if (stableKey.isBlank() || deltaPlayedMs <= 0L) return
         val existing = getByStableKey(stableKey) ?: return
         upsert(

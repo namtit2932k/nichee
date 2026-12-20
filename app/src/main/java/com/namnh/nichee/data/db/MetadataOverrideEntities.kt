@@ -13,11 +13,7 @@ import kotlinx.coroutines.flow.Flow
  * Local display-only alias for a folder path (never renames the user's real directory on storage).
  */
 @Entity(tableName = "folder_aliases")
-data class FolderAliasEntity(
-    @PrimaryKey val folderPath: String,
-    val displayName: String,
-    val updatedAtMs: Long,
-)
+data class FolderAliasEntity(@PrimaryKey val folderPath: String, val displayName: String, val updatedAtMs: Long)
 
 /**
  * Local display-only metadata overrides for a track (never mutates the user's original audio file).

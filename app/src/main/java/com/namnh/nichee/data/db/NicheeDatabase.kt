@@ -158,13 +158,41 @@ abstract class NicheeDatabase : RoomDatabase() {
                             val trackId = cursor.getLong(0)
                             val stableKey = idToStableKey[trackId] ?: continue
                             insertOverrideStmt.bindString(1, stableKey)
-                            if (cursor.isNull(1)) insertOverrideStmt.bindNull(2) else insertOverrideStmt.bindString(2, cursor.getString(1))
-                            if (cursor.isNull(2)) insertOverrideStmt.bindNull(3) else insertOverrideStmt.bindString(3, cursor.getString(2))
-                            if (cursor.isNull(3)) insertOverrideStmt.bindNull(4) else insertOverrideStmt.bindString(4, cursor.getString(3))
-                            if (cursor.isNull(4)) insertOverrideStmt.bindNull(5) else insertOverrideStmt.bindString(5, cursor.getString(4))
-                            if (cursor.isNull(5)) insertOverrideStmt.bindNull(6) else insertOverrideStmt.bindString(6, cursor.getString(5))
-                            if (cursor.isNull(6)) insertOverrideStmt.bindNull(7) else insertOverrideStmt.bindLong(7, cursor.getLong(6))
-                            if (cursor.isNull(7)) insertOverrideStmt.bindNull(8) else insertOverrideStmt.bindLong(8, cursor.getLong(7))
+                            if (cursor.isNull(1)) {
+                                insertOverrideStmt.bindNull(2)
+                            } else {
+                                insertOverrideStmt.bindString(2, cursor.getString(1))
+                            }
+                            if (cursor.isNull(2)) {
+                                insertOverrideStmt.bindNull(3)
+                            } else {
+                                insertOverrideStmt.bindString(3, cursor.getString(2))
+                            }
+                            if (cursor.isNull(3)) {
+                                insertOverrideStmt.bindNull(4)
+                            } else {
+                                insertOverrideStmt.bindString(4, cursor.getString(3))
+                            }
+                            if (cursor.isNull(4)) {
+                                insertOverrideStmt.bindNull(5)
+                            } else {
+                                insertOverrideStmt.bindString(5, cursor.getString(4))
+                            }
+                            if (cursor.isNull(5)) {
+                                insertOverrideStmt.bindNull(6)
+                            } else {
+                                insertOverrideStmt.bindString(6, cursor.getString(5))
+                            }
+                            if (cursor.isNull(6)) {
+                                insertOverrideStmt.bindNull(7)
+                            } else {
+                                insertOverrideStmt.bindLong(7, cursor.getLong(6))
+                            }
+                            if (cursor.isNull(7)) {
+                                insertOverrideStmt.bindNull(8)
+                            } else {
+                                insertOverrideStmt.bindLong(8, cursor.getLong(7))
+                            }
                             insertOverrideStmt.bindLong(9, cursor.getLong(8))
                             insertOverrideStmt.executeInsert()
                             insertOverrideStmt.clearBindings()
@@ -299,21 +327,20 @@ abstract class NicheeDatabase : RoomDatabase() {
             }
         }
 
-        fun create(context: Context): NicheeDatabase =
-            Room.databaseBuilder(
-                context.applicationContext,
-                NicheeDatabase::class.java,
-                DATABASE_NAME,
+        fun create(context: Context): NicheeDatabase = Room.databaseBuilder(
+            context.applicationContext,
+            NicheeDatabase::class.java,
+            DATABASE_NAME,
+        )
+            .addMigrations(
+                MIGRATION_1_2,
+                MIGRATION_2_3,
+                MIGRATION_3_4,
+                MIGRATION_4_5,
+                MIGRATION_5_6,
+                MIGRATION_6_7,
+                MIGRATION_7_8,
             )
-                .addMigrations(
-                    MIGRATION_1_2,
-                    MIGRATION_2_3,
-                    MIGRATION_3_4,
-                    MIGRATION_4_5,
-                    MIGRATION_5_6,
-                    MIGRATION_6_7,
-                    MIGRATION_7_8,
-                )
-                .build()
+            .build()
     }
 }

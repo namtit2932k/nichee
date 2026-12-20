@@ -59,7 +59,8 @@ class BrowserContentAssemblerTest {
 
     @Test
     fun `findAlbumIdForTrack matches direct and multi-disc albums cleanly`() {
-        val disc2Track = sampleTrack(4L, "Music/Jazz/AlbumB/CD2", "01.flac", "J2", "Jazz", "AlbumB", trackNo = 1, discNo = 2)
+        val disc2Track =
+            sampleTrack(4L, "Music/Jazz/AlbumB/CD2", "01.flac", "J2", "Jazz", "AlbumB", trackNo = 1, discNo = 2)
         val tracks = listOf(
             sampleTrack(1L, "Music/Rock/AlbumA", "01.flac", "A", "Rock", "AlbumA"),
             sampleTrack(3L, "Music/Jazz/AlbumB/CD1", "01.flac", "J1", "Jazz", "AlbumB", trackNo = 1, discNo = 1),

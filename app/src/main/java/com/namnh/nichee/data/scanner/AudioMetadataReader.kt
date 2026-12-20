@@ -12,18 +12,16 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import androidx.media3.inspector.MetadataRetriever
+import java.io.BufferedInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.guava.await
-import java.io.BufferedInputStream
 
 /**
  * Extracts technical audio info (sample rate, bit depth, bitrate, channels) and tags
  * (album artist, disc/track, ReplayGain). Uses fast FLAC header reading for FLAC files
  * and Media3 MetadataRetriever for all other formats or missing fields.
  */
-class AudioMetadataReader(
-    private val context: Context,
-) {
+class AudioMetadataReader(private val context: Context) {
     suspend fun read(
         contentUri: Uri,
         fileName: String,
@@ -69,64 +67,62 @@ class AudioMetadataReader(
         )
     }
 
-    private fun readFlacHeader(contentUri: Uri, fileSizeBytes: Long): AudioTechnicalMetadata? =
-        try {
-            context.contentResolver.openInputStream(contentUri)?.use { raw ->
-                FlacHeaderParser.parse(BufferedInputStream(raw, 8192), fileSizeBytes, readLyrics = false)
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to parse FLAC header for $contentUri", e)
-            null
+    private fun readFlacHeader(contentUri: Uri, fileSizeBytes: Long): AudioTechnicalMetadata? = try {
+        context.contentResolver.openInputStream(contentUri)?.use { raw ->
+            FlacHeaderParser.parse(BufferedInputStream(raw, 8192), fileSizeBytes, readLyrics = false)
         }
+    } catch (e: Exception) {
+        Log.w(TAG, "Failed to parse FLAC header for $contentUri", e)
+        null
+    }
 
     @OptIn(UnstableApi::class)
-    private suspend fun readWithMedia3(contentUri: Uri): AudioTechnicalMetadata? =
-        try {
-            val mediaItem = MediaItem.fromUri(contentUri)
-            MetadataRetriever.Builder(context, mediaItem).build().use { retriever ->
-                val trackGroups = retriever.retrieveTrackGroups().await()
-                val durationUs = runCatching { retriever.retrieveDurationUs().await() }.getOrDefault(C.TIME_UNSET)
-                var audioFormat: Format? = null
-                for (i in 0 until trackGroups.length) {
-                    val group = trackGroups[i]
-                    for (j in 0 until group.length) {
-                        val format = group.getFormat(j)
-                        if (format.sampleMimeType?.startsWith("audio/") == true) {
-                            audioFormat = format
-                            break
-                        }
+    private suspend fun readWithMedia3(contentUri: Uri): AudioTechnicalMetadata? = try {
+        val mediaItem = MediaItem.fromUri(contentUri)
+        MetadataRetriever.Builder(context, mediaItem).build().use { retriever ->
+            val trackGroups = retriever.retrieveTrackGroups().await()
+            val durationUs = runCatching { retriever.retrieveDurationUs().await() }.getOrDefault(C.TIME_UNSET)
+            var audioFormat: Format? = null
+            for (i in 0 until trackGroups.length) {
+                val group = trackGroups[i]
+                for (j in 0 until group.length) {
+                    val format = group.getFormat(j)
+                    if (format.sampleMimeType?.startsWith("audio/") == true) {
+                        audioFormat = format
+                        break
                     }
-                    if (audioFormat != null) break
                 }
-                val fmt = audioFormat ?: return null
-                val tags = extractTagMap(fmt.metadata)
-                AudioTechnicalMetadata(
-                    title = tags["TITLE"],
-                    artist = tags["ARTIST"],
-                    album = tags["ALBUM"],
-                    albumArtist = tags["ALBUMARTIST"] ?: tags["ALBUM ARTIST"] ?: tags["TPE2"],
-                    trackNumber = FlacHeaderParser.parseNumberPrefix(tags["TRACKNUMBER"] ?: tags["TRCK"]),
-                    discNumber = FlacHeaderParser.parseNumberPrefix(tags["DISCNUMBER"] ?: tags["TPOS"]),
-                    year = FlacHeaderParser.parseYear(tags["DATE"] ?: tags["YEAR"] ?: tags["TDRC"] ?: tags["TYER"]),
-                    genre = (tags["GENRE"] ?: tags["TCON"])?.trim()?.takeIf { it.isNotEmpty() },
-                    embeddedLyrics = tags["SYNCEDLYRICS"] ?: tags["LYRICS"] ?: tags["UNSYNCEDLYRICS"],
-                    sampleRateHz = fmt.sampleRate.takeIf { it != Format.NO_VALUE } ?: 0,
-                    bitDepth = pcmEncodingToBitDepth(fmt.pcmEncoding),
-                    bitrateKbps = fmt.bitrate.takeIf { it > 0 }?.div(1000) ?: 0,
-                    channels = fmt.channelCount.takeIf { it != Format.NO_VALUE } ?: 0,
-                    durationMs = if (durationUs != C.TIME_UNSET && durationUs > 0L) durationUs / 1000L else 0L,
-                    replayGainTrackDb = FlacHeaderParser.parseReplayGainDb(tags["REPLAYGAIN_TRACK_GAIN"]),
-                    replayGainAlbumDb = FlacHeaderParser.parseReplayGainDb(tags["REPLAYGAIN_ALBUM_GAIN"]),
-                    replayGainTrackPeak = FlacHeaderParser.parseFloatSafe(tags["REPLAYGAIN_TRACK_PEAK"]),
-                    replayGainAlbumPeak = FlacHeaderParser.parseFloatSafe(tags["REPLAYGAIN_ALBUM_PEAK"]),
-                )
+                if (audioFormat != null) break
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Media3 MetadataRetriever failed for $contentUri", e)
-            null
+            val fmt = audioFormat ?: return null
+            val tags = extractTagMap(fmt.metadata)
+            AudioTechnicalMetadata(
+                title = tags["TITLE"],
+                artist = tags["ARTIST"],
+                album = tags["ALBUM"],
+                albumArtist = tags["ALBUMARTIST"] ?: tags["ALBUM ARTIST"] ?: tags["TPE2"],
+                trackNumber = FlacHeaderParser.parseNumberPrefix(tags["TRACKNUMBER"] ?: tags["TRCK"]),
+                discNumber = FlacHeaderParser.parseNumberPrefix(tags["DISCNUMBER"] ?: tags["TPOS"]),
+                year = FlacHeaderParser.parseYear(tags["DATE"] ?: tags["YEAR"] ?: tags["TDRC"] ?: tags["TYER"]),
+                genre = (tags["GENRE"] ?: tags["TCON"])?.trim()?.takeIf { it.isNotEmpty() },
+                embeddedLyrics = tags["SYNCEDLYRICS"] ?: tags["LYRICS"] ?: tags["UNSYNCEDLYRICS"],
+                sampleRateHz = fmt.sampleRate.takeIf { it != Format.NO_VALUE } ?: 0,
+                bitDepth = pcmEncodingToBitDepth(fmt.pcmEncoding),
+                bitrateKbps = fmt.bitrate.takeIf { it > 0 }?.div(1000) ?: 0,
+                channels = fmt.channelCount.takeIf { it != Format.NO_VALUE } ?: 0,
+                durationMs = if (durationUs != C.TIME_UNSET && durationUs > 0L) durationUs / 1000L else 0L,
+                replayGainTrackDb = FlacHeaderParser.parseReplayGainDb(tags["REPLAYGAIN_TRACK_GAIN"]),
+                replayGainAlbumDb = FlacHeaderParser.parseReplayGainDb(tags["REPLAYGAIN_ALBUM_GAIN"]),
+                replayGainTrackPeak = FlacHeaderParser.parseFloatSafe(tags["REPLAYGAIN_TRACK_PEAK"]),
+                replayGainAlbumPeak = FlacHeaderParser.parseFloatSafe(tags["REPLAYGAIN_ALBUM_PEAK"]),
+            )
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Media3 MetadataRetriever failed for $contentUri", e)
+        null
+    }
 
     @OptIn(UnstableApi::class)
     private fun extractTagMap(metadata: Metadata?): Map<String, String> {

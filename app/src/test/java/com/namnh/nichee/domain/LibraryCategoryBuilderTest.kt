@@ -9,21 +9,55 @@ class LibraryCategoryBuilderTest {
     @Test
     fun buildsArtistsGenresAndYearsSortedCleanlyWithUnknownLast() {
         val tracks = listOf(
-            sampleTrack(1, "Think of Me with Kindness", "Gentle Giant", "Octopus", 1972, "Progressive Rock; Art Rock", "Music/Prog/Gentle Giant/1972 - Octopus"),
-            sampleTrack(2, "Concorde", "Black Country, New Road", "Ants from up There", 2022, "Post-Rock / Indie Rock", "Music/Modern/BCNR/2022 - Ants from up There"),
-            sampleTrack(3, "Chaos Space Marine", "Black Country, New Road", "Ants from up There", 2022, "Post-Rock", "Music/Modern/BCNR/2022 - Ants from up There"),
+            sampleTrack(
+                1,
+                "Think of Me with Kindness",
+                "Gentle Giant",
+                "Octopus",
+                1972,
+                "Progressive Rock; Art Rock",
+                "Music/Prog/Gentle Giant/1972 - Octopus",
+            ),
+            sampleTrack(
+                2,
+                "Concorde",
+                "Black Country, New Road",
+                "Ants from up There",
+                2022,
+                "Post-Rock / Indie Rock",
+                "Music/Modern/BCNR/2022 - Ants from up There",
+            ),
+            sampleTrack(
+                3,
+                "Chaos Space Marine",
+                "Black Country, New Road",
+                "Ants from up There",
+                2022,
+                "Post-Rock",
+                "Music/Modern/BCNR/2022 - Ants from up There",
+            ),
             sampleTrack(4, "Mystery Track", "", "Unknown Album", 0, "", "Music/Others/Mystery"),
         )
 
         val allTracks = LibraryCategoryBuilder.buildAllTracks(tracks)
-        assertEquals(listOf("Chaos Space Marine", "Concorde", "Mystery Track", "Think of Me with Kindness"), allTracks.map { it.title })
+        assertEquals(
+            listOf("Chaos Space Marine", "Concorde", "Mystery Track", "Think of Me with Kindness"),
+            allTracks.map {
+                it.title
+            },
+        )
 
         val artists = LibraryCategoryBuilder.buildArtists(tracks)
         assertEquals(listOf("Black Country, New Road", "Gentle Giant", "Chưa rõ nghệ sĩ"), artists.map { it.title })
         assertEquals(2, artists[0].trackCount)
 
         val genres = LibraryCategoryBuilder.buildGenres(tracks)
-        assertEquals(listOf("Art Rock", "Indie Rock", "Post-Rock", "Progressive Rock", "Chưa rõ thể loại"), genres.map { it.title })
+        assertEquals(
+            listOf("Art Rock", "Indie Rock", "Post-Rock", "Progressive Rock", "Chưa rõ thể loại"),
+            genres.map {
+                it.title
+            },
+        )
         assertEquals(2, genres.first { it.title == "Post-Rock" }.trackCount)
 
         val years = LibraryCategoryBuilder.buildYears(tracks)

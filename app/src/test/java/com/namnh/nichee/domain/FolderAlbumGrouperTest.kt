@@ -45,9 +45,27 @@ class FolderAlbumGrouperTest {
     @Test
     fun rule3_sameArtistSortedByAlbumFolderName_bcnrReference() {
         val tracks = listOf(
-            track(1, folder = "Music/Modern/Black Country, New Road/2025 - Forever Howlong", file = "01.flac", album = "Forever Howlong", year = 2025),
-            track(2, folder = "Music/Modern/Black Country, New Road/2022 - Ants from up There", file = "01.flac", album = "Ants from up There", year = 2022),
-            track(3, folder = "Music/Modern/Black Country, New Road/2023 - Live at Bush Hall", file = "01.flac", album = "Live at Bush Hall", year = 2023),
+            track(
+                1,
+                folder = "Music/Modern/Black Country, New Road/2025 - Forever Howlong",
+                file = "01.flac",
+                album = "Forever Howlong",
+                year = 2025,
+            ),
+            track(
+                2,
+                folder = "Music/Modern/Black Country, New Road/2022 - Ants from up There",
+                file = "01.flac",
+                album = "Ants from up There",
+                year = 2022,
+            ),
+            track(
+                3,
+                folder = "Music/Modern/Black Country, New Road/2023 - Live at Bush Hall",
+                file = "01.flac",
+                album = "Live at Bush Hall",
+                year = 2023,
+            ),
         )
         val albums = FolderAlbumGrouper.groupAlbums("Music/Modern", tracks)
         assertEquals(
@@ -73,7 +91,13 @@ class FolderAlbumGrouperTest {
     @Test
     fun rule4_directChildAlbumUsesAlbumArtistThenArtistThenFolderName() {
         val tracks = listOf(
-            track(1, folder = "Music/Modern/Compilation A", file = "01.flac", albumArtist = "Various Artists", artist = "Bob"),
+            track(
+                1,
+                folder = "Music/Modern/Compilation A",
+                file = "01.flac",
+                albumArtist = "Various Artists",
+                artist = "Bob",
+            ),
             track(2, folder = "Music/Modern/Solo B", file = "01.flac", albumArtist = "", artist = "Nujabes"),
             track(3, folder = "Music/Modern/Untagged C", file = "01.flac", albumArtist = "", artist = ""),
         )
@@ -112,7 +136,8 @@ class FolderAlbumGrouperTest {
         val gybeTracks = listOf(
             track(
                 1,
-                folder = "Music/Modern/Godspeed You! Black Emperor/2000. ''Lift Yr. Skinny Fists Like Antennas To Heaven!''/(One)",
+                folder = "Music/Modern/Godspeed You! Black Emperor/" +
+                    "2000. ''Lift Yr. Skinny Fists Like Antennas To Heaven!''/(One)",
                 file = "01 Storm.flac",
                 album = "Lift Yr. Skinny Fists Like Antennas to Heaven!",
                 trackNo = 1,
@@ -120,7 +145,8 @@ class FolderAlbumGrouperTest {
             ),
             track(
                 2,
-                folder = "Music/Modern/Godspeed You! Black Emperor/2000. ''Lift Yr. Skinny Fists Like Antennas To Heaven!''/(Two)",
+                folder = "Music/Modern/Godspeed You! Black Emperor/" +
+                    "2000. ''Lift Yr. Skinny Fists Like Antennas To Heaven!''/(Two)",
                 file = "01 Sleep.flac",
                 album = "Lift Yr. Skinny Fists Like Antennas to Heaven!",
                 trackNo = 1,
@@ -201,8 +227,22 @@ class FolderAlbumGrouperTest {
     @Test
     fun editedLooseTracksAndOverriddenAlbumArtistReflectInAlbumList() {
         val looseEdited = listOf(
-            track(1, folder = "Music/Others", file = "a.mp3", album = "Custom Mix", albumArtist = "Curator", year = 2026),
-            track(2, folder = "Music/Others", file = "b.mp3", album = "Custom Mix", albumArtist = "Curator", year = 2026),
+            track(
+                1,
+                folder = "Music/Others",
+                file = "a.mp3",
+                album = "Custom Mix",
+                albumArtist = "Curator",
+                year = 2026,
+            ),
+            track(
+                2,
+                folder = "Music/Others",
+                file = "b.mp3",
+                album = "Custom Mix",
+                albumArtist = "Curator",
+                year = 2026,
+            ),
         )
         val looseAlbum = FolderAlbumGrouper.groupAlbums("Music/Others", looseEdited).single()
         assertEquals("Custom Mix", looseAlbum.title)
@@ -210,7 +250,13 @@ class FolderAlbumGrouperTest {
         assertEquals(2026, looseAlbum.year)
 
         val nestedOverridden = listOf(
-            track(10, folder = "Music/Modern/FolderArtist/2022 - Ants", file = "01.flac", album = "Ants", albumArtist = "Edited Band"),
+            track(
+                10,
+                folder = "Music/Modern/FolderArtist/2022 - Ants",
+                file = "01.flac",
+                album = "Ants",
+                albumArtist = "Edited Band",
+            ),
         )
         val nestedAlbum = FolderAlbumGrouper.groupAlbums(
             currentFolder = "Music/Modern",
@@ -264,7 +310,9 @@ class FolderAlbumGrouperTest {
             for (albumIdx in 1..5) {
                 val folder = "Music/Modern/Artist $artistIdx/202$albumIdx - Album $albumIdx"
                 for (trackNo in 1..10) {
-                    tracks.add(track(id++, folder = folder, file = "%02d Track.flac".format(trackNo), trackNo = trackNo))
+                    tracks.add(
+                        track(id++, folder = folder, file = "%02d Track.flac".format(trackNo), trackNo = trackNo),
+                    )
                 }
             }
         }

@@ -45,10 +45,7 @@ data class AutoTreeLabels(
     val unknownArtist: String = "Unknown artist",
 )
 
-data class AutoResolvedQueue(
-    val tracks: List<Track>,
-    val startIndex: Int,
-)
+data class AutoResolvedQueue(val tracks: List<Track>, val startIndex: Int)
 
 /**
  * Pure-Kotlin browse tree, pagination, search, and playback queue resolver for Android Auto
@@ -414,11 +411,7 @@ object AndroidAutoLibraryTree {
         return out
     }
 
-    private fun findAlbumById(
-        albumId: String,
-        snapshot: AutoLibrarySnapshot,
-        labels: AutoTreeLabels,
-    ): Album? {
+    private fun findAlbumById(albumId: String, snapshot: AutoLibrarySnapshot, labels: AutoTreeLabels): Album? {
         // Fast path: narrow 20k-track libraries down to the album's own folder prefix first,
         // falling back to a full root group only for cross-folder merged albums.
         val folderPrefix = PathNormalizer.normalizeRelativePath(albumId.substringBefore("#loose"))
@@ -456,11 +449,7 @@ object AndroidAutoLibraryTree {
         return AutoResolvedQueue(tracks = tracks, startIndex = index)
     }
 
-    private fun trackNode(
-        mediaId: String,
-        track: Track,
-        unknownArtist: String,
-    ): AutoBrowseNode = AutoBrowseNode(
+    private fun trackNode(mediaId: String, track: Track, unknownArtist: String): AutoBrowseNode = AutoBrowseNode(
         mediaId = mediaId,
         title = track.title,
         subtitle = track.effectiveArtist.ifBlank { unknownArtist },

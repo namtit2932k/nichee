@@ -33,16 +33,15 @@ data class LibraryCategoryGroup(
  */
 object LibraryCategoryBuilder {
 
-    fun buildAllTracks(tracks: List<Track>): List<Track> =
-        tracks.sortedWith(
-            Comparator { a, b ->
-                val titleCmp = NaturalSort.compare(a.title, b.title)
-                if (titleCmp != 0) return@Comparator titleCmp
-                val artistCmp = NaturalSort.compare(a.effectiveArtist, b.effectiveArtist)
-                if (artistCmp != 0) return@Comparator artistCmp
-                a.id.compareTo(b.id)
-            },
-        )
+    fun buildAllTracks(tracks: List<Track>): List<Track> = tracks.sortedWith(
+        Comparator { a, b ->
+            val titleCmp = NaturalSort.compare(a.title, b.title)
+            if (titleCmp != 0) return@Comparator titleCmp
+            val artistCmp = NaturalSort.compare(a.effectiveArtist, b.effectiveArtist)
+            if (artistCmp != 0) return@Comparator artistCmp
+            a.id.compareTo(b.id)
+        },
+    )
 
     fun buildAllAlbums(
         tracks: List<Track>,
@@ -75,10 +74,7 @@ object LibraryCategoryBuilder {
         return "artist:$key"
     }
 
-    fun buildArtists(
-        tracks: List<Track>,
-        unknownLabel: String = "Chưa rõ nghệ sĩ",
-    ): List<LibraryCategoryGroup> {
+    fun buildArtists(tracks: List<Track>, unknownLabel: String = "Chưa rõ nghệ sĩ"): List<LibraryCategoryGroup> {
         val buckets = LinkedHashMap<String, MutableList<Track>>()
         val displayNames = HashMap<String, String>()
         for (track in tracks) {
@@ -103,10 +99,7 @@ object LibraryCategoryBuilder {
         )
     }
 
-    fun buildGenres(
-        tracks: List<Track>,
-        unknownLabel: String = "Chưa rõ thể loại",
-    ): List<LibraryCategoryGroup> {
+    fun buildGenres(tracks: List<Track>, unknownLabel: String = "Chưa rõ thể loại"): List<LibraryCategoryGroup> {
         val buckets = LinkedHashMap<String, MutableList<Track>>()
         val displayNames = HashMap<String, String>()
         for (track in tracks) {
@@ -138,10 +131,7 @@ object LibraryCategoryBuilder {
         )
     }
 
-    fun buildYears(
-        tracks: List<Track>,
-        unknownLabel: String = "Chưa rõ năm",
-    ): List<LibraryCategoryGroup> {
+    fun buildYears(tracks: List<Track>, unknownLabel: String = "Chưa rõ năm"): List<LibraryCategoryGroup> {
         val buckets = LinkedHashMap<Int, MutableList<Track>>()
         for (track in tracks) {
             val y = if (track.year in 1900..2099) track.year else 0

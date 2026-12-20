@@ -111,12 +111,12 @@ import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.domain.SleepTimerState
 import com.namnh.nichee.playback.PlaybackPositionState
 import com.namnh.nichee.playback.PlaybackUiState
+import kotlin.math.absoluteValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlin.math.absoluteValue
 
 /**
  * Responsive layout budget for NowPlayingScreen so artwork and controls never clip across
@@ -128,10 +128,7 @@ internal data class NowPlayingLayoutMetrics(
     val artworkSizeDp: Float,
 )
 
-internal fun computeNowPlayingLayoutMetrics(
-    contentWidthDp: Float,
-    contentHeightDp: Float,
-): NowPlayingLayoutMetrics {
+internal fun computeNowPlayingLayoutMetrics(contentWidthDp: Float, contentHeightDp: Float): NowPlayingLayoutMetrics {
     // Side-by-side layout only when actually horizontal/landscape (never on portrait tablets!)
     val isWide = contentWidthDp >= 600f && contentWidthDp > contentHeightDp
     if (isWide) {
@@ -782,7 +779,8 @@ private fun CoverArtCarousel(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+                    val pageOffset =
+                        ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
                     val clamped = pageOffset.coerceIn(0f, 1f)
                     val scale = 1f - clamped * 0.13f
                     scaleX = scale
@@ -887,7 +885,11 @@ private fun PlayerControlsColumn(
                         ) {
                             Text(
                                 text = techLine,
-                                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                                style = if (compact) {
+                                    MaterialTheme.typography.labelSmall
+                                } else {
+                                    MaterialTheme.typography.labelMedium
+                                },
                                 color = LocalNicheeThemeTokens.current.sectionTitleColor
                                     ?: MaterialTheme.colorScheme.primary,
                                 maxLines = 1,

@@ -29,10 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
 
-enum class MainTab(
-    val labelRes: Int,
-    val icon: ImageVector,
-) {
+enum class MainTab(val labelRes: Int, val icon: ImageVector) {
     LIBRARY(R.string.nav_library, Icons.Rounded.LibraryMusic),
     EQUALIZER(R.string.nav_equalizer, Icons.Rounded.GraphicEq),
     SEARCH(R.string.nav_search, Icons.Rounded.Search),
@@ -40,10 +37,7 @@ enum class MainTab(
 }
 
 @Composable
-fun NicheeBottomBar(
-    selectedTab: MainTab,
-    onSelectTab: (MainTab) -> Unit,
-) {
+fun NicheeBottomBar(selectedTab: MainTab, onSelectTab: (MainTab) -> Unit) {
     val itemColors = NavigationBarItemDefaults.colors(
         selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
         selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -118,7 +112,11 @@ fun NicheeNavigationRail(
                             contentDescription = label,
                         )
                     },
-                    label = if (compactHeight) null else { { Text(text = label, maxLines = 1) } },
+                    label = if (compactHeight) {
+                        null
+                    } else {
+                        { Text(text = label, maxLines = 1) }
+                    },
                     alwaysShowLabel = !compactHeight,
                     colors = railItemColors,
                 )

@@ -14,10 +14,7 @@ data class LibrarySearchResult(
  * Pre-normalized in-memory index built once per library snapshot so keystrokes match in <2ms
  * with zero per-keystroke Unicode normalization or album re-grouping.
  */
-class LibrarySearchIndex(
-    val trackEntries: List<IndexedTrack>,
-    val albumEntries: List<IndexedAlbum>,
-) {
+class LibrarySearchIndex(val trackEntries: List<IndexedTrack>, val albumEntries: List<IndexedAlbum>) {
     class IndexedTrack(val track: Track, val blob: String)
     class IndexedAlbum(val album: Album, val blob: String)
 }
@@ -61,10 +58,7 @@ object LibrarySearchEngine {
         return LibrarySearchIndex(trackEntries = indexedTracks, albumEntries = indexedAlbums)
     }
 
-    fun searchIndex(
-        query: String,
-        index: LibrarySearchIndex,
-    ): LibrarySearchResult {
+    fun searchIndex(query: String, index: LibrarySearchIndex): LibrarySearchResult {
         val tokens = normalizeForSearch(query).split(WHITESPACE_REGEX).filter { it.isNotBlank() }
         if (tokens.isEmpty()) return LibrarySearchResult(query = query)
 
@@ -153,8 +147,9 @@ object LibrarySearchEngine {
             .lowercase(java.util.Locale.ROOT)
     }
 
-    private fun trackSearchBlob(track: Track): String =
-        normalizeForSearch("${track.title} ${track.artist} ${track.albumArtist} ${track.album} ${track.relativeFolderPath}")
+    private fun trackSearchBlob(track: Track): String = normalizeForSearch(
+        "${track.title} ${track.artist} ${track.albumArtist} ${track.album} ${track.relativeFolderPath}",
+    )
 
     private fun matchesAllTokens(haystack: String, tokens: List<String>): Boolean =
         tokens.all { token -> haystack.contains(token) }

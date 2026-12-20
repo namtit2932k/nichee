@@ -28,7 +28,9 @@ object FolderAlbumGrouper {
 
     // Matches parenthesized/bracketed or plain part numerals like "(One)", "(Two)", "(1)", "(II)", "One", "Two".
     private val WRAPPED_OR_WORD_DISC_REGEX = Regex(
-        pattern = "^(?:[\\(\\[]\\s*)?(one|two|three|four|five|six|seven|eight|i|ii|iii|iv|v|vi|vii|viii|\\d{1,2})(?:\\s*[\\)\\]])?$",
+        pattern = "^(?:[\\(\\[]\\s*)?" +
+            "(one|two|three|four|five|six|seven|eight|i|ii|iii|iv|v|vi|vii|viii|\\d{1,2})" +
+            "(?:\\s*[\\)\\]])?$",
         option = RegexOption.IGNORE_CASE,
     )
 
@@ -113,10 +115,7 @@ object FolderAlbumGrouper {
         }
 
         // Step 2: Build Album models applying Rules 1, 2, 3, 4, 6, 7.
-        data class SortableAlbum(
-            val album: Album,
-            val isRootLoose: Boolean,
-        )
+        data class SortableAlbum(val album: Album, val isRootLoose: Boolean)
 
         val result = ArrayList<SortableAlbum>(groupedEntries.size)
         for ((folderPath, items) in groupedEntries) {
@@ -233,10 +232,7 @@ object FolderAlbumGrouper {
     /**
      * Builds direct subfolders and direct files for Tree mode (and the Music/ root screen).
      */
-    fun buildFolderTree(
-        currentFolder: String,
-        tracks: List<Track>,
-    ): FolderTreeContent {
+    fun buildFolderTree(currentFolder: String, tracks: List<Track>): FolderTreeContent {
         val normCurrent = normalizePath(currentFolder)
         val currentSegments = splitSegments(normCurrent)
 
@@ -368,8 +364,10 @@ object FolderAlbumGrouper {
             if (sharedTag != null && albumTags.all { it == sharedTag }) {
                 val distinctArtists = sortedChildren.mapNotNull { childPath ->
                     val childTracks = groupedEntries[childPath].orEmpty().map { it.track }
-                    (mostFrequentNonBlank(childTracks.map { it.albumArtist })
-                        ?: mostFrequentNonBlank(childTracks.map { it.artist }))
+                    (
+                        mostFrequentNonBlank(childTracks.map { it.albumArtist })
+                            ?: mostFrequentNonBlank(childTracks.map { it.artist })
+                        )
                         ?.lowercase()
                 }.toSet()
                 // Never merge sibling folders belonging to different album artists sharing a generic album tag.
@@ -507,8 +505,7 @@ object FolderAlbumGrouper {
         return original[winner]
     }
 
-    private fun normalizePath(path: String): String =
-        PathNormalizer.normalizeRelativePath(path)
+    private fun normalizePath(path: String): String = PathNormalizer.normalizeRelativePath(path)
 
     private fun splitSegments(normalizedPath: String): List<String> =
         if (normalizedPath.isEmpty()) emptyList() else normalizedPath.split('/')
@@ -521,10 +518,7 @@ object FolderAlbumGrouper {
         return true
     }
 
-    private data class TrackWithDisc(
-        val track: Track,
-        val effectiveDisc: Int,
-    )
+    private data class TrackWithDisc(val track: Track, val effectiveDisc: Int)
 
     private class FolderAlbumResolution(
         val albumFolderPath: String,

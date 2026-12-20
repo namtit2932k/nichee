@@ -5,9 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.Track
-import com.namnh.nichee.core.ui.albumCoverCacheKey
 import com.namnh.nichee.data.db.PlayHistoryEntity
-import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.library.M3uImportOutcome
 import com.namnh.nichee.data.library.PlayHistoryRepository
@@ -20,9 +18,6 @@ import com.namnh.nichee.domain.LibraryCategoryBuilder
 import com.namnh.nichee.domain.LibraryCategoryGroup
 import com.namnh.nichee.domain.LibrarySortMode
 import com.namnh.nichee.domain.LibrarySortScope
-import com.namnh.nichee.domain.LibrarySorter
-import com.namnh.nichee.domain.ListeningStatsAssembler
-import com.namnh.nichee.domain.MetadataOverrideApplier
 import com.namnh.nichee.domain.PlaylistSummary
 import com.namnh.nichee.domain.ScrollAnchor
 import kotlinx.coroutines.CoroutineDispatcher
@@ -124,8 +119,14 @@ class BrowserViewModel(
                 val groupSubfoldersAsAlbums = values[2] as Boolean
                 val rawNav = values[3] as BrowserNavState
                 val labels = values[4] as BrowserLocalizedLabels
+
                 @Suppress("UNCHECKED_CAST")
-                val overrides = values[5] as Triple<Map<String, String>, Set<Long>, Map<LibrarySortScope, LibrarySortMode>>
+                val overrides = values[5] as Triple<
+                    Map<String, String>,
+                    Set<Long>,
+                    Map<LibrarySortScope, LibrarySortMode>,
+                    >
+
                 @Suppress("UNCHECKED_CAST")
                 val playlistsAndHistory = values[6] as Pair<List<PlaylistSummary>, List<PlayHistoryEntity>>
                 val playlists = playlistsAndHistory.first
@@ -185,7 +186,13 @@ class BrowserViewModel(
                 lastM3uImportOutcomeFlow,
             ) { content, allPlaylists, selection, scanProgress, m3uOutcome ->
                 content.copy(
-                    playlists = if (content.browseMode == LibraryBrowseMode.PLAYLISTS) content.playlists else allPlaylists,
+                    playlists = if (content.browseMode ==
+                        LibraryBrowseMode.PLAYLISTS
+                    ) {
+                        content.playlists
+                    } else {
+                        allPlaylists
+                    },
                     isSelectionMode = selection.active,
                     selectedKeys = selection.keys,
                     scanProgress = scanProgress,
@@ -547,13 +554,7 @@ class BrowserViewModel(
         }
     }
 
-    fun saveAlbumMetadata(
-        trackIds: List<Long>,
-        albumTitle: String,
-        albumArtist: String,
-        year: Int,
-        genre: String,
-    ) {
+    fun saveAlbumMetadata(trackIds: List<Long>, albumTitle: String, albumArtist: String, year: Int, genre: String) {
         viewModelScope.launch {
             libraryRepository.saveAlbumMetadata(
                 trackIds = trackIds,
@@ -676,8 +677,5 @@ class BrowserViewModel(
         }
     }
 
-    private data class SelectionState(
-        val active: Boolean = false,
-        val keys: Set<String> = emptySet(),
-    )
+    private data class SelectionState(val active: Boolean = false, val keys: Set<String> = emptySet())
 }

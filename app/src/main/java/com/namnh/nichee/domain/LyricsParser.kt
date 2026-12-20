@@ -6,18 +6,9 @@ enum class LyricsSyncTier {
     PLAIN,
 }
 
-data class LyricWord(
-    val startMs: Long,
-    val endMs: Long,
-    val text: String,
-)
+data class LyricWord(val startMs: Long, val endMs: Long, val text: String)
 
-data class LyricLine(
-    val startMs: Long,
-    val endMs: Long,
-    val text: String,
-    val words: List<LyricWord> = emptyList(),
-)
+data class LyricLine(val startMs: Long, val endMs: Long, val text: String, val words: List<LyricWord> = emptyList())
 
 data class LyricsDocument(
     val tier: LyricsSyncTier,
@@ -90,7 +81,8 @@ object LyricsParser {
 
     // Strips common FLAC / audiophile edition suffixes when fuzzy-matching lyrics online.
     private val EDITION_SUFFIX_REGEX = Regex(
-        pattern = "\\s*[\\(\\[](?:[^\\)\\]]*(?:remaster|remix|deluxe|bonus|anniversary|mono|stereo|live|edit|version|mix|demo|acoustic|feat\\.?|ft\\.?|steven wilson)[^\\)\\]]*)[\\)\\]]",
+        pattern = "\\s*[\\(\\[](?:[^\\)\\]]*(?:remaster|remix|deluxe|bonus|anniversary|" +
+            "mono|stereo|live|edit|version|mix|demo|acoustic|feat\\.?|ft\\.?|steven wilson)[^\\)\\]]*)[\\)\\]]",
         option = RegexOption.IGNORE_CASE,
     )
 
@@ -234,11 +226,7 @@ object LyricsParser {
         )
     }
 
-    private fun buildElrcWords(
-        body: String,
-        matches: List<MatchResult>,
-        lineStartMs: Long,
-    ): List<LyricWord> {
+    private fun buildElrcWords(body: String, matches: List<MatchResult>, lineStartMs: Long): List<LyricWord> {
         val words = ArrayList<LyricWord>(matches.size + 1)
         val firstMatch = matches.first()
         if (firstMatch.range.first > 0) {

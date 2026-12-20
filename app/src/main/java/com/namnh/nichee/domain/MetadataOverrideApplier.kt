@@ -9,10 +9,7 @@ import com.namnh.nichee.data.scanner.PathNormalizer
  */
 object MetadataOverrideApplier {
 
-    fun applyTrackOverrides(
-        tracks: List<Track>,
-        overrides: Map<String, TrackOverrideEntity>,
-    ): List<Track> {
+    fun applyTrackOverrides(tracks: List<Track>, overrides: Map<String, TrackOverrideEntity>): List<Track> {
         if (overrides.isEmpty()) return tracks
         return tracks.map { track ->
             val ov = overrides[track.stableKey] ?: return@map track
@@ -28,11 +25,7 @@ object MetadataOverrideApplier {
         }
     }
 
-    fun resolveFolderName(
-        folderPath: String,
-        aliases: Map<String, String>,
-        fallback: String = "Music",
-    ): String {
+    fun resolveFolderName(folderPath: String, aliases: Map<String, String>, fallback: String = "Music"): String {
         val norm = PathNormalizer.normalizeRelativePath(folderPath)
         val custom = aliases[norm]
             ?: aliases.entries.firstOrNull { it.key.equals(norm, ignoreCase = true) }?.value

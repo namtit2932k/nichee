@@ -22,11 +22,11 @@ import com.namnh.nichee.domain.EqualizerPreset
 import com.namnh.nichee.domain.EqualizerPresets
 import com.namnh.nichee.domain.LibrarySortMode
 import com.namnh.nichee.domain.LibrarySortScope
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlin.math.roundToInt
 
 private val Context.nicheeDataStore: DataStore<Preferences> by preferencesDataStore(name = "nichee_prefs")
 private val Context.nicheePlaybackStore: DataStore<Preferences> by preferencesDataStore(name = "nichee_playback_state")
@@ -52,14 +52,9 @@ data class LastPlaybackSnapshot(
     val repeatMode: Int = 0,
 )
 
-data class MediaStoreSyncStamp(
-    val version: String = "",
-    val generation: Long = -1L,
-)
+data class MediaStoreSyncStamp(val version: String = "", val generation: Long = -1L)
 
-class LibraryPreferences(
-    private val context: Context,
-) {
+class LibraryPreferences(private val context: Context) {
     private val dataStore = context.nicheeDataStore
     private val playbackStore = context.nicheePlaybackStore
 
@@ -323,10 +318,7 @@ class LibraryPreferences(
         return settings to eq
     }
 
-    suspend fun restoreBackupSettingsAndEqualizer(
-        settings: BackupSettings,
-        equalizer: BackupEqualizer,
-    ) {
+    suspend fun restoreBackupSettingsAndEqualizer(settings: BackupSettings, equalizer: BackupEqualizer) {
         dataStore.edit { prefs ->
             prefs[KEY_ROOT_FOLDER] = settings.rootFolder
             prefs[KEY_EXCLUDED_FOLDERS] = settings.excludedFolders
@@ -423,17 +415,16 @@ class LibraryPreferences(
         private val KEY_EQ_PARAMETRIC_BANDS = stringPreferencesKey("eq_parametric_bands")
         private val KEY_EQ_CUSTOM_PRESETS = stringSetPreferencesKey("eq_custom_presets")
 
-        private fun encodeParametricBands(bands: List<EqualizerBand>): String =
-            bands.joinToString(";") { b ->
-                String.format(
-                    java.util.Locale.US,
-                    "%s:%.2f:%.2f:%.3f",
-                    b.type.name,
-                    b.frequencyHz,
-                    b.gainDb,
-                    b.q,
-                )
-            }
+        private fun encodeParametricBands(bands: List<EqualizerBand>): String = bands.joinToString(";") { b ->
+            String.format(
+                java.util.Locale.US,
+                "%s:%.2f:%.2f:%.3f",
+                b.type.name,
+                b.frequencyHz,
+                b.gainDb,
+                b.q,
+            )
+        }
 
         private fun decodeParametricBands(raw: String): List<EqualizerBand> {
             if (raw.isBlank()) return emptyList()

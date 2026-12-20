@@ -166,7 +166,7 @@ class BackupPayloadCodecTest {
     }
 
     @Test
-    fun `rejects invalid json, missing or unsupported schemaVersion, missing or wrong app signature, and int overflow`() {
+    fun `rejects invalid json, bad schemaVersion, missing or wrong app signature, and int overflow`() {
         assertTrue(BackupPayloadCodec.decode("").isFailure)
         assertTrue(BackupPayloadCodec.decode("{broken").isFailure)
         assertTrue(BackupPayloadCodec.decode("[]").isFailure)
@@ -194,7 +194,12 @@ class BackupPayloadCodecTest {
                     parametricPreampDb = -19.5f,
                     parametricBands = listOf(
                         EqualizerBand(frequencyHz = 15.0, gainDb = 6.0f, q = 0.71, type = BiquadFilterType.LOW_SHELF),
-                        EqualizerBand(frequencyHz = 21_500.0, gainDb = -2.5f, q = 1.2, type = BiquadFilterType.HIGH_SHELF),
+                        EqualizerBand(
+                            frequencyHz = 21_500.0,
+                            gainDb = -2.5f,
+                            q = 1.2,
+                            type = BiquadFilterType.HIGH_SHELF,
+                        ),
                     ),
                 ),
             ),

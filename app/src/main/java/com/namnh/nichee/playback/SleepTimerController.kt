@@ -12,9 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * Because countdown and track-end listeners execute inside [PlaybackService], the timer
  * keeps running reliably even if the screen turns off or the Activity is closed.
  */
-class SleepTimerController(
-    private val clockElapsedMs: () -> Long = { SystemClock.elapsedRealtime() },
-) {
+class SleepTimerController(private val clockElapsedMs: () -> Long = { SystemClock.elapsedRealtime() }) {
     private val _state = MutableStateFlow(SleepTimerState())
     val state: StateFlow<SleepTimerState> = _state.asStateFlow()
 

@@ -38,11 +38,7 @@ data class WidgetPlaybackSnapshot(
 object WidgetArtworkPolicy {
     const val MAX_ARTWORK_PX: Int = 144
 
-    fun computeInSampleSize(
-        srcWidth: Int,
-        srcHeight: Int,
-        maxDimensionPx: Int = MAX_ARTWORK_PX,
-    ): Int {
+    fun computeInSampleSize(srcWidth: Int, srcHeight: Int, maxDimensionPx: Int = MAX_ARTWORK_PX): Int {
         if (srcWidth <= 0 || srcHeight <= 0 || maxDimensionPx <= 0) return 1
         var sample = 1
         var halfW = srcWidth / 2
@@ -53,11 +49,7 @@ object WidgetArtworkPolicy {
         return sample.coerceAtLeast(1)
     }
 
-    fun computeTargetDimensions(
-        srcWidth: Int,
-        srcHeight: Int,
-        maxDimensionPx: Int = MAX_ARTWORK_PX,
-    ): Pair<Int, Int> {
+    fun computeTargetDimensions(srcWidth: Int, srcHeight: Int, maxDimensionPx: Int = MAX_ARTWORK_PX): Pair<Int, Int> {
         if (srcWidth <= 0 || srcHeight <= 0 || maxDimensionPx <= 0) {
             return maxDimensionPx.coerceAtLeast(1) to maxDimensionPx.coerceAtLeast(1)
         }
@@ -144,11 +136,7 @@ object WidgetArtworkLoader {
         }
     }
 
-    private fun loadSystemThumbnailSquare(
-        context: Context,
-        contentUri: String,
-        maxDimensionPx: Int,
-    ): Bitmap? {
+    private fun loadSystemThumbnailSquare(context: Context, contentUri: String, maxDimensionPx: Int): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val thumb = try {
             context.applicationContext.contentResolver.loadThumbnail(

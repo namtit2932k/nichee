@@ -5,19 +5,13 @@ import com.namnh.nichee.data.scanner.PathNormalizer
 import java.net.URLDecoder
 import java.util.Locale
 
-data class M3uEntry(
-    val rawPath: String,
-    val extInfTitle: String? = null,
-) {
+data class M3uEntry(val rawPath: String, val extInfTitle: String? = null) {
     val displayLabel: String
         get() = extInfTitle?.takeIf { it.isNotBlank() }
             ?: rawPath.replace('\\', '/').substringAfterLast('/').ifBlank { rawPath }
 }
 
-data class M3uMatchResult(
-    val matchedTracks: List<Track>,
-    val missingEntries: List<M3uEntry>,
-)
+data class M3uMatchResult(val matchedTracks: List<Track>, val missingEntries: List<M3uEntry>)
 
 /**
  * Pure-Kotlin read-only parser and library matcher for `.m3u` / `.m3u8` playlists.
@@ -27,7 +21,8 @@ data class M3uMatchResult(
 object M3uPlaylistParser {
 
     private val WINDOWS_DRIVE_REGEX = Regex("^[a-zA-Z]:/")
-    private val ANDROID_STORAGE_REGEX = Regex("^/(?:storage/emulated/(?:0|legacy)|storage/[^/]+|sdcard|mnt/sdcard)/", RegexOption.IGNORE_CASE)
+    private val ANDROID_STORAGE_REGEX =
+        Regex("^/(?:storage/emulated/(?:0|legacy)|storage/[^/]+|sdcard|mnt/sdcard)/", RegexOption.IGNORE_CASE)
 
     fun parse(content: String): List<M3uEntry> {
         val cleaned = content.removePrefix("\uFEFF")
@@ -54,11 +49,7 @@ object M3uPlaylistParser {
         return entries
     }
 
-    fun matchEntries(
-        entries: List<M3uEntry>,
-        tracks: List<Track>,
-        rootFolder: String = "Music",
-    ): M3uMatchResult {
+    fun matchEntries(entries: List<M3uEntry>, tracks: List<Track>, rootFolder: String = "Music"): M3uMatchResult {
         if (entries.isEmpty()) return M3uMatchResult(emptyList(), emptyList())
 
         val normRoot = PathNormalizer.normalizeRelativePath(rootFolder).lowercase(Locale.ROOT)

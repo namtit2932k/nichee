@@ -179,10 +179,7 @@ class PlayerRecreateCoordinatorTest {
         assertTrue(adapter.createdFloatModes.isEmpty())
     }
 
-    private class FakePlayer(
-        val id: Int,
-        val floatMode: Boolean,
-    ) {
+    private class FakePlayer(val id: Int, val floatMode: Boolean) {
         var items: List<String> = emptyList()
         var currentIndex: Int = 0
         var positionMs: Long = 0L
@@ -204,15 +201,14 @@ class PlayerRecreateCoordinatorTest {
         var integerFallbackError: Throwable? = null
         var integerFallbackCount: Int = 0
 
-        override fun captureSnapshot(player: FakePlayer): RecreatePlayerSnapshot<String> =
-            RecreatePlayerSnapshot(
-                items = player.items,
-                currentIndex = player.currentIndex,
-                positionMs = player.positionMs,
-                playWhenReady = player.playWhenReady,
-                shuffleEnabled = player.shuffleEnabled,
-                repeatMode = player.repeatMode,
-            )
+        override fun captureSnapshot(player: FakePlayer): RecreatePlayerSnapshot<String> = RecreatePlayerSnapshot(
+            items = player.items,
+            currentIndex = player.currentIndex,
+            positionMs = player.positionMs,
+            playWhenReady = player.playWhenReady,
+            shuffleEnabled = player.shuffleEnabled,
+            repeatMode = player.repeatMode,
+        )
 
         override fun detachAndRelease(player: FakePlayer) {
             player.released = true

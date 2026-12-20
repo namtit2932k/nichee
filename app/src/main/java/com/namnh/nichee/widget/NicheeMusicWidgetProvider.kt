@@ -38,11 +38,7 @@ import kotlinx.coroutines.withTimeout
  */
 class NicheeMusicWidgetProvider : AppWidgetProvider() {
 
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-    ) {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         if (appWidgetIds.isEmpty()) return
         val pendingResult = goAsync()
         val appContext = context.applicationContext
@@ -78,6 +74,7 @@ class NicheeMusicWidgetProvider : AppWidgetProvider() {
         private val widgetRenderDispatcher = Dispatchers.IO.limitedParallelism(1)
         private val widgetScope = CoroutineScope(SupervisorJob() + widgetRenderDispatcher)
         private val transportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         @Volatile
         private var activeRenderJob: Job? = null
 
@@ -263,11 +260,7 @@ class NicheeMusicWidgetProvider : AppWidgetProvider() {
             manager.updateAppWidget(appWidgetIds, views)
         }
 
-        private fun actionPendingIntent(
-            context: Context,
-            action: String,
-            requestCode: Int,
-        ): PendingIntent {
+        private fun actionPendingIntent(context: Context, action: String, requestCode: Int): PendingIntent {
             val intent = Intent(context, NicheeWidgetActionReceiver::class.java).apply {
                 this.action = action
             }

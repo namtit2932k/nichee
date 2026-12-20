@@ -6,17 +6,9 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
-data class TrackCacheSnapshot(
-    val id: Long,
-    val sourceMediaId: Long,
-    val dateModifiedSec: Long,
-    val sizeBytes: Long,
-)
+data class TrackCacheSnapshot(val id: Long, val sourceMediaId: Long, val dateModifiedSec: Long, val sizeBytes: Long)
 
-data class TrackIdAndStableKey(
-    val id: Long,
-    val stableKey: String,
-)
+data class TrackIdAndStableKey(val id: Long, val stableKey: String)
 
 @Dao
 interface TrackDao {

@@ -40,11 +40,7 @@ object FlacHeaderParser {
     private const val MAX_CUESHEET_BYTES = 256 * 1024
     private val YEAR_REGEX = Regex("(19|20)\\d{2}")
 
-    fun parse(
-        input: InputStream,
-        fileSizeBytes: Long = 0L,
-        readLyrics: Boolean = true,
-    ): AudioTechnicalMetadata? {
+    fun parse(input: InputStream, fileSizeBytes: Long = 0L, readLyrics: Boolean = true): AudioTechnicalMetadata? {
         val header = ByteArray(4)
         if (!readFully(input, header, 0, 4)) return null
 
@@ -283,11 +279,10 @@ object FlacHeaderParser {
         return raw.trim().replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
     }
 
-    private fun readIntLe(buf: ByteArray, offset: Int): Int =
-        (buf[offset].toInt() and 0xFF) or
-            ((buf[offset + 1].toInt() and 0xFF) shl 8) or
-            ((buf[offset + 2].toInt() and 0xFF) shl 16) or
-            ((buf[offset + 3].toInt() and 0xFF) shl 24)
+    private fun readIntLe(buf: ByteArray, offset: Int): Int = (buf[offset].toInt() and 0xFF) or
+        ((buf[offset + 1].toInt() and 0xFF) shl 8) or
+        ((buf[offset + 2].toInt() and 0xFF) shl 16) or
+        ((buf[offset + 3].toInt() and 0xFF) shl 24)
 
     private fun readFully(input: InputStream, dst: ByteArray, off: Int, len: Int): Boolean {
         var total = 0

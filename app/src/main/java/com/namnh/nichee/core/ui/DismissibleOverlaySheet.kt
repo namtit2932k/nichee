@@ -36,10 +36,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * Computed visual transform for a full-screen dismissible overlay sheet during vertical
@@ -80,11 +80,7 @@ internal fun computeSheetDragTransform(
  * Keeps the sheet 100% opaque during enter/exit to avoid ghost bleed-through and extra overdraw.
  */
 @Composable
-fun OverlaySheetVisibility(
-    visible: Boolean,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
+fun OverlaySheetVisibility(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
@@ -130,11 +126,7 @@ class DismissibleOverlaySheetState internal constructor(
             return Offset.Zero
         }
 
-        override fun onPostScroll(
-            consumed: Offset,
-            available: Offset,
-            source: NestedScrollSource,
-        ): Offset {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             if (source == NestedScrollSource.UserInput && available.y > 0f) {
                 settleJobY?.cancel()
                 dragOffsetY.floatValue = (dragOffsetY.floatValue + available.y).coerceAtLeast(0f)
@@ -162,10 +154,7 @@ class DismissibleOverlaySheetState internal constructor(
         dragOffsetY.floatValue = if (allowUpwardDrag) next else next.coerceAtLeast(0f)
     }
 
-    internal fun settleVertical(
-        allowUpwardDrag: Boolean,
-        onSwipeUpTriggered: (() -> Unit)?,
-    ) {
+    internal fun settleVertical(allowUpwardDrag: Boolean, onSwipeUpTriggered: (() -> Unit)?) {
         val current = dragOffsetY.floatValue
         when {
             current >= dismissDownThresholdPx -> onDismissProvider().invoke()

@@ -1,19 +1,18 @@
 package com.namnh.nichee.domain
 
 import com.namnh.nichee.data.db.TrackEntity
-import com.namnh.nichee.data.scanner.AudioTechnicalMetadata
 import com.namnh.nichee.data.scanner.FlacHeaderParser
 import com.namnh.nichee.data.scanner.MediaStoreScanner
 import com.namnh.nichee.data.scanner.PathNormalizer
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.charset.StandardCharsets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.nio.charset.StandardCharsets
 
 class CueSheetParserAndVirtualTrackTest {
 

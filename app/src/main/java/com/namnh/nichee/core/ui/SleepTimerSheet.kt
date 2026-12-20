@@ -37,9 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,15 +64,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.namnh.nichee.R
 import com.namnh.nichee.domain.SleepTimerEngine
 import com.namnh.nichee.domain.SleepTimerMode
 import com.namnh.nichee.domain.SleepTimerState
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 private sealed interface SleepTimerOption {
     val key: String
@@ -98,10 +98,7 @@ private sealed interface SleepTimerOption {
 }
 
 @Composable
-private fun rememberSleepTimerRemainingMs(
-    state: SleepTimerState,
-    remainingMsProvider: () -> Long,
-): Long {
+private fun rememberSleepTimerRemainingMs(state: SleepTimerState, remainingMsProvider: () -> Long): Long {
     val lifecycleOwner = LocalLifecycleOwner.current
     var remainingMs by remember(state) { mutableLongStateOf(remainingMsProvider()) }
     LaunchedEffect(state, lifecycleOwner) {
@@ -118,10 +115,7 @@ private fun rememberSleepTimerRemainingMs(
 }
 
 @Composable
-fun rememberSleepTimerSummary(
-    state: SleepTimerState,
-    remainingMsProvider: () -> Long,
-): String {
+fun rememberSleepTimerSummary(state: SleepTimerState, remainingMsProvider: () -> Long): String {
     val remainingMs = rememberSleepTimerRemainingMs(state = state, remainingMsProvider = remainingMsProvider)
     return when (state.mode) {
         SleepTimerMode.OFF -> stringResource(R.string.sleep_timer_off)
@@ -138,10 +132,7 @@ fun rememberSleepTimerSummary(
  * the Sleep Timer moon icon in the Now Playing top bar while a timer is active.
  */
 @Composable
-fun rememberSleepTimerBadgeLabel(
-    state: SleepTimerState,
-    remainingMsProvider: () -> Long,
-): String {
+fun rememberSleepTimerBadgeLabel(state: SleepTimerState, remainingMsProvider: () -> Long): String {
     val remainingMs = rememberSleepTimerRemainingMs(state = state, remainingMsProvider = remainingMsProvider)
     return when (state.mode) {
         SleepTimerMode.OFF -> ""

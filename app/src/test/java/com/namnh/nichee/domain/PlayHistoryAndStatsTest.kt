@@ -2,11 +2,11 @@ package com.namnh.nichee.domain
 
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.db.PlayHistoryEntity
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class PlayHistoryAndStatsTest {
 
@@ -182,7 +182,12 @@ class PlayHistoryAndStatsTest {
             PlayHistoryEntity(t1.stableKey, playCount = 5, lastPlayedAtMs = 1_000L, totalPlayedMs = 900_000L),
             PlayHistoryEntity(t3.stableKey, playCount = 5, lastPlayedAtMs = 4_000L, totalPlayedMs = 700_000L),
             PlayHistoryEntity(t2.stableKey, playCount = 2, lastPlayedAtMs = 5_000L, totalPlayedMs = 300_000L),
-            PlayHistoryEntity("music/deleted/gone.flac", playCount = 99, lastPlayedAtMs = 9_000L, totalPlayedMs = 1_000_000L),
+            PlayHistoryEntity(
+                "music/deleted/gone.flac",
+                playCount = 99,
+                lastPlayedAtMs = 9_000L,
+                totalPlayedMs = 1_000_000L,
+            ),
         )
 
         val recent = ListeningStatsAssembler.recentlyPlayed(tracks, history)
@@ -205,7 +210,11 @@ class PlayHistoryAndStatsTest {
     @Test
     fun `exported Room v8 schema json contains play_history table and indices`() {
         val direct = File("schemas/com.namnh.nichee.data.db.NicheeDatabase/8.json")
-        val schemaFile = if (direct.isFile) direct else File("app", "schemas/com.namnh.nichee.data.db.NicheeDatabase/8.json")
+        val schemaFile = if (direct.isFile) {
+            direct
+        } else {
+            File("app", "schemas/com.namnh.nichee.data.db.NicheeDatabase/8.json")
+        }
         assertTrue("Expected exported Room v8 schema at ${schemaFile.absolutePath}", schemaFile.isFile)
         val json = schemaFile.readText()
         assertTrue(json.contains("\"version\": 8"))

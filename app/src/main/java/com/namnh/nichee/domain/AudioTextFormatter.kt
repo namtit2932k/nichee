@@ -56,11 +56,7 @@ object AudioTextFormatter {
     /**
      * Joins artist and album consistently across Library, Search, and Now Playing.
      */
-    fun formatTrackSubtitle(
-        track: Track,
-        unknownArtist: String,
-        separator: String = " - ",
-    ): String {
+    fun formatTrackSubtitle(track: Track, unknownArtist: String, separator: String = " - "): String {
         val artist = track.effectiveArtist
         val album = track.album
         val hasArtist = artist.isNotBlank()

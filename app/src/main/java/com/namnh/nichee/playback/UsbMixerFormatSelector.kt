@@ -15,11 +15,7 @@ data class UsbMixerCandidate(
     val isFloatPcm: Boolean,
 )
 
-data class UsbMixerSelection(
-    val candidate: UsbMixerCandidate,
-    val mode: UsbMixerMode,
-    val requiresIntegerPcm: Boolean,
-)
+data class UsbMixerSelection(val candidate: UsbMixerCandidate, val mode: UsbMixerMode, val requiresIntegerPcm: Boolean)
 
 /**
  * Pure-Kotlin selector matching a track's sample rate & bit depth against Android 14+
@@ -82,10 +78,7 @@ object UsbMixerFormatSelector {
         return null
     }
 
-    private fun pickByPreferredEncoding(
-        pool: List<UsbMixerCandidate>,
-        targetBitDepth: Int,
-    ): UsbMixerCandidate? {
+    private fun pickByPreferredEncoding(pool: List<UsbMixerCandidate>, targetBitDepth: Int): UsbMixerCandidate? {
         if (pool.isEmpty()) return null
 
         val preferredEncodings = when {

@@ -41,7 +41,11 @@ class SleepTimerEngineTest {
         // Cancel restores full base ReplayGain volume (1.0 multiplier)
         controller.cancel()
         assertFalse(controller.state.value.isActive)
-        assertEquals(1.0f, SleepTimerEngine.fadeMultiplier(controller.state.value, fakeNow, bypassFadeOut = false), 1e-4f)
+        assertEquals(
+            1.0f,
+            SleepTimerEngine.fadeMultiplier(controller.state.value, fakeNow, bypassFadeOut = false),
+            1e-4f,
+        )
         assertEquals(rgBaseVolume, SleepTimerEngine.effectiveVolume(rgBaseVolume, 1.0f), 1e-4f)
     }
 

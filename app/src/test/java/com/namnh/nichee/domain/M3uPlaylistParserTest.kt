@@ -73,7 +73,11 @@ class M3uPlaylistParserTest {
         // Windows-1252 / ANSI encoded M3U bytes decode cleanly via shared CueSheetParser.decodeCueBytes
         val ansiBytes = "#EXTM3U\r\nMusic\\Caf\u00E9\\01 - \u00C9t\u00E9.flac\r\n".toByteArray(Charsets.ISO_8859_1)
         val decodedAnsi = CueSheetParser.decodeCueBytes(ansiBytes)
-        val ansiMatch = M3uPlaylistParser.matchEntries(M3uPlaylistParser.parse(decodedAnsi), tracks, rootFolder = "Music")
+        val ansiMatch = M3uPlaylistParser.matchEntries(
+            M3uPlaylistParser.parse(decodedAnsi),
+            tracks,
+            rootFolder = "Music",
+        )
         assertEquals(listOf(12L), ansiMatch.matchedTracks.map { it.id })
     }
 

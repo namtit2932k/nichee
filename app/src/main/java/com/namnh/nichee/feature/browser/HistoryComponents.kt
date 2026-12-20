@@ -36,10 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.draw.drawWithCache
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,7 +53,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.namnh.nichee.R
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.HistoryTab
@@ -331,12 +331,7 @@ private fun StatMetricColumn(
 }
 
 @Composable
-private fun HistoryFilterPill(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
+private fun HistoryFilterPill(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     val containerColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primary
@@ -393,10 +388,7 @@ private fun HistoryFilterPill(
 }
 
 @Composable
-fun ClearListeningHistoryDialog(
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
+fun ClearListeningHistoryDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.history_clear_title)) },
@@ -417,11 +409,7 @@ fun ClearListeningHistoryDialog(
     )
 }
 
-private data class HistoryTabChipSpec(
-    val tab: HistoryTab,
-    val labelRes: Int,
-    val icon: ImageVector,
-)
+private data class HistoryTabChipSpec(val tab: HistoryTab, val labelRes: Int, val icon: ImageVector)
 
 private val HISTORY_TAB_ITEMS = listOf(
     HistoryTabChipSpec(HistoryTab.RECENTLY_PLAYED, R.string.history_tab_recently_played, Icons.Rounded.Schedule),

@@ -42,8 +42,9 @@ internal data class BrowserNavState(
         get() = backStack.size > 1
 
     fun activeSortScope(): LibrarySortScope {
-        val isAlbumDetail = (browseMode == LibraryBrowseMode.FOLDERS && currentDestination is BrowserDestination.AlbumDetail) ||
-            (browseMode != LibraryBrowseMode.FOLDERS && activeCategoryAlbumId != null)
+        val isAlbumDetail =
+            (browseMode == LibraryBrowseMode.FOLDERS && currentDestination is BrowserDestination.AlbumDetail) ||
+                (browseMode != LibraryBrowseMode.FOLDERS && activeCategoryAlbumId != null)
         return if (isAlbumDetail) {
             LibrarySortScope.ALBUM_DETAIL
         } else {

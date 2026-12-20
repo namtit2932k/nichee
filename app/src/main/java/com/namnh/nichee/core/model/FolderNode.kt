@@ -9,11 +9,7 @@ data class FolderNode(
     val coverTrackUri: String?,
 )
 
-data class FolderTreeContent(
-    val folderPath: String,
-    val subfolders: List<FolderNode>,
-    val directTracks: List<Track>,
-) {
+data class FolderTreeContent(val folderPath: String, val subfolders: List<FolderNode>, val directTracks: List<Track>) {
     val totalTrackCount: Int get() = subfolders.sumOf { it.trackCount } + directTracks.size
     val totalDurationMs: Long get() = subfolders.sumOf { it.totalDurationMs } + directTracks.sumOf { it.durationMs }
 }

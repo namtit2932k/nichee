@@ -87,8 +87,8 @@ import androidx.compose.ui.unit.sp
 import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.LocalHapticFeedbackEnabled
 import com.namnh.nichee.core.ui.NicheePillButton
-import com.namnh.nichee.core.ui.performNicheeHapticTick
 import com.namnh.nichee.core.ui.nicheeAmbientBackdrop
+import com.namnh.nichee.core.ui.performNicheeHapticTick
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.domain.BiquadCoefficients
 import com.namnh.nichee.domain.BiquadFilterType
@@ -98,9 +98,6 @@ import com.namnh.nichee.domain.EqualizerDefaults
 import com.namnh.nichee.domain.EqualizerMode
 import com.namnh.nichee.domain.EqualizerPreset
 import com.namnh.nichee.playback.AudioOutputInfo
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 import kotlin.math.PI
@@ -110,6 +107,9 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private sealed interface GainEditTarget {
     val label: String
@@ -745,12 +745,7 @@ private fun SegmentItem(
 }
 
 @Composable
-private fun BuiltInPresetChip(
-    preset: EqualizerPreset,
-    selected: Boolean,
-    enabled: Boolean,
-    onSelect: () -> Unit,
-) {
+private fun BuiltInPresetChip(preset: EqualizerPreset, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
     val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
     val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onBackground
     val borderColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else Color.Transparent
@@ -830,11 +825,7 @@ private fun SavedPresetChip(
 }
 
 @Composable
-private fun EqualizerResponseCurve(
-    config: EqualizerConfig,
-    active: Boolean,
-    modifier: Modifier = Modifier,
-) {
+private fun EqualizerResponseCurve(config: EqualizerConfig, active: Boolean, modifier: Modifier = Modifier) {
     val tokens = LocalNicheeThemeTokens.current
     val primary = MaterialTheme.colorScheme.primary
     val strokeColors = if (tokens.progressGradient.size >= 2) {
@@ -1215,8 +1206,10 @@ private fun VerticalBandSlider(
                     strokeWidth = 2f,
                 )
 
-                val norm = ((gainDb - EqualizerDefaults.MIN_GAIN_DB) /
-                    (EqualizerDefaults.MAX_GAIN_DB - EqualizerDefaults.MIN_GAIN_DB)).coerceIn(0f, 1f)
+                val norm = (
+                    (gainDb - EqualizerDefaults.MIN_GAIN_DB) /
+                        (EqualizerDefaults.MAX_GAIN_DB - EqualizerDefaults.MIN_GAIN_DB)
+                    ).coerceIn(0f, 1f)
                 val thumbY = bottomY - norm * usableH
 
                 // Active bar growing up or down from 0 dB center line
@@ -1398,7 +1391,13 @@ private fun ParametricBandRow(index: Int, band: EqualizerBand) {
         Text(
             text = formatDb(band.gainDb),
             style = MaterialTheme.typography.labelLarge,
-            color = if (band.gainDb >= 0f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (band.gainDb >=
+                0f
+            ) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
         )
         Text(
             text = String.format(Locale.US, "Q %.2f", band.q),

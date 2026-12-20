@@ -47,7 +47,6 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SaveAlt
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -93,9 +92,8 @@ import com.namnh.nichee.core.ui.nicheeFilterChipBorder
 import com.namnh.nichee.core.ui.nicheeFilterChipColors
 import com.namnh.nichee.core.ui.rememberSleepTimerSummary
 import com.namnh.nichee.core.ui.theme.LightBackground
-import com.namnh.nichee.core.ui.theme.NicheeDimens
-import com.namnh.nichee.feature.browser.ClearListeningHistoryDialog
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
+import com.namnh.nichee.core.ui.theme.NicheeDimens
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.core.ui.theme.OledBackground
 import com.namnh.nichee.core.ui.theme.OrangeDarkBackground
@@ -107,6 +105,7 @@ import com.namnh.nichee.domain.FolderExclusionHelper
 import com.namnh.nichee.domain.FolderFilterNode
 import com.namnh.nichee.domain.FolderSelectionState
 import com.namnh.nichee.domain.SleepTimerState
+import com.namnh.nichee.feature.browser.ClearListeningHistoryDialog
 import com.namnh.nichee.playback.ActualOutputFormat
 import com.namnh.nichee.playback.AudioOutputInfo
 import com.namnh.nichee.playback.AudioRouteType
@@ -197,315 +196,320 @@ fun MenuAndAudioOutputScreen(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-        Text(
-            text = stringResource(R.string.menu_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+            Text(
+                text = stringResource(R.string.menu_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
 
-        // Compact Display & Language card (scales cleanly to many themes & languages via bottom sheets)
-        SectionCard(title = stringResource(R.string.menu_display_language_section)) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingsPickerRow(
-                    icon = Icons.Rounded.Palette,
-                    title = stringResource(R.string.menu_theme_section),
-                    summary = stringResource(themeLabelRes),
-                    onClick = { showThemePicker = true },
-                )
-                SettingsPickerRow(
-                    icon = Icons.Rounded.Language,
-                    title = stringResource(R.string.menu_language_section),
-                    summary = stringResource(languageLabelRes),
-                    onClick = { showLanguagePicker = true },
-                )
-            }
-        }
-
-        // Section 1: Music library with compact inline Rescan button
-        SectionCard(
-            title = stringResource(R.string.menu_library_section),
-            headerAction = {
-                val rescanEnabled = !settingsState.scanProgress.isScanning
-                val contentAlpha = if (rescanEnabled) 1f else 0.45f
-                NicheePillButton(
-                    onClick = onRescanLibrary,
-                    enabled = rescanEnabled,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        tint = (LocalNicheeThemeTokens.current.sectionTitleColor
-                            ?: MaterialTheme.colorScheme.primary).copy(alpha = contentAlpha),
-                        modifier = Modifier.size(14.dp),
+            // Compact Display & Language card (scales cleanly to many themes & languages via bottom sheets)
+            SectionCard(title = stringResource(R.string.menu_display_language_section)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsPickerRow(
+                        icon = Icons.Rounded.Palette,
+                        title = stringResource(R.string.menu_theme_section),
+                        summary = stringResource(themeLabelRes),
+                        onClick = { showThemePicker = true },
                     )
-                    Text(
-                        text = stringResource(R.string.action_rescan),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = contentAlpha),
+                    SettingsPickerRow(
+                        icon = Icons.Rounded.Language,
+                        title = stringResource(R.string.menu_language_section),
+                        summary = stringResource(languageLabelRes),
+                        onClick = { showLanguagePicker = true },
                     )
                 }
-            },
-        ) {
-            val rootDisplay = settingsState.rootFolder.ifBlank { stringResource(R.string.root_folder_all) }
-            val hiddenCount = settingsState.excludedFolders.size
-            val summaryText = if (hiddenCount > 0) {
-                stringResource(
-                    R.string.menu_folders_summary_excluded,
-                    rootDisplay,
-                    hiddenCount,
-                    settingsState.totalTrackCount,
-                )
-            } else {
-                stringResource(
-                    R.string.menu_folders_summary,
-                    rootDisplay,
-                    settingsState.totalTrackCount,
-                )
-            }
-            SettingsPickerRow(
-                icon = Icons.Rounded.Folder,
-                title = summaryText,
-                summary = null,
-                onClick = { showFolderPicker = true },
-            )
-            if (settingsState.scanProgress.isScanning) {
-                Spacer(modifier = Modifier.height(10.dp))
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text(
-                    text = stringResource(
-                        R.string.scanning_progress,
-                        settingsState.scanProgress.scannedCount,
-                        settingsState.scanProgress.totalCount,
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
-
-        // Section 2: Audio Output Path, Bluetooth & Bit-perfect USB DAC (Android 14+)
-        SectionCard(title = stringResource(R.string.menu_audio_output_section)) {
-            val routeLabel = when (outputInfo.routeType) {
-                AudioRouteType.USB_DAC -> stringResource(R.string.output_route_usb)
-                AudioRouteType.WIRED_HEADSET -> stringResource(R.string.output_route_wired)
-                AudioRouteType.BLUETOOTH -> stringResource(R.string.output_route_bluetooth)
-                AudioRouteType.SPEAKER -> stringResource(R.string.output_route_speaker)
-                AudioRouteType.OTHER -> stringResource(R.string.output_route_other)
-            }
-            val routeFull = if (outputInfo.deviceName.isNotBlank()) {
-                "$routeLabel · ${outputInfo.deviceName}"
-            } else {
-                routeLabel
             }
 
-            InfoRow(label = stringResource(R.string.output_route_label), value = routeFull)
-            InfoRow(
-                label = stringResource(R.string.output_source_format),
-                value = currentTrack?.let { AudioTextFormatter.formatTechnicalLine(it) }
-                    ?.ifBlank { stringResource(R.string.output_not_playing) }
-                    ?: stringResource(R.string.output_not_playing),
-            )
-            val actual = outputInfo.actualOutput
-            val actualText = if (actual.sampleRateHz > 0) {
-                "${actual.encodingLabel} · ${AudioTextFormatter.formatSampleRateKhz(actual.sampleRateHz)}"
-            } else {
-                stringResource(R.string.output_not_playing)
-            }
-            InfoRow(label = stringResource(R.string.output_actual_format), value = actualText)
-
-            if (outputInfo.routeType == AudioRouteType.BLUETOOTH) {
-                Text(
-                    text = stringResource(R.string.output_bluetooth_note),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
-
-            SettingSwitchRow(
-                title = stringResource(R.string.output_bt_auto_resume_title),
-                subtitle = stringResource(R.string.output_bt_auto_resume_subtitle),
-                checked = settingsState.bluetoothAutoResumeEnabled,
-                onCheckedChange = onToggleBluetoothAutoResume,
-            )
-
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
-
-            SettingSwitchRow(
-                title = stringResource(R.string.output_bit_perfect_title),
-                subtitle = stringResource(R.string.output_bit_perfect_subtitle),
-                checked = settingsState.bitPerfectEnabled,
-                onCheckedChange = onToggleBitPerfect,
-                enabled = outputInfo.bitPerfectApiSupported,
-            )
-
-            val bitPerfectStatus = when {
-                !outputInfo.bitPerfectApiSupported -> stringResource(R.string.output_bit_perfect_old_api)
-                outputInfo.usbMixerMode == UsbMixerMode.BIT_PERFECT -> stringResource(R.string.output_bit_perfect_active)
-                outputInfo.usbMixerMode == UsbMixerMode.HIFI_NATIVE_RATE -> stringResource(R.string.output_hifi_native_rate_active)
-                outputInfo.bitPerfectSupportedByDevice -> stringResource(R.string.output_bit_perfect_supported)
-                else -> stringResource(R.string.output_bit_perfect_unsupported)
-            }
-            Text(
-                text = bitPerfectStatus,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (outputInfo.usbMixerMode != UsbMixerMode.SYSTEM_DEFAULT) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+            // Section 1: Music library with compact inline Rescan button
+            SectionCard(
+                title = stringResource(R.string.menu_library_section),
+                headerAction = {
+                    val rescanEnabled = !settingsState.scanProgress.isScanning
+                    val contentAlpha = if (rescanEnabled) 1f else 0.45f
+                    NicheePillButton(
+                        onClick = onRescanLibrary,
+                        enabled = rescanEnabled,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = (
+                                LocalNicheeThemeTokens.current.sectionTitleColor
+                                    ?: MaterialTheme.colorScheme.primary
+                                ).copy(alpha = contentAlpha),
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.action_rescan),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = contentAlpha),
+                        )
+                    }
                 },
-                modifier = Modifier.padding(top = 6.dp),
-            )
-
-            if (outputInfo.supportedUsbMixerFormats.isNotEmpty()) {
-                var showTechFormats by remember { mutableStateOf(false) }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = if (showTechFormats) {
-                        stringResource(R.string.output_usb_formats_hide)
-                    } else {
-                        stringResource(R.string.output_usb_formats_show, outputInfo.supportedUsbMixerFormats.size)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clickable { showTechFormats = !showTechFormats }
-                        .padding(vertical = 4.dp),
+            ) {
+                val rootDisplay = settingsState.rootFolder.ifBlank { stringResource(R.string.root_folder_all) }
+                val hiddenCount = settingsState.excludedFolders.size
+                val summaryText = if (hiddenCount > 0) {
+                    stringResource(
+                        R.string.menu_folders_summary_excluded,
+                        rootDisplay,
+                        hiddenCount,
+                        settingsState.totalTrackCount,
+                    )
+                } else {
+                    stringResource(
+                        R.string.menu_folders_summary,
+                        rootDisplay,
+                        settingsState.totalTrackCount,
+                    )
+                }
+                SettingsPickerRow(
+                    icon = Icons.Rounded.Folder,
+                    title = summaryText,
+                    summary = null,
+                    onClick = { showFolderPicker = true },
                 )
-                AnimatedVisibility(visible = showTechFormats) {
-                    Column {
-                        outputInfo.supportedUsbMixerFormats.forEach { fmt ->
-                            val modeTag = if (fmt.isBitPerfect) "Bit-perfect" else "Hi-Res"
-                            Text(
-                                text = "• ${fmt.encodingLabel} · ${AudioTextFormatter.formatSampleRateKhz(fmt.sampleRateHz)} ($modeTag)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                if (settingsState.scanProgress.isScanning) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(
+                        text = stringResource(
+                            R.string.scanning_progress,
+                            settingsState.scanProgress.scannedCount,
+                            settingsState.scanProgress.totalCount,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+
+            // Section 2: Audio Output Path, Bluetooth & Bit-perfect USB DAC (Android 14+)
+            SectionCard(title = stringResource(R.string.menu_audio_output_section)) {
+                val routeLabel = when (outputInfo.routeType) {
+                    AudioRouteType.USB_DAC -> stringResource(R.string.output_route_usb)
+                    AudioRouteType.WIRED_HEADSET -> stringResource(R.string.output_route_wired)
+                    AudioRouteType.BLUETOOTH -> stringResource(R.string.output_route_bluetooth)
+                    AudioRouteType.SPEAKER -> stringResource(R.string.output_route_speaker)
+                    AudioRouteType.OTHER -> stringResource(R.string.output_route_other)
+                }
+                val routeFull = if (outputInfo.deviceName.isNotBlank()) {
+                    "$routeLabel · ${outputInfo.deviceName}"
+                } else {
+                    routeLabel
+                }
+
+                InfoRow(label = stringResource(R.string.output_route_label), value = routeFull)
+                InfoRow(
+                    label = stringResource(R.string.output_source_format),
+                    value = currentTrack?.let { AudioTextFormatter.formatTechnicalLine(it) }
+                        ?.ifBlank { stringResource(R.string.output_not_playing) }
+                        ?: stringResource(R.string.output_not_playing),
+                )
+                val actual = outputInfo.actualOutput
+                val actualText = if (actual.sampleRateHz > 0) {
+                    "${actual.encodingLabel} · ${AudioTextFormatter.formatSampleRateKhz(actual.sampleRateHz)}"
+                } else {
+                    stringResource(R.string.output_not_playing)
+                }
+                InfoRow(label = stringResource(R.string.output_actual_format), value = actualText)
+
+                if (outputInfo.routeType == AudioRouteType.BLUETOOTH) {
+                    Text(
+                        text = stringResource(R.string.output_bluetooth_note),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+
+                SettingSwitchRow(
+                    title = stringResource(R.string.output_bt_auto_resume_title),
+                    subtitle = stringResource(R.string.output_bt_auto_resume_subtitle),
+                    checked = settingsState.bluetoothAutoResumeEnabled,
+                    onCheckedChange = onToggleBluetoothAutoResume,
+                )
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+
+                SettingSwitchRow(
+                    title = stringResource(R.string.output_bit_perfect_title),
+                    subtitle = stringResource(R.string.output_bit_perfect_subtitle),
+                    checked = settingsState.bitPerfectEnabled,
+                    onCheckedChange = onToggleBitPerfect,
+                    enabled = outputInfo.bitPerfectApiSupported,
+                )
+
+                val bitPerfectStatus = when {
+                    !outputInfo.bitPerfectApiSupported -> stringResource(R.string.output_bit_perfect_old_api)
+                    outputInfo.usbMixerMode == UsbMixerMode.BIT_PERFECT ->
+                        stringResource(R.string.output_bit_perfect_active)
+                    outputInfo.usbMixerMode == UsbMixerMode.HIFI_NATIVE_RATE ->
+                        stringResource(R.string.output_hifi_native_rate_active)
+                    outputInfo.bitPerfectSupportedByDevice -> stringResource(R.string.output_bit_perfect_supported)
+                    else -> stringResource(R.string.output_bit_perfect_unsupported)
+                }
+                Text(
+                    text = bitPerfectStatus,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (outputInfo.usbMixerMode != UsbMixerMode.SYSTEM_DEFAULT) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+
+                if (outputInfo.supportedUsbMixerFormats.isNotEmpty()) {
+                    var showTechFormats by remember { mutableStateOf(false) }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (showTechFormats) {
+                            stringResource(R.string.output_usb_formats_hide)
+                        } else {
+                            stringResource(R.string.output_usb_formats_show, outputInfo.supportedUsbMixerFormats.size)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickable { showTechFormats = !showTechFormats }
+                            .padding(vertical = 4.dp),
+                    )
+                    AnimatedVisibility(visible = showTechFormats) {
+                        Column {
+                            outputInfo.supportedUsbMixerFormats.forEach { fmt ->
+                                val modeTag = if (fmt.isBitPerfect) "Bit-perfect" else "Hi-Res"
+                                val rateLabel = AudioTextFormatter.formatSampleRateKhz(fmt.sampleRateHz)
+                                Text(
+                                    text = "• ${fmt.encodingLabel} · $rateLabel ($modeTag)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Section 3: ReplayGain (Volume leveling)
-        SectionCard(title = stringResource(R.string.menu_replaygain_section)) {
-            val replayGainBypassed = outputInfo.isOriginalQualityBypassActive(settingsState.bitPerfectEnabled)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val options = listOf(
-                    ReplayGainMode.OFF to R.string.menu_replaygain_off,
-                    ReplayGainMode.TRACK to R.string.menu_replaygain_track,
-                    ReplayGainMode.ALBUM to R.string.menu_replaygain_album,
-                )
-                options.forEach { (mode, labelRes) ->
-                    val isSelected = settingsState.replayGainMode == mode
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onSelectReplayGain(mode) },
-                        enabled = !replayGainBypassed,
-                        label = { Text(text = stringResource(labelRes)) },
-                        colors = nicheeFilterChipColors(),
-                        border = nicheeFilterChipBorder(selected = isSelected),
+            // Section 3: ReplayGain (Volume leveling)
+            SectionCard(title = stringResource(R.string.menu_replaygain_section)) {
+                val replayGainBypassed = outputInfo.isOriginalQualityBypassActive(settingsState.bitPerfectEnabled)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val options = listOf(
+                        ReplayGainMode.OFF to R.string.menu_replaygain_off,
+                        ReplayGainMode.TRACK to R.string.menu_replaygain_track,
+                        ReplayGainMode.ALBUM to R.string.menu_replaygain_album,
                     )
-                }
-            }
-            Text(
-                text = stringResource(R.string.menu_replaygain_note),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
-
-        // Section 4: Lyrics sources & offline mode control
-        SectionCard(title = stringResource(R.string.menu_lyrics_section)) {
-            SettingSwitchRow(
-                title = stringResource(R.string.menu_lyrics_online_title),
-                subtitle = stringResource(R.string.menu_lyrics_online_subtitle),
-                checked = settingsState.onlineLyricsEnabled,
-                onCheckedChange = onToggleOnlineLyrics,
-            )
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
-            SettingSwitchRow(
-                title = stringResource(R.string.menu_lyrics_netease_title),
-                subtitle = stringResource(R.string.menu_lyrics_netease_subtitle),
-                checked = settingsState.neteaseLyricsEnabled,
-                onCheckedChange = onToggleNeteaseLyrics,
-                enabled = settingsState.onlineLyricsEnabled,
-            )
-        }
-
-        // Section 5: Misc (Sleep timer, listening history, folder grouping, and global haptic feedback)
-        SectionCard(title = stringResource(R.string.menu_misc_section)) {
-            SleepTimerSettingsRow(
-                sleepTimerState = sleepTimerState,
-                remainingMsProvider = sleepTimerRemainingMsProvider,
-                onClick = { showSleepTimer = true },
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            val historySummary = if (settingsState.listeningStats.totalPlays > 0) {
-                stringResource(
-                    R.string.history_summary_counts,
-                    settingsState.listeningStats.totalPlays,
-                    settingsState.listeningStats.uniqueTracksPlayed,
-                )
-            } else {
-                stringResource(R.string.history_summary_empty)
-            }
-            SettingsPickerRow(
-                icon = Icons.Rounded.History,
-                title = stringResource(R.string.history_clear_title),
-                summary = historySummary,
-                onClick = {
-                    if (settingsState.listeningStats.totalPlays > 0) {
-                        showClearHistoryDialog = true
+                    options.forEach { (mode, labelRes) ->
+                        val isSelected = settingsState.replayGainMode == mode
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onSelectReplayGain(mode) },
+                            enabled = !replayGainBypassed,
+                            label = { Text(text = stringResource(labelRes)) },
+                            colors = nicheeFilterChipColors(),
+                            border = nicheeFilterChipBorder(selected = isSelected),
+                        )
                     }
-                },
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            SettingsPickerRow(
-                icon = Icons.Rounded.SaveAlt,
-                title = stringResource(R.string.backup_title),
-                summary = stringResource(R.string.backup_row_subtitle),
-                onClick = { showBackupSheet = true },
-            )
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
-            SettingSwitchRow(
-                title = stringResource(R.string.menu_misc_group_albums_title),
-                subtitle = stringResource(R.string.menu_misc_group_albums_subtitle),
-                checked = settingsState.groupSubfoldersAsAlbums,
-                onCheckedChange = onToggleGroupSubfoldersAsAlbums,
-            )
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
-            SettingSwitchRow(
-                title = stringResource(R.string.menu_misc_haptic_title),
-                subtitle = stringResource(R.string.menu_misc_haptic_subtitle),
-                checked = settingsState.hapticFeedbackEnabled,
-                onCheckedChange = onToggleHapticFeedback,
-            )
-        }
+                }
+                Text(
+                    text = stringResource(R.string.menu_replaygain_note),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
 
-        AppAboutFooter()
+            // Section 4: Lyrics sources & offline mode control
+            SectionCard(title = stringResource(R.string.menu_lyrics_section)) {
+                SettingSwitchRow(
+                    title = stringResource(R.string.menu_lyrics_online_title),
+                    subtitle = stringResource(R.string.menu_lyrics_online_subtitle),
+                    checked = settingsState.onlineLyricsEnabled,
+                    onCheckedChange = onToggleOnlineLyrics,
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+                SettingSwitchRow(
+                    title = stringResource(R.string.menu_lyrics_netease_title),
+                    subtitle = stringResource(R.string.menu_lyrics_netease_subtitle),
+                    checked = settingsState.neteaseLyricsEnabled,
+                    onCheckedChange = onToggleNeteaseLyrics,
+                    enabled = settingsState.onlineLyricsEnabled,
+                )
+            }
+
+            // Section 5: Misc (Sleep timer, listening history, folder grouping, and global haptic feedback)
+            SectionCard(title = stringResource(R.string.menu_misc_section)) {
+                SleepTimerSettingsRow(
+                    sleepTimerState = sleepTimerState,
+                    remainingMsProvider = sleepTimerRemainingMsProvider,
+                    onClick = { showSleepTimer = true },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                val historySummary = if (settingsState.listeningStats.totalPlays > 0) {
+                    stringResource(
+                        R.string.history_summary_counts,
+                        settingsState.listeningStats.totalPlays,
+                        settingsState.listeningStats.uniqueTracksPlayed,
+                    )
+                } else {
+                    stringResource(R.string.history_summary_empty)
+                }
+                SettingsPickerRow(
+                    icon = Icons.Rounded.History,
+                    title = stringResource(R.string.history_clear_title),
+                    summary = historySummary,
+                    onClick = {
+                        if (settingsState.listeningStats.totalPlays > 0) {
+                            showClearHistoryDialog = true
+                        }
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SettingsPickerRow(
+                    icon = Icons.Rounded.SaveAlt,
+                    title = stringResource(R.string.backup_title),
+                    summary = stringResource(R.string.backup_row_subtitle),
+                    onClick = { showBackupSheet = true },
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+                SettingSwitchRow(
+                    title = stringResource(R.string.menu_misc_group_albums_title),
+                    subtitle = stringResource(R.string.menu_misc_group_albums_subtitle),
+                    checked = settingsState.groupSubfoldersAsAlbums,
+                    onCheckedChange = onToggleGroupSubfoldersAsAlbums,
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+                SettingSwitchRow(
+                    title = stringResource(R.string.menu_misc_haptic_title),
+                    subtitle = stringResource(R.string.menu_misc_haptic_subtitle),
+                    checked = settingsState.hapticFeedbackEnabled,
+                    onCheckedChange = onToggleHapticFeedback,
+                )
+            }
+
+            AppAboutFooter()
         }
     }
 
@@ -604,12 +608,7 @@ fun MenuAndAudioOutputScreen(
 }
 
 @Composable
-private fun SettingsPickerRow(
-    icon: ImageVector,
-    title: String,
-    summary: String? = null,
-    onClick: () -> Unit,
-) {
+private fun SettingsPickerRow(icon: ImageVector, title: String, summary: String? = null, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -662,14 +661,15 @@ private data class ThemeOptionItem(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ThemePickerSheet(
-    selectedMode: AppThemeMode,
-    onSelectMode: (AppThemeMode) -> Unit,
-    onDismiss: () -> Unit,
-) {
+private fun ThemePickerSheet(selectedMode: AppThemeMode, onSelectMode: (AppThemeMode) -> Unit, onDismiss: () -> Unit) {
     val options = remember {
         listOf(
-            ThemeOptionItem(AppThemeMode.ORANGE_DARK, R.string.theme_orange_dark, OrangeDarkBackground, OrangeDarkPrimary),
+            ThemeOptionItem(
+                AppThemeMode.ORANGE_DARK,
+                R.string.theme_orange_dark,
+                OrangeDarkBackground,
+                OrangeDarkPrimary,
+            ),
             ThemeOptionItem(AppThemeMode.DARK, R.string.theme_dark_oled, OledBackground, OledBackground),
             ThemeOptionItem(AppThemeMode.LIGHT, R.string.theme_light, LightBackground, LightBackground),
             ThemeOptionItem(AppThemeMode.SYSTEM, R.string.theme_system, OledBackground, LightBackground),

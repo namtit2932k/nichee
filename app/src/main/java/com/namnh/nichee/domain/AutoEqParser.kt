@@ -1,10 +1,6 @@
 package com.namnh.nichee.domain
 
-data class ParsedAutoEqProfile(
-    val name: String,
-    val preampDb: Float,
-    val bands: List<EqualizerBand>,
-)
+data class ParsedAutoEqProfile(val name: String, val preampDb: Float, val bands: List<EqualizerBand>)
 
 /**
  * Pure Kotlin parser for standard AutoEQ / EqualizerAPO ParametricEQ `.txt` profiles:

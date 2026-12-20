@@ -33,11 +33,7 @@ object FolderExclusionHelper {
         }
     }
 
-    fun filterTracks(
-        tracks: List<Track>,
-        rootFolder: String,
-        excludedPaths: Set<String>,
-    ): List<Track> {
+    fun filterTracks(tracks: List<Track>, rootFolder: String, excludedPaths: Set<String>): List<Track> {
         val normRoot = PathNormalizer.normalizeRelativePath(rootFolder)
         val normExcluded = excludedPaths
             .map { PathNormalizer.normalizeRelativePath(it) }
@@ -63,10 +59,7 @@ object FolderExclusionHelper {
      * Builds a flat pre-order list of folder nodes under [rootFolder] (excluding [rootFolder] itself)
      * so UI can render a clean collapsible subfolder tree with indentation.
      */
-    fun buildFolderTreeNodes(
-        tracksInRoot: List<Track>,
-        rootFolder: String,
-    ): List<FolderFilterNode> {
+    fun buildFolderTreeNodes(tracksInRoot: List<Track>, rootFolder: String): List<FolderFilterNode> {
         val normRoot = PathNormalizer.normalizeRelativePath(rootFolder)
         val rootSegments = if (normRoot.isEmpty()) emptyList() else normRoot.split('/')
         val countsByPath = LinkedHashMap<String, Int>()
@@ -150,9 +143,11 @@ object FolderExclusionHelper {
         for (node in allNodes) {
             val normLower = PathNormalizer.normalizeRelativePath(node.path).lowercase()
             val parentExcluded = node.parentPath?.let { directlyOrAncestorExcluded[it] } == true
-            val isEx = parentExcluded || normLower in excludedLower || excludedLower.any { ex ->
-                PathNormalizer.isUnderNormalizedRoot(normLower, ex)
-            }
+            val isEx = parentExcluded ||
+                normLower in excludedLower ||
+                excludedLower.any { ex ->
+                    PathNormalizer.isUnderNormalizedRoot(normLower, ex)
+                }
             directlyOrAncestorExcluded[node.path] = isEx
         }
 
@@ -217,11 +212,7 @@ object FolderExclusionHelper {
      * - EXCLUDED directly -> removes [targetPath] from exclusions
      * - EXCLUDED via an ancestor -> splits ancestor exclusions down to [targetPath] so ONLY [targetPath] is re-included
      */
-    fun toggleFolder(
-        targetPath: String,
-        allNodes: List<FolderFilterNode>,
-        currentExcluded: Set<String>,
-    ): Set<String> {
+    fun toggleFolder(targetPath: String, allNodes: List<FolderFilterNode>, currentExcluded: Set<String>): Set<String> {
         val normTarget = PathNormalizer.normalizeRelativePath(targetPath)
         val normalizedSet = currentExcluded
             .map { PathNormalizer.normalizeRelativePath(it) }

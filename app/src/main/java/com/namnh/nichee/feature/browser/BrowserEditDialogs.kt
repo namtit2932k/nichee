@@ -1,26 +1,19 @@
 package com.namnh.nichee.feature.browser
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -30,10 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,7 +124,9 @@ fun EditAlbumDialog(
         onDismiss = onDismiss,
     ) {
         DialogTextField(value = titleInput, onValueChange = { titleInput = it }, labelRes = R.string.edit_field_album)
-        DialogTextField(value = artistInput, onValueChange = { artistInput = it }, labelRes = R.string.edit_field_artist)
+        DialogTextField(value = artistInput, onValueChange = {
+            artistInput = it
+        }, labelRes = R.string.edit_field_artist)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -193,7 +185,9 @@ fun EditTrackDialog(
         onDismiss = onDismiss,
     ) {
         DialogTextField(value = titleInput, onValueChange = { titleInput = it }, labelRes = R.string.edit_field_title)
-        DialogTextField(value = artistInput, onValueChange = { artistInput = it }, labelRes = R.string.edit_field_artist)
+        DialogTextField(value = artistInput, onValueChange = {
+            artistInput = it
+        }, labelRes = R.string.edit_field_artist)
         DialogTextField(value = albumInput, onValueChange = { albumInput = it }, labelRes = R.string.edit_field_album)
         Row(
             modifier = Modifier.fillMaxWidth(),

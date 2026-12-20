@@ -114,10 +114,8 @@ class EqualizerSinkController {
  * disabled or when USB-C DAC original-quality mode is active.
  */
 @OptIn(UnstableApi::class)
-class EqualizerAudioSink(
-    delegate: AudioSink,
-    private val controller: EqualizerSinkController,
-) : ForwardingAudioSink(delegate) {
+class EqualizerAudioSink(delegate: AudioSink, private val controller: EqualizerSinkController) :
+    ForwardingAudioSink(delegate) {
 
     private val dspBank = EqualizerDspBank()
     private var sampleRateHz: Int = 48_000
@@ -148,11 +146,7 @@ class EqualizerAudioSink(
         super.configure(config)
     }
 
-    override fun handleBuffer(
-        buffer: ByteBuffer,
-        presentationTimeUs: Long,
-        encodedAccessUnitCount: Int,
-    ): Boolean {
+    override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
         val pendingDelegate = pendingDelegateBuffer
         if (pendingDelegate != null && pendingSourceBuffer === buffer) {
             val handled = super.handleBuffer(pendingDelegate, presentationTimeUs, encodedAccessUnitCount)
@@ -173,7 +167,8 @@ class EqualizerAudioSink(
             !encodingSupported
 
         if (wantBypass) {
-            val needRampOut = encodingSupported && hasProcessedAnyBuffer &&
+            val needRampOut = encodingSupported &&
+                hasProcessedAnyBuffer &&
                 (!wasBypassed || (rampFramesRemaining > 0 && !rampingToBypass))
             if (needRampOut) {
                 // Smoothly fade active DSP -> dry PCM over ~5 ms before entering bit-exact passthrough
@@ -347,12 +342,7 @@ class EqualizerAudioSink(
         else -> false
     }
 
-    private fun processPcmBuffer(
-        src: ByteBuffer,
-        dst: ByteBuffer,
-        encoding: Int,
-        channels: Int,
-    ) {
+    private fun processPcmBuffer(src: ByteBuffer, dst: ByteBuffer, encoding: Int, channels: Int) {
         val leSrc = if (src.order() == ByteOrder.LITTLE_ENDIAN) {
             src
         } else {

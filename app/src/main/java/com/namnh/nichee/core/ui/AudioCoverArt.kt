@@ -14,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material3.Icon
@@ -48,33 +47,29 @@ import coil3.size.Size as CoilSize
 import com.namnh.nichee.core.ui.theme.NicheeDimens
 import com.namnh.nichee.domain.FolderCoverMatcher
 import com.namnh.nichee.widget.WidgetArtworkPolicy
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import okio.Buffer
 import okio.FileSystem
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileInputStream
-import java.io.InputStream
-import kotlin.math.roundToInt
 
-data class AudioCoverArt(
-    val trackUri: String,
-    val cacheKey: String? = null,
-)
+data class AudioCoverArt(val trackUri: String, val cacheKey: String? = null)
 
 /**
  * Shared cache key for tracks in the same album folder so pressing Next/Prev or scrolling an album
  * reuses one decoded cover bitmap in RAM instead of re-opening MediaMetadataRetriever per track.
  */
-fun com.namnh.nichee.core.model.Track.albumCoverCacheKey(): String? =
-    if (album.isNotBlank()) {
-        "${relativeFolderPath.lowercase()}|${album.lowercase()}"
-    } else {
-        null
-    }
+fun com.namnh.nichee.core.model.Track.albumCoverCacheKey(): String? = if (album.isNotBlank()) {
+    "${relativeFolderPath.lowercase()}|${album.lowercase()}"
+} else {
+    null
+}
 
 class AudioCoverArtKeyer : Keyer<AudioCoverArt> {
     override fun key(data: AudioCoverArt, options: Options): String {
@@ -390,19 +385,14 @@ class EmbeddedCoverArtFetcher(
         )
     }
 
-    class Factory(
-        private val context: Context,
-    ) : Fetcher.Factory<AudioCoverArt> {
-        override fun create(
-            data: AudioCoverArt,
-            options: Options,
-            imageLoader: ImageLoader,
-        ): Fetcher = EmbeddedCoverArtFetcher(
-            context = context.applicationContext,
-            data = data,
-            options = options,
-            diskCache = imageLoader.diskCache,
-        )
+    class Factory(private val context: Context) : Fetcher.Factory<AudioCoverArt> {
+        override fun create(data: AudioCoverArt, options: Options, imageLoader: ImageLoader): Fetcher =
+            EmbeddedCoverArtFetcher(
+                context = context.applicationContext,
+                data = data,
+                options = options,
+                diskCache = imageLoader.diskCache,
+            )
     }
 
     companion object {

@@ -43,7 +43,8 @@ object CueSheetParser {
 
     private val YEAR_REGEX = Regex("(19|20)\\d{2}")
     private val TRACK_LINE_REGEX = Regex("^TRACK\\s+(\\d{1,3})\\s+AUDIO\\b", RegexOption.IGNORE_CASE)
-    private val INDEX_LINE_REGEX = Regex("^INDEX\\s+(\\d{1,2})\\s+(\\d{1,3}):(\\d{2}):(\\d{2})\\s*$", RegexOption.IGNORE_CASE)
+    private val INDEX_LINE_REGEX =
+        Regex("^INDEX\\s+(\\d{1,2})\\s+(\\d{1,3}):(\\d{2}):(\\d{2})\\s*$", RegexOption.IGNORE_CASE)
 
     /**
      * Decodes raw `.cue` bytes preserving Unicode (UTF-8 / UTF-16 BOM) with Windows-1252 fallback.
@@ -92,11 +93,7 @@ object CueSheetParser {
      * Parses a text CUE sheet and resolves end timestamps using [audioDurationMs] for the last track
      * of each referenced audio file.
      */
-    fun parse(
-        rawCueText: String,
-        audioDurationMs: Long = 0L,
-        targetFileName: String? = null,
-    ): CueSheet? {
+    fun parse(rawCueText: String, audioDurationMs: Long = 0L, targetFileName: String? = null): CueSheet? {
         val cleaned = rawCueText.removePrefix("\uFEFF")
         if (cleaned.isBlank()) return null
 

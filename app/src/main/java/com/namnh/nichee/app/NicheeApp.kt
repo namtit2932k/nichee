@@ -82,12 +82,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private fun requiredAudioPermission(): String =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Manifest.permission.READ_MEDIA_AUDIO
-    } else {
-        Manifest.permission.READ_EXTERNAL_STORAGE
-    }
+private fun requiredAudioPermission(): String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    Manifest.permission.READ_MEDIA_AUDIO
+} else {
+    Manifest.permission.READ_EXTERNAL_STORAGE
+}
 
 @Composable
 fun NicheeApp(
@@ -308,7 +307,10 @@ private fun NicheeMainContent(
         { playlistId, tracks, idx ->
             val tapped = tracks.getOrNull(idx)
             val currentId = container.playbackController.state.value.currentTrack?.id
-            if (tapped != null && tapped.id == currentId && container.playbackController.isPlayingPlaylist(playlistId)) {
+            if (tapped != null &&
+                tapped.id == currentId &&
+                container.playbackController.isPlayingPlaylist(playlistId)
+            ) {
                 isNowPlayingOpen = true
             } else {
                 container.playbackController.playQueue(

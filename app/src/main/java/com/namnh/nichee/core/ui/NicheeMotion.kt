@@ -50,8 +50,9 @@ object NicheeMotion {
         easing = FastOutSlowInEasing,
     )
 
-    fun browserPageTransition(): ContentTransform =
-        (fadeIn(animationSpec = tween(PAGE_ENTER_DURATION_MS)) +
-            scaleIn(initialScale = 0.985f, animationSpec = tween(PAGE_ENTER_DURATION_MS)))
-            .togetherWith(fadeOut(animationSpec = tween(PAGE_EXIT_DURATION_MS)))
+    fun browserPageTransition(): ContentTransform = (
+        fadeIn(animationSpec = tween(PAGE_ENTER_DURATION_MS)) +
+            scaleIn(initialScale = 0.985f, animationSpec = tween(PAGE_ENTER_DURATION_MS))
+        )
+        .togetherWith(fadeOut(animationSpec = tween(PAGE_EXIT_DURATION_MS)))
 }

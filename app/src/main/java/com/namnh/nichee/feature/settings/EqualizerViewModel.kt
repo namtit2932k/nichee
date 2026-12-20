@@ -10,6 +10,8 @@ import com.namnh.nichee.domain.EqualizerMode
 import com.namnh.nichee.domain.EqualizerPreset
 import com.namnh.nichee.domain.EqualizerPresets
 import com.namnh.nichee.playback.EqualizerSinkController
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,8 +21,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.roundToInt
 
 data class EqualizerUiState(
     val config: EqualizerConfig = EqualizerConfig(),
@@ -195,10 +195,7 @@ class EqualizerViewModel(
         return true
     }
 
-    private fun updateConfig(
-        immediatePersist: Boolean,
-        transform: (EqualizerConfig) -> EqualizerConfig,
-    ) {
+    private fun updateConfig(immediatePersist: Boolean, transform: (EqualizerConfig) -> EqualizerConfig) {
         val prev = _uiState.value.config
         val next = transform(prev)
         if (next == prev) return

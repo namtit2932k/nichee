@@ -57,10 +57,7 @@ internal class PlayerRecreateCoordinator<P, Item>(
         integerOutputDisabledAfterFailure = false
     }
 
-    fun scheduleRecreate(
-        enableFloatOutput: Boolean,
-        forceRecreate: Boolean = false,
-    ) {
+    fun scheduleRecreate(enableFloatOutput: Boolean, forceRecreate: Boolean = false) {
         if (cancelled) return
         val effectiveFloatOutput = if (!enableFloatOutput && integerOutputDisabledAfterFailure) {
             true

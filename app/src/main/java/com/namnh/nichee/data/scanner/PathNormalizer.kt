@@ -19,11 +19,7 @@ object PathNormalizer {
     /**
      * Builds a deterministic stable key for a virtual track sliced from a single-file album via CUE.
      */
-    fun buildCueTrackStableKey(
-        relativeFolderPath: String,
-        fileName: String,
-        cueTrackNumber: Int,
-    ): String {
+    fun buildCueTrackStableKey(relativeFolderPath: String, fileName: String, cueTrackNumber: Int): String {
         val base = buildTrackStableKey(relativeFolderPath, fileName)
         val safeNum = cueTrackNumber.coerceIn(1, 999)
         return "$base#cue:%02d".format(Locale.ROOT, safeNum)

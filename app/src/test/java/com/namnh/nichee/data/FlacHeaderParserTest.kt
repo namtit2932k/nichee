@@ -1,13 +1,13 @@
 package com.namnh.nichee.data
 
 import com.namnh.nichee.data.scanner.FlacHeaderParser
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.charset.StandardCharsets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.nio.charset.StandardCharsets
 
 class FlacHeaderParserTest {
 
@@ -94,7 +94,8 @@ class FlacHeaderParserTest {
         val bpsMinus1 = bitDepth - 1
         streamInfo[10] = ((sampleRate ushr 12) and 0xFF).toByte()
         streamInfo[11] = ((sampleRate ushr 4) and 0xFF).toByte()
-        streamInfo[12] = (((sampleRate and 0x0F) shl 4) or ((chMinus1 and 0x07) shl 1) or ((bpsMinus1 ushr 4) and 0x01)).toByte()
+        streamInfo[12] =
+            (((sampleRate and 0x0F) shl 4) or ((chMinus1 and 0x07) shl 1) or ((bpsMinus1 ushr 4) and 0x01)).toByte()
         streamInfo[13] = (((bpsMinus1 and 0x0F) shl 4) or ((totalSamples ushr 32) and 0x0F).toInt()).toByte()
         streamInfo[14] = ((totalSamples ushr 24) and 0xFF).toByte()
         streamInfo[15] = ((totalSamples ushr 16) and 0xFF).toByte()

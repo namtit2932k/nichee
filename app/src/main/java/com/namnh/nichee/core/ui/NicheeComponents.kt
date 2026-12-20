@@ -365,11 +365,7 @@ internal class DoubleTapTracker<K>(
  * Shared top drag handle pill for full-screen dismissible sheets (Now Playing & Lyrics).
  */
 @Composable
-fun SheetDragHandle(
-    modifier: Modifier = Modifier,
-    topPadding: Dp = 2.dp,
-    bottomPadding: Dp = 2.dp,
-) {
+fun SheetDragHandle(modifier: Modifier = Modifier, topPadding: Dp = 2.dp, bottomPadding: Dp = 2.dp) {
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -429,10 +425,7 @@ fun EmptyStateMessage(
  * Reads animated heights strictly inside Canvas draw scope (0 recompositions, 0 layout passes at 120Hz).
  */
 @Composable
-fun PlayingEqualizerBars(
-    isPlaying: Boolean,
-    modifier: Modifier = Modifier,
-) {
+fun PlayingEqualizerBars(isPlaying: Boolean, modifier: Modifier = Modifier) {
     val barColor = MaterialTheme.colorScheme.primary
     val s1: State<Float>?
     val s2: State<Float>?

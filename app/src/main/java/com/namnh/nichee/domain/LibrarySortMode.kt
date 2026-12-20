@@ -101,35 +101,30 @@ object LibrarySorter {
         )
     }
 
-    fun sortCategoryGroups(
-        groups: List<LibraryCategoryGroup>,
-        mode: LibrarySortMode,
-    ): List<LibraryCategoryGroup> = when (mode) {
-        LibrarySortMode.DEFAULT -> groups
-        LibrarySortMode.NAME_ASC -> groups.sortedWith { a, b -> NaturalSort.compare(a.title, b.title) }
-        LibrarySortMode.NAME_DESC -> groups.sortedWith { a, b -> NaturalSort.compare(b.title, a.title) }
-        LibrarySortMode.DURATION_DESC -> groups.sortedWith(
-            compareByDescending<LibraryCategoryGroup> { it.totalDurationMs }
-                .thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
-        )
-        LibrarySortMode.TRACK_COUNT_DESC -> groups.sortedWith(
-            compareByDescending<LibraryCategoryGroup> { it.trackCount }
-                .thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
-        )
-        LibrarySortMode.YEAR_DESC -> groups.sortedWith(
-            compareByDescending<LibraryCategoryGroup> { it.maxYear }
-                .thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
-        )
-        LibrarySortMode.YEAR_ASC -> groups.sortedWith(
-            compareBy<LibraryCategoryGroup> { if (it.minYear > 0) it.minYear else Int.MAX_VALUE }
-                .thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
-        )
-    }
+    fun sortCategoryGroups(groups: List<LibraryCategoryGroup>, mode: LibrarySortMode): List<LibraryCategoryGroup> =
+        when (mode) {
+            LibrarySortMode.DEFAULT -> groups
+            LibrarySortMode.NAME_ASC -> groups.sortedWith { a, b -> NaturalSort.compare(a.title, b.title) }
+            LibrarySortMode.NAME_DESC -> groups.sortedWith { a, b -> NaturalSort.compare(b.title, a.title) }
+            LibrarySortMode.DURATION_DESC -> groups.sortedWith(
+                compareByDescending<LibraryCategoryGroup> { it.totalDurationMs }
+                    .thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
+            )
+            LibrarySortMode.TRACK_COUNT_DESC -> groups.sortedWith(
+                compareByDescending<LibraryCategoryGroup> { it.trackCount }
+                    .thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
+            )
+            LibrarySortMode.YEAR_DESC -> groups.sortedWith(
+                compareByDescending<LibraryCategoryGroup> { it.maxYear }
+                    .thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
+            )
+            LibrarySortMode.YEAR_ASC -> groups.sortedWith(
+                compareBy<LibraryCategoryGroup> { if (it.minYear > 0) it.minYear else Int.MAX_VALUE }
+                    .thenComparator { a, b -> NaturalSort.compare(a.title, b.title) },
+            )
+        }
 
-    fun sortPlaylists(
-        playlists: List<PlaylistSummary>,
-        mode: LibrarySortMode,
-    ): List<PlaylistSummary> = when (mode) {
+    fun sortPlaylists(playlists: List<PlaylistSummary>, mode: LibrarySortMode): List<PlaylistSummary> = when (mode) {
         LibrarySortMode.DEFAULT -> playlists
         LibrarySortMode.NAME_ASC -> playlists.sortedWith { a, b -> NaturalSort.compare(a.name, b.name) }
         LibrarySortMode.NAME_DESC -> playlists.sortedWith { a, b -> NaturalSort.compare(b.name, a.name) }
