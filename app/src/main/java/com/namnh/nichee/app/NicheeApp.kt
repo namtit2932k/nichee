@@ -338,6 +338,7 @@ private fun NicheeMainContent(
         val useNavigationRail = maxWidth >= 600.dp && maxWidth > maxHeight
         val isCompactHeight = maxHeight < 500.dp
         val isCompactLandscape = useNavigationRail && isCompactHeight
+        val isTabletViewport = maxWidth >= 720.dp && !isCompactHeight
         val foregroundListPlaying = playbackState.isPlaying && !isNowPlayingOpen
 
         val tabContent: @Composable (Modifier) -> Unit = { contentModifier ->
@@ -443,7 +444,9 @@ private fun NicheeMainContent(
                             onOpenNowPlaying = { isNowPlayingOpen = true },
                             onTogglePlayPause = container.playbackController::togglePlayPause,
                             onSkipNext = container.playbackController::skipNext,
+                            onSkipPrevious = container.playbackController::skipPrevious,
                             compact = isCompactHeight,
+                            tabletFloating = isTabletViewport,
                             active = !isNowPlayingOpen,
                             modifier = Modifier.windowInsetsPadding(
                                 WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
@@ -464,7 +467,9 @@ private fun NicheeMainContent(
                                 onOpenNowPlaying = { isNowPlayingOpen = true },
                                 onTogglePlayPause = container.playbackController::togglePlayPause,
                                 onSkipNext = container.playbackController::skipNext,
+                                onSkipPrevious = container.playbackController::skipPrevious,
                                 compact = false,
+                                tabletFloating = isTabletViewport,
                                 active = !isNowPlayingOpen,
                             )
                         }

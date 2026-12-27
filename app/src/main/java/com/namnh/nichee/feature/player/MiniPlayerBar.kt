@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,12 +54,18 @@ fun MiniPlayerBar(
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     modifier: Modifier = Modifier,
+    onSkipPrevious: (() -> Unit)? = null,
     compact: Boolean = false,
+    tabletFloating: Boolean = false,
     active: Boolean = true,
 ) {
     val track = playbackState.currentTrack ?: return
 
-    val cornerRadius = if (compact) 12.dp else 14.dp
+    val cornerRadius = when {
+        compact -> 12.dp
+        tabletFloating -> 16.dp
+        else -> 14.dp
+    }
     val tokens = LocalNicheeThemeTokens.current
     val cardGradient = remember(tokens.miniPlayerGradient) {
         if (tokens.miniPlayerGradient.size >= 2) {
@@ -71,109 +79,140 @@ fun MiniPlayerBar(
     } else {
         Modifier
     }
-    Surface(
-        onClick = onOpenNowPlaying,
-        shape = RoundedCornerShape(cornerRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = 10.dp,
-                vertical = if (compact) 4.dp else 6.dp,
-            ),
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(modifier = cardGradientModifier) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = if (compact) 8.dp else 10.dp,
-                        vertical = if (compact) 4.dp else 8.dp,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TrackArtwork(
-                    trackUri = track.contentUri,
-                    contentDescription = track.title,
-                    size = if (compact) 34.dp else 44.dp,
-                    shape = RoundedCornerShape(if (compact) 6.dp else 8.dp),
-                    iconSize = if (compact) 16.dp else 20.dp,
-                    cacheKey = track.albumCoverCacheKey(),
-                )
-                Spacer(modifier = Modifier.width(if (compact) 10.dp else 12.dp))
-                if (compact) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        val artistText = track.effectiveArtist.ifBlank { stringResource(R.string.unknown_artist) }
-                        Text(
-                            text = " · $artistText",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                } else {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = track.effectiveArtist.ifBlank { stringResource(R.string.unknown_artist) },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = onTogglePlayPause,
-                    modifier = Modifier.size(if (compact) 36.dp else 48.dp),
-                ) {
-                    Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(
-                            if (playbackState.isPlaying) R.string.player_pause else R.string.player_play,
+        Surface(
+            onClick = onOpenNowPlaying,
+            shape = RoundedCornerShape(cornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 4.dp,
+            shadowElevation = if (tabletFloating) 8.dp else 6.dp,
+            modifier = Modifier
+                .then(if (tabletFloating) Modifier.widthIn(max = 680.dp) else Modifier)
+                .fillMaxWidth()
+                .padding(
+                    horizontal = if (tabletFloating) 16.dp else 10.dp,
+                    vertical = when {
+                        compact -> 4.dp
+                        tabletFloating -> 8.dp
+                        else -> 6.dp
+                    },
+                ),
+        ) {
+            Column(modifier = cardGradientModifier) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = when {
+                                compact -> 8.dp
+                                tabletFloating -> 14.dp
+                                else -> 10.dp
+                            },
+                            vertical = if (compact) 4.dp else 8.dp,
                         ),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(if (compact) 24.dp else 28.dp),
-                    )
-                }
-                IconButton(
-                    onClick = onSkipNext,
-                    modifier = Modifier.size(if (compact) 36.dp else 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = stringResource(R.string.player_next),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(if (compact) 20.dp else 24.dp),
+                    TrackArtwork(
+                        trackUri = track.contentUri,
+                        contentDescription = track.title,
+                        size = when {
+                            compact -> 34.dp
+                            tabletFloating -> 48.dp
+                            else -> 44.dp
+                        },
+                        shape = RoundedCornerShape(if (compact) 6.dp else 10.dp),
+                        iconSize = if (compact) 16.dp else 22.dp,
+                        cacheKey = track.albumCoverCacheKey(),
                     )
+                    Spacer(modifier = Modifier.width(if (compact) 10.dp else 14.dp))
+                    if (compact) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            val artistText = track.effectiveArtist.ifBlank { stringResource(R.string.unknown_artist) }
+                            Text(
+                                text = " · $artistText",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = track.effectiveArtist.ifBlank { stringResource(R.string.unknown_artist) },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (tabletFloating && onSkipPrevious != null) {
+                        IconButton(
+                            onClick = onSkipPrevious,
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipPrevious,
+                                contentDescription = stringResource(R.string.player_previous),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onTogglePlayPause,
+                        modifier = Modifier.size(if (compact) 36.dp else 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(
+                                if (playbackState.isPlaying) R.string.player_pause else R.string.player_play,
+                            ),
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(if (compact) 24.dp else 28.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onSkipNext,
+                        modifier = Modifier.size(if (compact) 36.dp else 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = stringResource(R.string.player_next),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(if (compact) 20.dp else 24.dp),
+                        )
+                    }
                 }
+                MiniPlayerProgressBar(
+                    positionStateFlow = positionStateFlow,
+                    fallbackDurationMs = playbackState.durationMs,
+                    compact = compact,
+                    active = active,
+                )
             }
-            MiniPlayerProgressBar(
-                positionStateFlow = positionStateFlow,
-                fallbackDurationMs = playbackState.durationMs,
-                compact = compact,
-                active = active,
-            )
         }
     }
 }

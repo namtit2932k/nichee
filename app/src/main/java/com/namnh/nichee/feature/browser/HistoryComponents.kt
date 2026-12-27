@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -79,65 +80,71 @@ fun HistoryHeaderPanel(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val primary = MaterialTheme.colorScheme.primary
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp, bottom = 16.dp),
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        // 1. Borderless warm-gradient 3-column stats card with live Now Playing listening-time sync
-        HistoryStatsRowCard(
-            stats = stats,
-            isDark = isDark,
-            primary = primary,
-            liveListeningSessionFlow = liveListeningSessionFlow,
-            inFlightListeningDeltaFlow = inFlightListeningDeltaFlow,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-
-        Spacer(modifier = Modifier.height(22.dp))
-
-        // 2. Quick filters header (+ unobtrusive clear-history action)
-        Row(
+        Column(
             modifier = Modifier
+                .widthIn(max = 880.dp)
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(top = 10.dp, bottom = 16.dp),
         ) {
-            Text(
-                text = stringResource(R.string.history_quick_filters),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onBackground,
+            // 1. Borderless warm-gradient 3-column stats card with live Now Playing listening-time sync
+            HistoryStatsRowCard(
+                stats = stats,
+                isDark = isDark,
+                primary = primary,
+                liveListeningSessionFlow = liveListeningSessionFlow,
+                inFlightListeningDeltaFlow = inFlightListeningDeltaFlow,
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
-            if (stats.totalPlays > 0) {
-                IconButton(
-                    onClick = onRequestClearHistory,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = stringResource(R.string.history_clear_title),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            // 2. Quick filters header (+ unobtrusive clear-history action)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.history_quick_filters),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                if (stats.totalPlays > 0) {
+                    IconButton(
+                        onClick = onRequestClearHistory,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = stringResource(R.string.history_clear_title),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-        // 3. Solid-accent pill filter bar
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(HISTORY_TAB_ITEMS, key = { it.tab.name }) { item ->
-                HistoryFilterPill(
-                    label = stringResource(item.labelRes),
-                    icon = item.icon,
-                    selected = item.tab == activeTab,
-                    onClick = { if (item.tab != activeTab) onSelectTab(item.tab) },
-                )
+            // 3. Solid-accent pill filter bar
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(HISTORY_TAB_ITEMS, key = { it.tab.name }) { item ->
+                    HistoryFilterPill(
+                        label = stringResource(item.labelRes),
+                        icon = item.icon,
+                        selected = item.tab == activeTab,
+                        onClick = { if (item.tab != activeTab) onSelectTab(item.tab) },
+                    )
+                }
             }
         }
     }

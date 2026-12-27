@@ -41,8 +41,8 @@ android {
         applicationId = "com.namnh.nichee"
         minSdk = 24
         targetSdk = 37
-        versionCode = 52
-        versionName = "1.10.0"
+        versionCode = 53
+        versionName = "1.10.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

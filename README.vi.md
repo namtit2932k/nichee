@@ -6,7 +6,7 @@
 
 # nichee
 
-**Trình phát nhạc nội bộ gọn nhẹ, không quảng cáo, không cần tài khoản cho Android.**
+**Trình phát nhạc nội bộ gọn nhẹ cho Android — tối ưu cho FLAC lossless, DAC rời USB-C và màn hình 120 Hz.**
 
 <p>
   <b>🌐 Ngôn ngữ:</b> <a href="README.md">English</a> · <b>Tiếng Việt</b>
@@ -14,9 +14,10 @@
 
 <p>
   <a href="https://github.com/namtit2932k/nichee/releases/latest"><img src="https://img.shields.io/github/v/release/namtit2932k/nichee?style=flat-square&color=D9A690&labelColor=221916&label=Tải%20về" alt="Bản mới nhất" /></a>
-  <img src="https://img.shields.io/badge/Android-7.0%2B-EFE0D8?style=flat-square&labelColor=221916" alt="Android 7.0+" />
-  <img src="https://img.shields.io/badge/Âm%20thanh-FLAC%20gốc-D9A690?style=flat-square&labelColor=221916" alt="Âm thanh FLAC gốc" />
-  <img src="https://img.shields.io/badge/Riêng%20tư-Không%20quảng%20cáo-EFE0D8?style=flat-square&labelColor=221916" alt="Không quảng cáo" />
+  <img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024--37)-EFE0D8?style=flat-square&labelColor=221916" alt="Android 7.0+" />
+  <img src="https://img.shields.io/badge/APK-~3.4%20MB-D9A690?style=flat-square&labelColor=221916" alt="APK ~3.4 MB" />
+  <img src="https://img.shields.io/badge/Âm%20thanh-FLAC%20%7C%20USB%20DAC%20%7C%20EQ%2064--bit-EFE0D8?style=flat-square&labelColor=221916" alt="Âm thanh FLAC gốc" />
+  <a href="https://github.com/namtit2932k/nichee/actions"><img src="https://img.shields.io/github/actions/workflow/status/namtit2932k/nichee/ci.yml?style=flat-square&label=CI&labelColor=221916" alt="Trạng thái CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/Giấy%20phép-MIT-D9A690?style=flat-square&labelColor=221916" alt="MIT License" /></a>
 </p>
 
@@ -24,7 +25,8 @@
   <a href="#-tải-về">⬇️ Tải về</a> ·
   <a href="#-tính-năng-chính">✨ Tính năng</a> ·
   <a href="#-ảnh-chụp-thực-tế">📱 Ảnh chụp</a> ·
-  <a href="#-âm-thanh-chất-lượng-cao-trên-mọi-thiết-bị">🎧 Chất lượng âm thanh</a>
+  <a href="#-âm-thanh-chất-lượng-cao-trên-mọi-thiết-bị">🎧 Chất lượng âm thanh</a> ·
+  <a href="#%EF%B8%8F-kiến-trúc--điểm-nhấn-kỹ-thuật">⚙️ Kỹ thuật</a>
 </p>
 
 </div>
@@ -33,45 +35,46 @@
 
 ## 👋 Giới thiệu
 
-Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trên điện thoại, **nichee** giúp bạn nghe nhạc gọn gàng, nhanh và không bị làm phiền.
+Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trên máy Android, **nichee** giúp bạn nghe nhạc nhanh, tinh gọn — không quảng cáo, không cần tài khoản, không theo dõi.
 
-Ứng dụng mở kho nhạc hơn 3.500 bài chỉ trong chưa đầy 1 giây, hỗ trợ màn hình 120Hz, không cần tài khoản và tuyệt đối không sửa hay xoá tệp nhạc gốc của bạn.
+Ứng dụng khởi động nguội kho nhạc hơn 3.500 bài chỉ mất **~135 ms**, cuộn mượt **120 Hz với 0.00% khung trễ**, dung lượng bản cài release chỉ **~3.4 MB** và giữ cam kết **chỉ đọc tuyệt đối**: tệp nhạc và thư mục gốc của bạn không bao giờ bị sửa, đổi tên, di chuyển hay xóa.
 
 ---
 
 ## ✨ Tính năng chính
 
-### 🗂️ Duyệt thư mục gọn gàng
-- Giữ nguyên cách bạn sắp xếp thư mục và tự gom album sạch đẹp bên trong từng thư mục.
-- Tự gộp các album nhiều đĩa (`CD1/CD2`, `Part 1/2`, `Side A/B`) thành một album duy nhất.
-- Duyệt theo **Thư mục**, **Tất cả bài hát**, **Album**, **Nghệ sĩ**, **Thể loại** hoặc **Năm**, kèm tìm kiếm nhanh và nhớ riêng kiểu sắp xếp cho từng chế độ xem.
-- Chọn ẩn hoặc hiện từng thư mục con ngay trong **Cài đặt > Chọn thư mục nhạc**.
+### 🗂️ Duyệt thư mục, Album, Playlist & tệp CUE
+- Giữ nguyên cây thư mục của bạn, tự gom album gọn đẹp và gộp tự động các album nhiều đĩa (`CD1/CD2`, `Part 1/2`, `Side A/B`, `(One)/(Two)`).
+- Duyệt theo **Thư mục**, **Danh sách phát**, **Tất cả bài hát**, **Album**, **Nghệ sĩ**, **Thể loại**, **Năm** và **Lịch sử**, kèm tìm kiếm bỏ dấu tiếng Việt tức thì và nhớ riêng kiểu sắp xếp cho từng chế độ.
+- **Playlist nội bộ & nhập `.m3u/.m3u8`:** tạo/sắp xếp danh sách phát, tự nối bài mới vào hàng đợi đang phát và nhập `.m3u` đa bảng mã (xử lý an toàn bài thiếu tệp).
+- **Hỗ trợ tệp `.cue`:** tự tách album rip 1 tệp thành từng bài ảo theo mốc thời gian (hỗ trợ UTF-8, UTF-16, Shift-JIS, Windows-1252) mà không ghi vào file gốc.
+- **Ảnh bìa thư mục thông minh:** tự tìm ảnh nhúng, thumbnail hệ thống và ảnh bìa đặt trong thư mục (`cover.*`, `folder.*`, `front.*`) mà **không cần xin quyền đọc thư viện ảnh** (`READ_MEDIA_IMAGES`).
+- Chọn ẩn hoặc hiện từng thư mục con ngay trong **Cài đặt > Thư viện nhạc**.
 
-### ✏️ Sửa tên hiển thị mà không động tới file gốc
-- Nhấn giữ **thư mục** để đổi tên hiển thị hoặc ẩn khỏi thư viện.
-- Nhấn giữ **album** hoặc **bài hát** để chỉnh lại tên bài, ca sĩ, năm hoặc thể loại.
-- Mọi chỉnh sửa chỉ lưu riêng bên trong nichee. File nhạc và thư mục gốc trên máy luôn nguyên vẹn.
+### ✏️ Sửa tên hiển thị không đụng file gốc & Sao lưu Offline
+- Nhấn giữ **thư mục**, **album** hoặc **bài hát** để chỉnh lại tiêu đề, nghệ sĩ, năm, thể loại chỉ lưu riêng trong nichee — file gốc luôn nguyên vẹn 100%.
+- **Sao lưu & Khôi phục JSON:** xuất/nhập trọn bộ playlist, tên thư mục đổi, chỉnh sửa tag, lịch sử nghe, preset EQ và cài đặt ra tệp JSON cục bộ (offline 100%).
 
-### 🎵 Giao diện tinh gọn, nhiều chủ đề và hỗ trợ trọn vẹn Tablet
-- Chuyển đổi dễ dàng giữa **nichee (Cam đen)**, **Tối** (đen sâu), **Sáng** và **Theo thiết bị**.
-- Thanh tua dạng sóng âm trượt mượt và vuốt bìa album chuyển bài êm.
-- Bố cục thích ứng cho cả điện thoại, máy tính bảng và màn hình xoay ngang.
-- Có sẵn **Tiếng Anh** và **Tiếng Việt** trong Cài đặt.
+### 🎵 Chủ đề đặc trưng, Lịch sử nghe, Hẹn giờ tắt & Widget
+- Chuyển đổi giữa **nichee (Cam đen)**, **Tối** (đen sâu), **Sáng** và **Theo thiết bị**; chuyển **Tiếng Anh / Tiếng Việt** trực tiếp trong Cài đặt.
+- **Lịch sử nghe & Thống kê trực tiếp:** ghi nhận lượt nghe (`≥ 15 giây`), xem **Nghe gần đây**, **Nghe nhiều nhất**, **Mới thêm** cùng đồng hồ **Thời gian nghe** nhảy trực tiếp theo bài đang phát.
+- **Hẹn giờ tắt nhạc:** chọn mốc nhanh, dừng cuối bài hoặc bánh xe rung tùy chỉnh **Giờ:Phút:Giây**, có fade-out 5 giây mượt (tự tắt fade khi đang phát chất lượng gốc qua DAC USB-C).
+- **Widget màn hình chính** (`RemoteViews`) hiện ảnh bìa và điều khiển tức thì.
 
-### 🎤 Lời bài hát chạy theo nhạc
-- Ưu tiên đọc sẵn tệp `.lrc` đặt cạnh bài hát và lời nhúng trong file FLAC trước (offline 100%).
-- Tuỳ chọn tự tìm lời trên mạng từ **LRCLIB** (bật mặc định) rồi lưu sẵn vào máy để mỗi bài chỉ cần tìm một lần. Bạn có thể tự bật thêm nguồn **NetEase** trong Cài đặt nếu muốn tăng tỷ lệ có lời sáng từng chữ cho nhạc Nhật, Anime và nhạc game.
-- **Dữ liệu gửi đi khi bật tìm lời online:** Chỉ gửi tên bài hát, nghệ sĩ, tên album và thời lượng của bài chưa có lời sẵn trên máy. Không gửi file nhạc, mã thiết bị hay lịch sử nghe. Tắt **Tự tìm lời bài hát trên mạng** trong Cài đặt bất cứ lúc nào để dùng offline 100%.
+### 📱 Tối ưu trọn vẹn cho Điện thoại, Tablet & Android Auto
+- **Điện thoại:** thanh điều hướng gọn 1 tay, thanh tua dạng sóng âm, vuốt bìa album chuyển bài êm và header ảnh bìa thu gọn mượt theo tay cuộn.
+- **Máy tính bảng (Dọc & Ngang):** lưới thẻ **Album ảnh vuông lớn 4–6 cột**, `MiniPlayer` nổi căn giữa kèm nút Trước/Phát/Sau, **Cài đặt 2 cột cân đối** khi xoay ngang, **Lời bài hát 2 cột song song** (trái: ảnh bìa + điều khiển, phải: lời bài hát lớn dễ đọc) và `NavigationRail` bên trái.
+- **Android Auto (`MediaLibraryService`):** hỗ trợ 4 mục duyệt chuẩn xe hơi (**Gần đây**, **Thư mục**, **Album**, **Playlist**) cùng tìm kiếm giọng nói/văn bản bỏ dấu offline.
 
-### 🎛️ Equalizer chuẩn Hi-Res & AutoEQ
-- Tuỳ chỉnh chất âm với **Equalizer 10 dải tần**, **Preamp**, đồ thị đáp ứng trực tiếp, thanh kéo khấc `0.1 dB`, chạm trực tiếp vào số để nhập tay và lưu sẵn các cấu hình cá nhân.
-- Tuỳ chọn nhập tệp **AutoEQ `.txt`** theo đúng mẫu tai nghe của bạn trong tab **AutoEQ** riêng biệt.
-- Gạt tắt Equalizer (hoặc bật chế độ chất lượng gốc cho DAC USB-C) để bỏ qua toàn bộ xử lý, giữ nguyên 100% âm thanh gốc.
+### 🎤 Lời bài hát đồng bộ & Karaoke từng từ
+- Ưu tiên đọc tệp `.lrc` cạnh bài hát và lời nhúng trong file FLAC trước (offline 100%).
+- Tuỳ chọn tìm lời từ **LRCLIB** (bật mặc định) và lưu cache offline trong Room. Có thể bật thêm nguồn **NetEase** trong Cài đặt cho lời sáng từng chữ (nhạc Nhật, Anime, OST).
+- **Minh bạch quyền riêng tư:** Chỉ gửi tên bài, nghệ sĩ, tên album và thời lượng khi chưa có lời trên máy. Không gửi file nhạc, mã thiết bị hay lịch sử nghe. Tắt **Tự tìm lời bài hát trên mạng** bất cứ lúc nào để dùng offline 100%.
 
-### 🎧 Tối ưu cho Bluetooth, tai nghe dây và DAC rời USB-C
-- Phát FLAC chất lượng cao tới 24-bit / 192 kHz, chuyển bài liền mạch không ngắt quãng và tuỳ chọn cân bằng âm lượng giữa các bài.
-- Hỗ trợ đầy đủ nút điều khiển trên tai nghe Bluetooth (kể cả đánh thức phát tiếp từ nền), tự tạm dừng khi ngắt kết nối và tuỳ chọn tự phát tiếp khi kết nối lại.
-- Trên Android 14+, giữ nguyên chuẩn âm thanh gốc khi cắm DAC rời USB-C thay vì để điện thoại tự đổi về 48 kHz.
+### 🎛️ Equalizer 64-bit Hi-Res & AutoEQ
+- **Equalizer 10 dải tần** và tab **AutoEQ Parametric** riêng biệt hỗ trợ nhập tệp AutoEQ `.txt` theo từng mẫu tai nghe (`10 Hz – 24 kHz`, Preamp `-20 đến +12 dB`).
+- Đồ thị đáp ứng tần số trực tiếp, thanh kéo khấc `0.1 dB` có phản hồi rung, chạm vào số để nhập tay chính xác và lưu preset cá nhân.
+- Gạt tắt EQ (hoặc bật chế độ chất lượng gốc cho DAC USB-C) sẽ **bypass nguyên vẹn 100% bit-exact**.
 
 ---
 
@@ -96,25 +99,75 @@ Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trê
 
 ## 🎧 Âm thanh chất lượng cao trên mọi thiết bị
 
-nichee tự động tối ưu đường truyền âm thanh ở mức cao nhất mà thiết bị của bạn hỗ trợ:
-
 | Thiết bị kết nối | Cách nichee xử lý âm thanh | Điểm nổi bật |
 |---|---|---|
-| **DAC rời USB-C** | Xuất trực tiếp đúng tần số và độ sâu bit gốc (`44.1 / 96 / 192 kHz`, tới `24-bit`) trên Android 14+ | ✅ Giữ nguyên chất lượng gốc, không bị hạ về 48 kHz |
-| **Tai nghe Bluetooth** (`LDAC`, `aptX`, `AAC`, `SBC`) | Giải mã FLAC ở chuẩn 32-bit float đưa thẳng vào đường âm thanh chính xác cao của Android | ✅ Âm thanh sạch chi tiết, đủ nút điều khiển tai nghe, tự tạm dừng & tuỳ chọn tự phát tiếp |
-| **Tai nghe dây & Loa máy** | Phát FLAC liền mạch không ngắt quãng lên tới `24-bit / 192 kHz` | ✅ Chất âm mộc nguyên bản, tuỳ chọn cân bằng âm lượng |
+| **DAC rời USB-C** | Khớp trực tiếp tần số gốc (`44.1 – 192 kHz`, `16/24-bit`) qua `AudioManager.setPreferredMixerAttributes` trên Android 14+ | ✅ Giữ nguyên tần số lấy mẫu gốc, không bị ép về 48 kHz |
+| **Tai nghe Bluetooth** (`LDAC`, `aptX`, `AAC`, `SBC`) | Giải mã FLAC ở chuẩn 32-bit float đưa thẳng vào đường âm thanh chính xác cao của Android | ✅ Chi tiết không dây sạch, đủ nút tai nghe, tự tạm dừng & tuỳ chọn tự phát tiếp |
+| **Tai nghe dây & Loa thiết bị** | Phát FLAC liền mạch không ngắt quãng tới `24-bit / 192 kHz` kèm ReplayGain | ✅ Chất âm mộc nguyên bản, hỗ trợ EQ DSP 64-bit |
+
+---
+
+## ⚙️ Kiến trúc & Điểm nhấn kỹ thuật
+
+**nichee** được xây dựng như một dự án Android native hoàn chỉnh tập trung vào **kiểm soát đường truyền âm thanh Hi-Res, hiệu năng 120 Hz, tối ưu pin, bảo mật và kích thước siêu gọn**.
+
+### Công nghệ & Kiến trúc
+- **Ngôn ngữ & UI:** 100% Kotlin · Jetpack Compose (Material 3) · kiến trúc đơn module chia theo tính năng (`app/`, `core/`, `data/`, `domain/`, `feature/`, `playback/`, `widget/`), không import chéo giữa các `feature/*`.
+- **Âm thanh & Media:** AndroidX Media3 ExoPlayer (`MediaLibraryService`), lớp DSP `ForwardingAudioSink` tùy biến, ReplayGain qua volume, `AudioOutputInspector` giám sát đường ra USB DAC & Bluetooth theo thời gian thực.
+- **Dữ liệu & Ảnh bìa:** Room `v8` (xuất schema + unit test toàn bộ chuỗi migration + giao dịch `@Transaction` nguyên tử), tách riêng Preferences DataStore (tách snapshot phát nhạc khỏi flow cài đặt), Coil 3 kết hợp `EmbeddedCoverArtFetcher` chỉ-đọc 3 tầng.
+- **Kích thước tối giản:** Không cài bất kỳ SDK quảng cáo/tracking/mạng nặng nào (dùng `HttpURLConnection` chuẩn chỉ cho tìm lời bài hát opt-in); APK release bật R8 + shrinkResources chỉ **`3.41 MB`**.
+
+### Các bài toán kỹ thuật nổi bật đã giải quyết
+
+| Mảng | Bài toán & Giải pháp kỹ thuật |
+|---|---|
+| **DSP 64-bit trên đường PCM Float** | Kiểm tra bytecode `DefaultAudioSink.configure()` của Media3 cho thấy chế độ `PCM_FLOAT` bỏ qua toàn bộ `AudioProcessor`. Xây dựng `EqualizerAudioSink` bọc `ForwardingAudioSink` với bộ lọc **Biquad IIR Direct Form II Transposed tính nội bộ 64-bit `Double`** (thuần Kotlin, không khóa luồng, chạy trên `16/24/32-bit` & float `44.1–192 kHz`), ramp tuyến tính 5 ms chống tiếng "tách", giữ pha liên tục khi chuyển bài gapless và bypass bit-exact khi tắt. |
+| **Điều phối USB-C DAC Android 14+** | Xây dựng `AudioOutputInspector`, `UsbMixerFormatSelector` và `PlayerRecreateCoordinator` để tự khớp `AudioMixerAttributes` theo tần số gốc của từng bài (`44.1–192 kHz`), phân tách thông minh đường `PCM_FLOAT` (24/32-bit) và integer `PCM 16-bit` kèm cơ chế fallback an toàn khi khởi tạo integer lỗi. |
+| **Độ mượt 120 Hz không recompose** | Toàn bộ chuyển động theo tay cuộn (`BrowserHeader`), trượt bìa album (`NowPlayingScreen`), kéo sóng âm (`WaveformSeekBar`) và thanh tiến độ (`MiniPlayerBar`) chạy hoàn toàn ở pha **Layout / Draw / RenderThread (`graphicsLayer`, `layout`, `drawWithCache`)**. Báo cáo Compose Compiler xác nhận **`0` composable restartable không thể skip** (`544` tổng số) và **`100%` lambda memoize (`719/719`)**. |
+| **Tối ưu pin tắt màn hình & bộ nhớ** | Bọc toàn bộ vòng lặp ticker UI trong `repeatOnLifecycle(Lifecycle.State.STARTED)` (loại bỏ ~14.400 lần đánh thức Binder IPC/giờ khi tắt màn hình). Tối ưu `PlaybackSleepTimerBridge` ngủ thẳng tới cửa sổ fade 5 giây (0 đánh thức định kỳ). Giới hạn kích thước giải mã ảnh bìa & bộ đệm cuộn. |
+| **Bảo mật & Toàn vẹn dữ liệu** | Tách action điều khiển widget sang `NicheeWidgetActionReceiver` (`exported="false"`). Áp dụng `MediaCallerAccessPolicy` trên `MediaLibraryService` chặn app ngoài không tin cậy duyệt thư viện hoặc truyền URI tùy ý vào ExoPlayer, đồng thời giữ nguyên điều khiển cơ bản cho hệ thống, Bluetooth và Android Auto. Khóa bài hát ổn định `stableKey` chống mất dữ liệu khi MediaStore đổi ID. |
+| **Hiệu năng ở quy mô lớn** | Gom cập nhật quét thư viện trong 1 Room `@Transaction` (giảm ~20 lần phát lại toàn bảng xuống `1`), giới hạn cửa sổ lưu hàng đợi 500 bài (`~200 KB → ≤ 3 KB`), đường nhanh pure-ASCII cho tìm kiếm và lọc tiền tố thư mục cho Android Auto. |
+
+### Số liệu đo thực tế & Hệ thống kiểm thử tự động
+
+Đo trên thiết bị thật **Android API 37** (**120 Hz**, bản release R8, **3.550 bài thật**) và bộ micro-benchmark JVM (**20.000 bài tổng hợp**, `PerformanceBaselineBenchmarkTest`):
+
+- **Khởi động nguội (`TTID = TTFD` qua `ReportDrawnWhen`):** trung vị **`134.5 ms`** (khởi động ấm **`45.0 ms`**).
+- **Cuộn 120 Hz (`gfxinfo`):** **`0.00%`** khung trễ ở `Albums` ấm (`0/3.886`, GPU p99 `4 ms`) và `All tracks` (`0/4.252`), `0` Missed Vsync, `0` Slow bitmap uploads.
+- **Bộ nhớ cuộn (`meminfo` Total PSS, 1 lượt đo trước/sau đợt audit M15):** đỉnh Folders+Albums giảm **`269.9 → 177.3 MB` (`-34.3%`)**; `All tracks` giảm **`255.7 → 195.6 MB` (`-23.5%`, Graphics `-35.6%`)**.
+- **Pipeline 20.000 bài (JVM):** mở album Android Auto **`1.49 ms`** (`-82.3%`, nhanh 5.7×), tìm kiếm nguội **`8.50 ms`** (`-53.3%`), dựng chỉ mục **`12.79 ms`** (`-32.4%`).
+- **Kiểm thử & CI tự động:** **194 unit test JVM** (toán DSP, chống click/bypass, Room migrations, parser CUE/M3U/LRC, chính sách truy cập, coroutine bridges) + **8 Compose UI Test đa kích thước** (điện thoại dọc, chia đôi màn hình, ngang, máy tính bảng) + GitHub Actions CI chạy `ktlintCheck`, `testDebugUnitTest`, `lintDebug` (`UnusedResources`), `lintVitalRelease` và `assembleRelease`.
+
+Tài liệu kỹ thuật chi tiết: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [DECISIONS.md](docs/DECISIONS.md) · [PERF_BASELINE.md](docs/PERF_BASELINE.md)
 
 ---
 
 ## ⬇️ Tải về
 
-1. Vào trang [**Bản mới nhất**](https://github.com/namtit2932k/nichee/releases/latest) và tải tệp `.apk`.
-2. Chạm vào tệp vừa tải trên điện thoại (**Android 7.0 trở lên**) để cài đặt.
-3. Cấp quyền đọc nhạc khi ứng dụng hỏi. nichee chỉ đọc, không sửa hay xoá tệp.
-4. Trên các máy có chế độ tiết kiệm pin gắt, hãy đặt **Pin > Không hạn chế** cho nichee để tắt màn hình nghe lâu không bị ngắt.
+1. Vào trang [**Bản mới nhất**](https://github.com/namtit2932k/nichee/releases/latest) và tải tệp `.apk` (có kèm mã kiểm tra SHA-256).
+2. Chạm vào tệp vừa tải trên thiết bị Android (**Android 7.0 trở lên**) để cài đặt.
+3. Cấp quyền đọc nhạc khi ứng dụng hỏi. nichee chỉ đọc, không sửa hay xóa tệp.
+4. Trên các máy có chế độ tiết kiệm pin gắt, đặt **Pin > Không hạn chế** cho nichee để phát nền lâu không bị ngắt.
+
+---
+
+<details>
+<summary>🛠️ <b>Tự build & chạy kiểm thử từ mã nguồn</b></summary>
+
+Yêu cầu JDK 17+ và Android SDK (`compileSdk = 37.2`, `minSdk = 24`, `targetSdk = 37`).
+
+```bash
+# Kiểm tra style, 194 unit test, Android Lint (gồm UnusedResources) và build release R8
+./gradlew ktlintCheck testDebugUnitTest lintDebug lintVitalRelease assembleRelease
+
+# Chạy bộ Compose UI Test đa kích thước màn hình (trên emulator / thiết bị debug)
+./gradlew connectedDebugAndroidTest
+```
+
+</details>
 
 ---
 
 ## 📄 Giấy phép
 
-Mã nguồn mở theo giấy phép [MIT](LICENSE).
+Mã nguồn mở theo giấy phép [MIT](LICENSE) — Copyright (c) sickyturtlez.

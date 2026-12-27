@@ -63,8 +63,8 @@ fun SearchScreen(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
+                .widthIn(max = 760.dp)
+                .fillMaxSize(),
         ) {
             OutlinedTextField(
                 value = query,

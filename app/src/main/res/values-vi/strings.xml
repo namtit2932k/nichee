@@ -159,7 +159,7 @@
     <string name="output_route_usb">DAC rời USB-C</string>
     <string name="output_route_wired">Tai nghe dây</string>
     <string name="output_route_bluetooth">Tai nghe Bluetooth</string>
-    <string name="output_route_speaker">Loa điện thoại</string>
+    <string name="output_route_speaker">Loa thiết bị</string>
     <string name="output_route_other">Thiết bị khác</string>
     <string name="output_source_format">Chất lượng tệp nhạc gốc</string>
     <string name="output_actual_format">Đang truyền ra thiết bị</string>

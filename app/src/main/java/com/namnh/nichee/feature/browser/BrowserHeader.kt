@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -192,7 +193,7 @@ fun BrowserHeader(
             .clipToBounds(),
     ) {
         // Artwork backdrop with zero-recomposition parallax fade-out (read strictly in graphicsLayer!)
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer {
@@ -201,6 +202,7 @@ fun BrowserHeader(
                     translationY = -f * 42f
                 },
         ) {
+            val headerDecodePx = if (maxWidth >= 600.dp) 1024 else 512
             TrackArtwork(
                 trackUri = state.headerCoverUri,
                 cacheKey = state.headerCoverCacheKey,
@@ -208,7 +210,7 @@ fun BrowserHeader(
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(0.dp),
                 iconSize = 64.dp,
-                decodePxOverride = 512,
+                decodePxOverride = headerDecodePx,
             )
             Box(
                 modifier = Modifier
@@ -217,7 +219,8 @@ fun BrowserHeader(
                         Brush.verticalGradient(
                             colors = listOf(
                                 topScrimColor,
-                                bgColor.copy(alpha = 0.72f),
+                                bgColor.copy(alpha = 0.64f),
+                                bgColor.copy(alpha = 0.88f),
                                 bgColor,
                             ),
                         ),

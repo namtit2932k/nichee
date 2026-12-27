@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -72,11 +73,13 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.namnh.nichee.R
 import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.core.ui.AlbumGridCard
 import com.namnh.nichee.core.ui.AlbumRow
 import com.namnh.nichee.core.ui.DoubleTapTracker
 import com.namnh.nichee.core.ui.EmptyStateMessage
@@ -521,7 +524,20 @@ fun BrowserScreen(
                             }
                         }
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            val gridColumns = if (maxWidth >= 680.dp) 2 else 1
+                            val rowGridColumns = when {
+                                maxWidth >= 1100.dp -> 3
+                                maxWidth >= 680.dp -> 2
+                                else -> 1
+                            }
+                            val useAlbumGridCards = maxWidth >= 600.dp
+                            val albumCardColumns = when {
+                                maxWidth >= 1200.dp -> 6
+                                maxWidth >= 960.dp -> 5
+                                maxWidth >= 720.dp -> 4
+                                else -> 3
+                            }
+                            val allTracksColumns = if (maxWidth >= 1040.dp) 2 else 1
+                            val constrainLinearTracks = maxWidth >= 900.dp
                             LazyColumn(
                                 state = activeListState,
                                 modifier = Modifier.fillMaxSize(),
@@ -532,7 +548,7 @@ fun BrowserScreen(
                                         val tree = sortedPageState.treeContent
                                         responsiveGridItems(
                                             items = tree?.subfolders.orEmpty(),
-                                            columns = gridColumns,
+                                            columns = rowGridColumns,
                                             rowKeyPrefix = "folder_row",
                                             itemKey = { it.path },
                                         ) { folder ->
@@ -564,34 +580,66 @@ fun BrowserScreen(
                                             onToggleSelectKey = onToggleSelectKey,
                                             onPlayTracks = onPlayTracks,
                                             onEditTrack = { trackMenuTarget = it to null },
+                                            constrainWidth = constrainLinearTracks,
                                         )
                                     }
 
                                     BrowserScreenMode.GROUPED_ALBUMS -> {
-                                        responsiveGridItems(
-                                            items = sortedPageState.albums,
-                                            columns = gridColumns,
-                                            rowKeyPrefix = "album_row",
-                                            itemKey = { it.id },
-                                        ) { album ->
-                                            val itemKey = "album:${album.id}"
-                                            AlbumRow(
-                                                album = album,
-                                                isSelectionMode = sortedPageState.isSelectionMode,
-                                                isSelected = itemKey in sortedPageState.selectedKeys,
-                                                onClick = {
-                                                    if (sortedPageState.isSelectionMode) {
-                                                        onToggleSelectKey(itemKey)
-                                                    } else {
-                                                        onOpenAlbum(album, currentScrollAnchor())
-                                                    }
-                                                },
-                                                onLongClick = {
-                                                    if (!sortedPageState.isSelectionMode) {
-                                                        albumMenuTarget = album
-                                                    }
-                                                },
-                                            )
+                                        if (useAlbumGridCards) {
+                                            responsiveGridItems(
+                                                items = sortedPageState.albums,
+                                                columns = albumCardColumns,
+                                                rowKeyPrefix = "album_card",
+                                                itemKey = { it.id },
+                                                horizontalPadding = 12.dp,
+                                                columnSpacing = 6.dp,
+                                                rowBottomPadding = 8.dp,
+                                            ) { album ->
+                                                val itemKey = "album:${album.id}"
+                                                AlbumGridCard(
+                                                    album = album,
+                                                    isSelectionMode = sortedPageState.isSelectionMode,
+                                                    isSelected = itemKey in sortedPageState.selectedKeys,
+                                                    onClick = {
+                                                        if (sortedPageState.isSelectionMode) {
+                                                            onToggleSelectKey(itemKey)
+                                                        } else {
+                                                            onOpenAlbum(album, currentScrollAnchor())
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        if (!sortedPageState.isSelectionMode) {
+                                                            albumMenuTarget = album
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        } else {
+                                            responsiveGridItems(
+                                                items = sortedPageState.albums,
+                                                columns = 1,
+                                                rowKeyPrefix = "album_row",
+                                                itemKey = { it.id },
+                                            ) { album ->
+                                                val itemKey = "album:${album.id}"
+                                                AlbumRow(
+                                                    album = album,
+                                                    isSelectionMode = sortedPageState.isSelectionMode,
+                                                    isSelected = itemKey in sortedPageState.selectedKeys,
+                                                    onClick = {
+                                                        if (sortedPageState.isSelectionMode) {
+                                                            onToggleSelectKey(itemKey)
+                                                        } else {
+                                                            onOpenAlbum(album, currentScrollAnchor())
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        if (!sortedPageState.isSelectionMode) {
+                                                            albumMenuTarget = album
+                                                        }
+                                                    },
+                                                )
+                                            }
                                         }
                                     }
 
@@ -605,6 +653,7 @@ fun BrowserScreen(
                                             onToggleSelectKey = onToggleSelectKey,
                                             onPlayTracks = onPlayTracks,
                                             onEditTrack = { trackMenuTarget = it to null },
+                                            constrainWidth = constrainLinearTracks,
                                         )
                                     }
 
@@ -618,13 +667,14 @@ fun BrowserScreen(
                                             onToggleSelectKey = onToggleSelectKey,
                                             onPlayTracks = onPlayTracks,
                                             onEditTrack = { trackMenuTarget = it to null },
+                                            columns = allTracksColumns,
                                         )
                                     }
 
                                     BrowserScreenMode.CATEGORY_GROUPS -> {
                                         responsiveGridItems(
                                             items = sortedPageState.categoryGroups,
-                                            columns = gridColumns,
+                                            columns = rowGridColumns,
                                             rowKeyPrefix = "group_row",
                                             itemKey = { it.id },
                                         ) { group ->
@@ -668,7 +718,7 @@ fun BrowserScreen(
                                         } else {
                                             responsiveGridItems(
                                                 items = sortedPageState.playlists,
-                                                columns = gridColumns,
+                                                columns = rowGridColumns,
                                                 rowKeyPrefix = "playlist_row",
                                                 itemKey = { "pl_${it.id}" },
                                             ) { playlist ->
@@ -793,29 +843,44 @@ fun BrowserScreen(
                                                 val track = entry.track
                                                 val itemKey = "track:${track.id}"
                                                 val isCurrent = track.id == activeTrackId
-                                                TrackRow(
-                                                    track = track,
-                                                    isCurrent = isCurrent,
-                                                    isPlaying = isCurrent && isPlaying,
-                                                    isSelectionMode = sortedPageState.isSelectionMode,
-                                                    isSelected = itemKey in sortedPageState.selectedKeys,
-                                                    trailingBadge = stringResource(
-                                                        R.string.history_play_count_badge,
-                                                        entry.playCount,
-                                                    ),
-                                                    onClick = {
-                                                        if (sortedPageState.isSelectionMode) {
-                                                            onToggleSelectKey(itemKey)
+                                                Box(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Box(
+                                                        modifier = if (constrainLinearTracks) {
+                                                            Modifier
+                                                                .widthIn(max = 880.dp)
+                                                                .fillMaxWidth()
                                                         } else {
-                                                            onPlayTracks(historyTracks, index, false)
-                                                        }
-                                                    },
-                                                    onLongClick = {
-                                                        if (!sortedPageState.isSelectionMode) {
-                                                            trackMenuTarget = track to null
-                                                        }
-                                                    },
-                                                )
+                                                            Modifier.fillMaxWidth()
+                                                        },
+                                                    ) {
+                                                        TrackRow(
+                                                            track = track,
+                                                            isCurrent = isCurrent,
+                                                            isPlaying = isCurrent && isPlaying,
+                                                            isSelectionMode = sortedPageState.isSelectionMode,
+                                                            isSelected = itemKey in sortedPageState.selectedKeys,
+                                                            trailingBadge = stringResource(
+                                                                R.string.history_play_count_badge,
+                                                                entry.playCount,
+                                                            ),
+                                                            onClick = {
+                                                                if (sortedPageState.isSelectionMode) {
+                                                                    onToggleSelectKey(itemKey)
+                                                                } else {
+                                                                    onPlayTracks(historyTracks, index, false)
+                                                                }
+                                                            },
+                                                            onLongClick = {
+                                                                if (!sortedPageState.isSelectionMode) {
+                                                                    trackMenuTarget = track to null
+                                                                }
+                                                            },
+                                                        )
+                                                    }
+                                                }
                                             }
                                         } else {
                                             trackListItems(
@@ -827,6 +892,7 @@ fun BrowserScreen(
                                                 onToggleSelectKey = onToggleSelectKey,
                                                 onPlayTracks = onPlayTracks,
                                                 onEditTrack = { trackMenuTarget = it to null },
+                                                constrainWidth = constrainLinearTracks,
                                             )
                                         }
                                     }
@@ -1143,6 +1209,9 @@ private fun <T> LazyListScope.responsiveGridItems(
     columns: Int,
     rowKeyPrefix: String,
     itemKey: (T) -> String,
+    horizontalPadding: Dp = 0.dp,
+    columnSpacing: Dp = 0.dp,
+    rowBottomPadding: Dp = 0.dp,
     itemContent: @Composable (T) -> Unit,
 ) {
     if (columns <= 1) {
@@ -1163,7 +1232,13 @@ private fun <T> LazyListScope.responsiveGridItems(
     ) { rowIndex ->
         val start = rowIndex * columns
         val end = minOf(start + columns, items.size)
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding)
+                .padding(bottom = rowBottomPadding),
+            horizontalArrangement = Arrangement.spacedBy(columnSpacing),
+        ) {
             for (idx in start until end) {
                 Box(modifier = Modifier.weight(1f)) {
                     itemContent(items[idx])
@@ -1185,7 +1260,52 @@ private fun LazyListScope.trackListItems(
     onToggleSelectKey: (String) -> Unit,
     onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
     onEditTrack: (Track) -> Unit,
+    columns: Int = 1,
+    constrainWidth: Boolean = false,
 ) {
+    if (columns > 1) {
+        val rowCount = (tracks.size + columns - 1) / columns
+        items(
+            count = rowCount,
+            key = { rowIndex -> "track_grid:${tracks[rowIndex * columns].id}" },
+            contentType = { "track_row_grid" },
+        ) { rowIndex ->
+            val start = rowIndex * columns
+            val end = minOf(start + columns, tracks.size)
+            Row(modifier = Modifier.fillMaxWidth()) {
+                for (index in start until end) {
+                    val track = tracks[index]
+                    val itemKey = "track:${track.id}"
+                    val isCurrent = track.id == activeTrackId
+                    Box(modifier = Modifier.weight(1f)) {
+                        TrackRow(
+                            track = track,
+                            isCurrent = isCurrent,
+                            isPlaying = isCurrent && isPlaying,
+                            isSelectionMode = isSelectionMode,
+                            isSelected = itemKey in selectedKeys,
+                            onClick = {
+                                if (isSelectionMode) {
+                                    onToggleSelectKey(itemKey)
+                                } else {
+                                    onPlayTracks(tracks, index, false)
+                                }
+                            },
+                            onLongClick = {
+                                if (!isSelectionMode) {
+                                    onEditTrack(track)
+                                }
+                            },
+                        )
+                    }
+                }
+                repeat(columns - (end - start)) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        return
+    }
     itemsIndexed(
         items = tracks,
         key = { _, track -> "track:${track.id}" },
@@ -1193,25 +1313,43 @@ private fun LazyListScope.trackListItems(
     ) { index, track ->
         val itemKey = "track:${track.id}"
         val isCurrent = track.id == activeTrackId
-        TrackRow(
-            track = track,
-            isCurrent = isCurrent,
-            isPlaying = isCurrent && isPlaying,
-            isSelectionMode = isSelectionMode,
-            isSelected = itemKey in selectedKeys,
-            onClick = {
-                if (isSelectionMode) {
-                    onToggleSelectKey(itemKey)
-                } else {
-                    onPlayTracks(tracks, index, false)
+        val rowContent: @Composable () -> Unit = {
+            TrackRow(
+                track = track,
+                isCurrent = isCurrent,
+                isPlaying = isCurrent && isPlaying,
+                isSelectionMode = isSelectionMode,
+                isSelected = itemKey in selectedKeys,
+                onClick = {
+                    if (isSelectionMode) {
+                        onToggleSelectKey(itemKey)
+                    } else {
+                        onPlayTracks(tracks, index, false)
+                    }
+                },
+                onLongClick = {
+                    if (!isSelectionMode) {
+                        onEditTrack(track)
+                    }
+                },
+            )
+        }
+        if (constrainWidth) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = 880.dp)
+                        .fillMaxWidth(),
+                ) {
+                    rowContent()
                 }
-            },
-            onLongClick = {
-                if (!isSelectionMode) {
-                    onEditTrack(track)
-                }
-            },
-        )
+            }
+        } else {
+            rowContent()
+        }
     }
 }
 

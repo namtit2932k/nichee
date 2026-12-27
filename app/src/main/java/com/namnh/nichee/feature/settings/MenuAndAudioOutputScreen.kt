@@ -12,7 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -180,7 +180,7 @@ fun MenuAndAudioOutputScreen(
         AppLanguage.VIETNAMESE -> R.string.language_vietnamese
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -189,19 +189,9 @@ fun MenuAndAudioOutputScreen(
             .verticalScroll(rememberScrollState()),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 760.dp)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.menu_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+        val useTwoColumnSettings = maxWidth >= 1040.dp
 
+        val primarySettingsCards: @Composable () -> Unit = {
             // Compact Display & Language card (scales cleanly to many themes & languages via bottom sheets)
             SectionCard(title = stringResource(R.string.menu_display_language_section)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -402,7 +392,9 @@ fun MenuAndAudioOutputScreen(
                     }
                 }
             }
+        }
 
+        val secondarySettingsCards: @Composable () -> Unit = {
             // Section 3: ReplayGain (Volume leveling)
             SectionCard(title = stringResource(R.string.menu_replaygain_section)) {
                 val replayGainBypassed = outputInfo.isOriginalQualityBypassActive(settingsState.bitPerfectEnabled)
@@ -507,6 +499,47 @@ fun MenuAndAudioOutputScreen(
                     checked = settingsState.hapticFeedbackEnabled,
                     onCheckedChange = onToggleHapticFeedback,
                 )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .widthIn(max = if (useTwoColumnSettings) 1160.dp else 720.dp)
+                .fillMaxWidth()
+                .padding(
+                    horizontal = if (useTwoColumnSettings) 24.dp else 16.dp,
+                    vertical = if (useTwoColumnSettings) 16.dp else 14.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.menu_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+
+            if (useTwoColumnSettings) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        primarySettingsCards()
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        secondarySettingsCards()
+                    }
+                }
+            } else {
+                primarySettingsCards()
+                secondarySettingsCards()
             }
 
             AppAboutFooter()

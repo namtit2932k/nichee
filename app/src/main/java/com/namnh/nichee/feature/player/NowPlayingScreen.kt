@@ -74,6 +74,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -133,9 +134,9 @@ internal fun computeNowPlayingLayoutMetrics(contentWidthDp: Float, contentHeight
     val isWide = contentWidthDp >= 600f && contentWidthDp > contentHeightDp
     if (isWide) {
         val compact = contentHeightDp < 440f
-        val maxArtByHeight = contentHeightDp * if (compact) 0.80f else 0.86f
-        val maxArtByWidth = contentWidthDp * 0.44f
-        val artwork = minOf(maxArtByHeight, maxArtByWidth).coerceAtLeast(120f)
+        val maxArtByHeight = contentHeightDp * if (compact) 0.80f else 0.78f
+        val maxArtByWidth = contentWidthDp * 0.42f
+        val artwork = minOf(maxArtByHeight, maxArtByWidth, 500f).coerceAtLeast(120f)
         return NowPlayingLayoutMetrics(
             isWide = true,
             compactControls = compact,
@@ -145,9 +146,9 @@ internal fun computeNowPlayingLayoutMetrics(contentWidthDp: Float, contentHeight
     val compact = contentHeightDp < 580f
     val controlsReserveDp = if (compact) 254f else 318f
     val isPortraitTablet = contentWidthDp >= 600f
-    val maxArtWidth = if (isPortraitTablet) minOf(contentWidthDp - 96f, 520f) else contentWidthDp
+    val maxArtWidth = if (isPortraitTablet) minOf(contentWidthDp - 140f, 480f) else contentWidthDp
     val maxArtHeight = if (isPortraitTablet) {
-        minOf(contentHeightDp * 0.50f, contentHeightDp - controlsReserveDp)
+        minOf(contentHeightDp * 0.46f, contentHeightDp - controlsReserveDp)
     } else {
         contentHeightDp - controlsReserveDp
     }
@@ -298,16 +299,23 @@ fun NowPlayingScreen(
             ) {
                 val isCompactHeight = maxHeight < 500.dp
                 val isWideCompact = isCompactHeight && maxWidth >= 600.dp && maxWidth > maxHeight
+                val topBarMaxWidth = when {
+                    maxWidth >= 900.dp && maxWidth > maxHeight -> 1160.dp
+                    maxWidth >= 600.dp -> 760.dp
+                    else -> maxWidth
+                }
 
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .safeDrawingPadding()
                         .padding(top = 0.dp, bottom = if (isCompactHeight) 0.dp else 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // Top bar crossfades in-place with locked full-width centering (0px horizontal shift)
                     Box(
                         modifier = Modifier
+                            .widthIn(max = topBarMaxWidth)
                             .fillMaxWidth()
                             .height(if (isCompactHeight) 38.dp else 48.dp)
                             .padding(horizontal = 10.dp),
@@ -372,69 +380,80 @@ fun NowPlayingScreen(
                             contentHeightDp = maxHeight.value,
                         )
                         if (metrics.isWide) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(
-                                        horizontal = if (isCompactHeight) 14.dp else 24.dp,
-                                        vertical = if (isCompactHeight) 2.dp else 8.dp,
-                                    ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 18.dp else 28.dp),
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Column(
-                                    modifier = Modifier.fillMaxHeight(),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    CoverArtCarousel(
-                                        queue = playbackState.queue,
-                                        currentIndex = playbackState.currentIndex,
-                                        fallbackTrack = track,
-                                        onSelectIndex = onSelectQueueIndex,
-                                        contentHorizontalPadding = if (isCompactHeight) 6.dp else 12.dp,
-                                        modifier = Modifier
-                                            .size(metrics.artworkSizeDp.dp)
-                                            .graphicsLayer {
-                                                val d = scrubDimState.value
-                                                alpha = 1f - d * 0.34f
-                                                val s = 1f - d * 0.025f
-                                                scaleX = s
-                                                scaleY = s
-                                            },
-                                    )
-                                    if (isWideCompact) {
-                                        LyricsBounceHint(
-                                            onClick = { showLyrics = true },
-                                            animate = !showLyrics,
-                                            compact = true,
-                                            modifier = Modifier
-                                                .padding(top = 2.dp)
-                                                .graphicsLayer { alpha = 1f - scrubDimState.value * 0.65f },
-                                        )
-                                    }
-                                }
-                                PlayerControlsColumn(
-                                    track = track,
-                                    playbackState = playbackState,
-                                    positionStateFlow = positionStateFlow,
-                                    waveformActive = !showLyrics,
-                                    compact = metrics.compactControls,
-                                    scrubDimState = scrubDimState,
-                                    onScrubbingChanged = { isScrubbingWaveform = it },
-                                    onTogglePlayPause = onTogglePlayPause,
-                                    onSkipNext = onSkipNext,
-                                    onSkipPrevious = onSkipPrevious,
-                                    onSeekTo = onSeekTo,
-                                    onToggleShuffle = onToggleShuffle,
-                                    onCycleRepeat = onCycleRepeat,
-                                    onModeFeedback = triggerModeFeedback,
-                                    onOpenArtist = onOpenArtist,
-                                    onOpenAlbum = onOpenAlbum,
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .widthIn(max = 520.dp),
-                                )
+                                        .widthIn(max = 1120.dp)
+                                        .fillMaxWidth()
+                                        .fillMaxHeight()
+                                        .padding(
+                                            horizontal = if (isCompactHeight) 14.dp else 32.dp,
+                                            vertical = if (isCompactHeight) 2.dp else 8.dp,
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        if (isCompactHeight) 18.dp else 44.dp,
+                                        Alignment.CenterHorizontally,
+                                    ),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxHeight(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        CoverArtCarousel(
+                                            queue = playbackState.queue,
+                                            currentIndex = playbackState.currentIndex,
+                                            fallbackTrack = track,
+                                            onSelectIndex = onSelectQueueIndex,
+                                            contentHorizontalPadding = 0.dp,
+                                            modifier = Modifier
+                                                .size(metrics.artworkSizeDp.dp)
+                                                .clipToBounds()
+                                                .graphicsLayer {
+                                                    val d = scrubDimState.value
+                                                    alpha = 1f - d * 0.34f
+                                                    val s = 1f - d * 0.025f
+                                                    scaleX = s
+                                                    scaleY = s
+                                                },
+                                        )
+                                        if (isWideCompact) {
+                                            LyricsBounceHint(
+                                                onClick = { showLyrics = true },
+                                                animate = !showLyrics,
+                                                compact = true,
+                                                modifier = Modifier
+                                                    .padding(top = 2.dp)
+                                                    .graphicsLayer { alpha = 1f - scrubDimState.value * 0.65f },
+                                            )
+                                        }
+                                    }
+                                    PlayerControlsColumn(
+                                        track = track,
+                                        playbackState = playbackState,
+                                        positionStateFlow = positionStateFlow,
+                                        waveformActive = !showLyrics,
+                                        compact = metrics.compactControls,
+                                        scrubDimState = scrubDimState,
+                                        onScrubbingChanged = { isScrubbingWaveform = it },
+                                        onTogglePlayPause = onTogglePlayPause,
+                                        onSkipNext = onSkipNext,
+                                        onSkipPrevious = onSkipPrevious,
+                                        onSeekTo = onSeekTo,
+                                        onToggleShuffle = onToggleShuffle,
+                                        onCycleRepeat = onCycleRepeat,
+                                        onModeFeedback = triggerModeFeedback,
+                                        onOpenArtist = onOpenArtist,
+                                        onOpenAlbum = onOpenAlbum,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .widthIn(max = 520.dp),
+                                    )
+                                }
                             }
                         } else {
                             val maxCoverWidth = (maxWidth - 24.dp).coerceAtLeast(120.dp)
@@ -445,7 +464,7 @@ fun NowPlayingScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = if (isPortraitTablet) {
-                                    Arrangement.spacedBy(28.dp, Alignment.CenterVertically)
+                                    Arrangement.spacedBy(32.dp, Alignment.CenterVertically)
                                 } else {
                                     Arrangement.Top
                                 },
@@ -458,10 +477,19 @@ fun NowPlayingScreen(
                                     currentIndex = playbackState.currentIndex,
                                     fallbackTrack = track,
                                     onSelectIndex = onSelectQueueIndex,
-                                    contentHorizontalPadding = horizontalInset,
+                                    contentHorizontalPadding = if (isPortraitTablet) 0.dp else horizontalInset,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(coverSquare)
+                                        .then(
+                                            if (isPortraitTablet) {
+                                                Modifier
+                                                    .size(coverSquare)
+                                                    .clipToBounds()
+                                            } else {
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .height(coverSquare)
+                                            },
+                                        )
                                         .graphicsLayer {
                                             val d = scrubDimState.value
                                             alpha = 1f - d * 0.34f
@@ -495,8 +523,8 @@ fun NowPlayingScreen(
                                     onOpenArtist = onOpenArtist,
                                     onOpenAlbum = onOpenAlbum,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .widthIn(max = if (isPortraitTablet) 560.dp else 520.dp),
+                                        .widthIn(max = if (isPortraitTablet) 560.dp else 520.dp)
+                                        .fillMaxWidth(),
                                 )
                                 if (!isPortraitTablet) {
                                     Spacer(

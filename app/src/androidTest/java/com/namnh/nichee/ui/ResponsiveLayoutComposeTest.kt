@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
@@ -24,6 +25,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.core.ui.ALBUM_GRID_CARD_TAG
 import com.namnh.nichee.core.ui.AlbumRow
 import com.namnh.nichee.core.ui.MEDIA_ROW_ARTWORK_TAG
 import com.namnh.nichee.core.ui.TrackRow
@@ -171,35 +173,40 @@ class ResponsiveLayoutComposeTest {
     @Test
     fun browserAlbumsScreenRendersGridOnTabletAndListOnPhone() {
         composeRule.setContent {
-            NicheeTheme(themeMode = AppThemeMode.ORANGE_DARK) {
-                Box(modifier = Modifier.size(1024.dp, 768.dp)) {
-                    BrowserScreen(
-                        state = BrowserUiState(
-                            destinationKey = "cat:ALBUMS",
-                            browseMode = LibraryBrowseMode.ALBUMS,
-                            showBrowseModeBar = true,
-                            screenMode = BrowserScreenMode.GROUPED_ALBUMS,
-                            title = "Albums",
-                            trackCount = 1,
-                            totalDurationMs = sampleTrack.durationMs,
-                            albums = listOf(sampleAlbum),
-                        ),
-                        activeTrackId = null,
-                        onOpenFolder = { _, _ -> },
-                        onOpenAlbum = { _, _ -> },
-                        onNavigateUp = {},
-                        onPlayTracks = { _, _, _ -> },
-                        onShuffleAll = {},
-                        onPlayAll = {},
-                        onToggleSelectMode = {},
-                        onToggleSelectKey = {},
-                        onPlaySelected = {},
-                        onClearSelection = {},
-                    )
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(1024.dp, 768.dp)),
+            ) {
+                NicheeTheme(themeMode = AppThemeMode.ORANGE_DARK) {
+                    Box(modifier = Modifier.size(1024.dp, 768.dp)) {
+                        BrowserScreen(
+                            state = BrowserUiState(
+                                destinationKey = "cat:ALBUMS",
+                                browseMode = LibraryBrowseMode.ALBUMS,
+                                showBrowseModeBar = true,
+                                screenMode = BrowserScreenMode.GROUPED_ALBUMS,
+                                title = "Albums",
+                                trackCount = 1,
+                                totalDurationMs = sampleTrack.durationMs,
+                                albums = listOf(sampleAlbum),
+                            ),
+                            activeTrackId = null,
+                            onOpenFolder = { _, _ -> },
+                            onOpenAlbum = { _, _ -> },
+                            onNavigateUp = {},
+                            onPlayTracks = { _, _, _ -> },
+                            onShuffleAll = {},
+                            onPlayAll = {},
+                            onToggleSelectMode = {},
+                            onToggleSelectKey = {},
+                            onPlaySelected = {},
+                            onClearSelection = {},
+                        )
+                    }
                 }
             }
         }
 
+        composeRule.onNodeWithTag(ALBUM_GRID_CARD_TAG).assertIsDisplayed()
         composeRule.onNodeWithText("Slippery When Wet").assertIsDisplayed()
         composeRule.onNodeWithText("Bon Jovi").assertIsDisplayed()
     }

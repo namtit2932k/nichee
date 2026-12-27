@@ -159,7 +159,7 @@
     <string name="output_route_usb">USB-C External DAC</string>
     <string name="output_route_wired">Wired headphones</string>
     <string name="output_route_bluetooth">Bluetooth</string>
-    <string name="output_route_speaker">Phone speaker</string>
+    <string name="output_route_speaker">Device speaker</string>
     <string name="output_route_other">Other device</string>
     <string name="output_source_format">Original file quality</string>
     <string name="output_actual_format">Sending to device</string>

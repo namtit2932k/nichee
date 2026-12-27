@@ -1,4 +1,13 @@
 # Changelog
+## v1.10.1 (2026-12-27)
+- **Thiết kế lại toàn diện giao diện Responsive cho máy tính bảng (giữ nguyên 100% bố cục điện thoại `< 600 dp`):**
+  - **Thư viện, Album Grid Card & Header:** bổ sung thẻ ảnh bìa vuông lớn `AlbumGridCard` (**4 cột dọc / 5–6 cột ngang** trên tablet), tự chia **2–3 cột** cho `Folders`/`Artists`/`Genres`/`Years`/`Playlists`, **2 cột** cho `All tracks` màn ngang, căn giữa danh sách chi tiết & `History` (`max 880 dp`), và tăng độ phân giải giải mã nền `BrowserHeader` lên `1024 px` trên tablet để loại bỏ vỡ hạt.
+  - **Thanh điều hướng & MiniPlayer nổi:** gom gọn 4 tab thanh đáy vào giữa (`max 560 dp`) trên tablet dọc; `MiniPlayerBar` chuyển sang dạng thanh nổi căn giữa (`max 680 dp`) kèm thêm nút **Previous** trên tablet.
+  - **Now Playing & Lyrics 2 cột:** khóa `HorizontalPager` vừa đúng khung ảnh bìa dọc (sửa dứt điểm lỗi lòi nửa ảnh bìa bài kế tiếp bên phải), căn giữa cặp `Ảnh bìa | Điều khiển` màn ngang (`max 1120 dp`), căn giữa cột lời bài hát màn dọc (`max 700 dp`) và bổ sung bố cục **Lyrics 2 cột song song** trên tablet ngang (trái: ảnh bìa + tiêu đề + thanh tua + Play; phải: lời bài hát lớn).
+  - **Settings, Equalizer & Search:** sửa triệt để lỗi thứ tự modifier `.widthIn(max).fillMaxWidth()` trên cả 5 màn hình lớn; chuyển **Settings màn ngang** (`≥ 1040 dp`) sang **lưới 2 cột thẻ cân đối**; đổi nhãn `"Phone speaker"` → `"Device speaker"` (`"Loa thiết bị"`).
+- **Cập nhật toàn diện `README.md` & `README.vi.md` (chuẩn Portfolio):** cập nhật đủ toàn bộ tính năng mới nhất (Playlists/`.m3u`, `.cue`, Sleep Timer, Widget, Folder Cover Art, History, JSON Backup, Android Auto, Tablet UI) và bổ sung mục **Engineering & Architecture** trình bày chi tiết giải pháp DSP 64-bit, USB-C DAC, 120 Hz zero-recomposition, bảo mật và số liệu benchmark thực tế.
+- **Kiểm chứng:** `ktlintCheck` xanh 100%, `194/194` unit test pass, `8/8` Compose UI Test pass trên emulator API 37 (kèm kiểm chứng `AlbumGridCard` trên viewport `1024×768 dp`), `lintDebug` & `lintVitalRelease` 0 lỗi, APK release `3.41 MB` (`3,571,744 bytes`, SHA-256 `9e7f0a8153791c2f80eefabddf4259bf4e59eece8316c209144faeb549fc4e03`), cài đè và chụp kiểm chứng trực tiếp 11 màn hình (6 dọc + 5 ngang) trên máy tính bảng thật với **`0` crash**.
+
 ## v1.10.0 (2026-12-20)
 - **Hoàn tất toàn bộ `M15` (`T-48` → `T-55`) — Đợt Audit hiệu năng, bảo mật & chuẩn hóa mã nguồn toàn dự án:**
   - **Tổng kết số đo Trước (`v1.9.1`) → Sau (`v1.10.0`) trên thiết bị thật API 37 @ 120 Hz (`3.550` bài) & JVM (`20.000` bài):**
