@@ -6,7 +6,7 @@
 
 # nichee
 
-**Trình phát nhạc nội bộ gọn nhẹ cho Android — tối ưu cho FLAC lossless, DAC rời USB-C và màn hình 120 Hz.**
+**Trình phát nhạc nội bộ gọn nhẹ cho Android — tối ưu cho FLAC lossless, DAC rời USB-C và màn hình tần số quét cao.**
 
 <p>
   <b>🌐 Ngôn ngữ:</b> <a href="README.md">English</a> · <b>Tiếng Việt</b>
@@ -37,7 +37,7 @@
 
 Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trên máy Android, **nichee** giúp bạn nghe nhạc nhanh, tinh gọn — không quảng cáo, không cần tài khoản, không theo dõi.
 
-Ứng dụng khởi động nguội kho nhạc hơn 3.500 bài chỉ mất **~135 ms**, cuộn mượt **120 Hz với 0.00% khung trễ**, dung lượng bản cài release chỉ **~3.4 MB** và giữ cam kết **chỉ đọc tuyệt đối**: tệp nhạc và thư mục gốc của bạn không bao giờ bị sửa, đổi tên, di chuyển hay xóa.
+Ứng dụng khởi động nguội kho nhạc hơn 3.500 bài chỉ mất **~135 ms**, tự động chạy theo **tần số quét tối đa của màn hình** không rớt khung, dung lượng bản cài release chỉ **~3.4 MB** và giữ cam kết **chỉ đọc tuyệt đối**: tệp nhạc và thư mục gốc của bạn không bao giờ bị sửa, đổi tên, di chuyển hay xóa.
 
 ---
 
@@ -109,7 +109,7 @@ Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trê
 
 ## ⚙️ Kiến trúc & Điểm nhấn kỹ thuật
 
-**nichee** được xây dựng như một dự án Android native hoàn chỉnh tập trung vào **kiểm soát đường truyền âm thanh Hi-Res, hiệu năng 120 Hz, tối ưu pin, bảo mật và kích thước siêu gọn**.
+**nichee** được xây dựng như một dự án Android native hoàn chỉnh tập trung vào **kiểm soát đường truyền âm thanh Hi-Res, hiệu năng giao diện tần số quét cao, tối ưu pin, bảo mật và kích thước siêu gọn**.
 
 ### Công nghệ & Kiến trúc
 - **Ngôn ngữ & UI:** 100% Kotlin · Jetpack Compose (Material 3) · kiến trúc đơn module chia theo tính năng (`app/`, `core/`, `data/`, `domain/`, `feature/`, `playback/`, `widget/`), không import chéo giữa các `feature/*`.
@@ -123,7 +123,7 @@ Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trê
 |---|---|
 | **DSP 64-bit trên đường PCM Float** | Kiểm tra bytecode `DefaultAudioSink.configure()` của Media3 cho thấy chế độ `PCM_FLOAT` bỏ qua toàn bộ `AudioProcessor`. Xây dựng `EqualizerAudioSink` bọc `ForwardingAudioSink` với bộ lọc **Biquad IIR Direct Form II Transposed tính nội bộ 64-bit `Double`** (thuần Kotlin, không khóa luồng, chạy trên `16/24/32-bit` & float `44.1–192 kHz`), ramp tuyến tính 5 ms chống tiếng "tách", giữ pha liên tục khi chuyển bài gapless và bypass bit-exact khi tắt. |
 | **Điều phối USB-C DAC Android 14+** | Xây dựng `AudioOutputInspector`, `UsbMixerFormatSelector` và `PlayerRecreateCoordinator` để tự khớp `AudioMixerAttributes` theo tần số gốc của từng bài (`44.1–192 kHz`), phân tách thông minh đường `PCM_FLOAT` (24/32-bit) và integer `PCM 16-bit` kèm cơ chế fallback an toàn khi khởi tạo integer lỗi. |
-| **Độ mượt 120 Hz không recompose** | Toàn bộ chuyển động theo tay cuộn (`BrowserHeader`), trượt bìa album (`NowPlayingScreen`), kéo sóng âm (`WaveformSeekBar`) và thanh tiến độ (`MiniPlayerBar`) chạy hoàn toàn ở pha **Layout / Draw / RenderThread (`graphicsLayer`, `layout`, `drawWithCache`)**. Báo cáo Compose Compiler xác nhận **`0` composable restartable không thể skip** (`544` tổng số) và **`100%` lambda memoize (`719/719`)**. |
+| **Độ mượt tần số quét cao không recompose** | Tự động yêu cầu tần số quét gốc cao nhất của màn hình qua `preferredDisplayModeId` (không khóa giới hạn fps). Toàn bộ chuyển động theo tay cuộn (`BrowserHeader`), trượt bìa album (`NowPlayingScreen`), kéo sóng âm (`WaveformSeekBar`) và thanh tiến độ (`MiniPlayerBar`) chạy hoàn toàn ở pha **Layout / Draw / RenderThread (`graphicsLayer`, `layout`, `drawWithCache`)**. Báo cáo Compose Compiler xác nhận **`0` composable restartable không thể skip** (`544` tổng số) và **`100%` lambda memoize (`719/719`)**. |
 | **Tối ưu pin tắt màn hình & bộ nhớ** | Bọc toàn bộ vòng lặp ticker UI trong `repeatOnLifecycle(Lifecycle.State.STARTED)` (loại bỏ ~14.400 lần đánh thức Binder IPC/giờ khi tắt màn hình). Tối ưu `PlaybackSleepTimerBridge` ngủ thẳng tới cửa sổ fade 5 giây (0 đánh thức định kỳ). Giới hạn kích thước giải mã ảnh bìa & bộ đệm cuộn. |
 | **Bảo mật & Toàn vẹn dữ liệu** | Tách action điều khiển widget sang `NicheeWidgetActionReceiver` (`exported="false"`). Áp dụng `MediaCallerAccessPolicy` trên `MediaLibraryService` chặn app ngoài không tin cậy duyệt thư viện hoặc truyền URI tùy ý vào ExoPlayer, đồng thời giữ nguyên điều khiển cơ bản cho hệ thống, Bluetooth và Android Auto. Khóa bài hát ổn định `stableKey` chống mất dữ liệu khi MediaStore đổi ID. |
 | **Hiệu năng ở quy mô lớn** | Gom cập nhật quét thư viện trong 1 Room `@Transaction` (giảm ~20 lần phát lại toàn bảng xuống `1`), giới hạn cửa sổ lưu hàng đợi 500 bài (`~200 KB → ≤ 3 KB`), đường nhanh pure-ASCII cho tìm kiếm và lọc tiền tố thư mục cho Android Auto. |

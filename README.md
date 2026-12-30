@@ -6,7 +6,7 @@
 
 # nichee
 
-**A fast, offline-first local music player for Android — built for lossless FLAC, external USB-C DACs, and 120 Hz smoothness.**
+**A fast, offline-first local music player for Android — built for lossless FLAC, external USB-C DACs, and silky high-refresh-rate displays.**
 
 <p>
   <b>🌐 Language:</b> <b>English</b> · <a href="README.vi.md">Tiếng Việt</a>
@@ -37,7 +37,7 @@
 
 If you organize your own **FLAC, MP3, M4A, or WAV** music in folders on Android, **nichee** plays your library cleanly without ads, accounts, or background clutter.
 
-It cold-starts a 3,500+ track library in **~135 ms**, scrolls at **120 Hz with 0.00% jank**, ships in a **~3.4 MB** minified APK, and enforces a strict **read-only guarantee** — your original music files and folders are never modified, renamed, moved, or deleted.
+It cold-starts a 3,500+ track library in **~135 ms**, runs at your display's **native peak refresh rate** with zero dropped frames, ships in a **~3.4 MB** minified APK, and enforces a strict **read-only guarantee** — your original music files and folders are never modified, renamed, moved, or deleted.
 
 ---
 
@@ -109,7 +109,7 @@ It cold-starts a 3,500+ track library in **~135 ms**, scrolls at **120 Hz with 0
 
 ## ⚙️ Engineering & Architecture
 
-**nichee** is built as a solo native Android engineering project focused on **audio pipeline precision, 120 Hz UI performance, battery discipline, security, and minimal footprint**.
+**nichee** is built as a solo native Android engineering project focused on **audio pipeline precision, high-refresh-rate UI performance, battery discipline, security, and minimal footprint**.
 
 ### Tech Stack & Modularity
 - **Language & UI:** 100% Kotlin · Jetpack Compose (Material 3) · single-module feature-sliced architecture (`app/`, `core/`, `data/`, `domain/`, `feature/`, `playback/`, `widget/`) with zero cross-feature imports.
@@ -123,7 +123,7 @@ It cold-starts a 3,500+ track library in **~135 ms**, scrolls at **120 Hz with 0
 |---|---|
 | **64-bit Hi-Res DSP on Float PCM** | Bytecode inspection of Media3's `DefaultAudioSink.configure()` revealed that enabling `PCM_FLOAT` output skips `AudioProcessor` chains. Built `EqualizerAudioSink` as a `ForwardingAudioSink` running a lock-free, pure-Kotlin **64-bit `Double` Direct Form II Transposed Biquad IIR** filter bank across `16/24/32-bit` and `PCM_FLOAT` (`44.1–192 kHz`), with 5 ms linear ramp anti-click smoothing, gapless state retention across track transitions, and bit-exact passthrough when bypassed. |
 | **Android 14+ USB-C DAC Routing** | Implemented `AudioOutputInspector`, `UsbMixerFormatSelector`, and `PlayerRecreateCoordinator` to align `AudioMixerAttributes` with native file sample rates (`44.1–192 kHz`), automatically switching between `PCM_FLOAT` (`24/32-bit`) and integer PCM (`16-bit` bit-perfect) with safe fallback if integer output fails. |
-| **120 Hz Zero-Recomposition Motion** | All scroll-linked parallax (`BrowserHeader`), cover carousel scaling (`NowPlayingScreen`), waveform scrubbing (`WaveformSeekBar`), and progress bar drawing (`MiniPlayerBar`) execute strictly in **Layout / Draw / RenderThread (`graphicsLayer`, `layout`, `drawWithCache`)**. Compose Compiler metrics verified **`0` non-skippable restartable composables** (`544` total) and **`100%` memoized lambdas (`719/719`)**. |
+| **High-Refresh-Rate Zero-Recomposition Motion** | Dynamically requests the display's highest native refresh rate via `preferredDisplayModeId` (no frame-rate cap). All scroll-linked parallax (`BrowserHeader`), cover carousel scaling (`NowPlayingScreen`), waveform scrubbing (`WaveformSeekBar`), and progress bar drawing (`MiniPlayerBar`) execute strictly in **Layout / Draw / RenderThread (`graphicsLayer`, `layout`, `drawWithCache`)**. Compose Compiler metrics verified **`0` non-skippable restartable composables** (`544` total) and **`100%` memoized lambdas (`719/719`)**. |
 | **Screen-Off Battery & Memory Discipline** | Gated every UI ticker (`WaveformSeekBar`, `MiniPlayerProgressBar`, `LiveListeningTimeColumn`, `SleepTimerSheet`) with `repeatOnLifecycle(Lifecycle.State.STARTED)` (eliminating ~14,400 Binder IPC wakeups/hr while screen is off). Rewrote `PlaybackSleepTimerBridge` to suspend directly until the 5-second fade window (0 periodic wakeups). Bounded artwork decode sizes and scroll caches. |
 | **Security & Read-Only Hardening** | Separated internal widget playback actions into a non-exported `NicheeWidgetActionReceiver`. Added `MediaCallerAccessPolicy` on `MediaLibraryService` to prevent untrusted external callers from browsing the library, injecting arbitrary URIs into ExoPlayer, or invoking internal commands while preserving standard transport controls for system UI, Bluetooth, and Android Auto. |
 | **Data Integrity & Scale** | Deterministic file-path `stableKey` survives MediaStore ID churn across playlists, lyrics, history, and metadata overrides. Batched scanner updates in atomic Room `@Transaction`s (reducing ~20 table emissions to `1`), capped persisted queue snapshots to a 500-track window (`~200 KB → ≤ 3 KB`), and added pure-ASCII search fast paths + folder-prefix narrowing. |
