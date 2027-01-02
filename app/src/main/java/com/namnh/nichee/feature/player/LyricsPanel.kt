@@ -203,8 +203,9 @@ fun LyricsPanel(
                 .then(
                     if (ambientPrimaryGlow != Color.Transparent) {
                         Modifier.drawWithCache {
-                            val topAlpha = if (isDarkLyricsSurface) 0.54f else 0.44f
-                            val midAlpha = if (isDarkLyricsSurface) 0.24f else 0.18f
+                            val topAlpha = if (isDarkLyricsSurface) 0.74f else 0.62f
+                            val midAlpha = if (isDarkLyricsSurface) 0.38f else 0.28f
+                            val tailAlpha = if (isDarkLyricsSurface) 0.12f else 0.08f
                             val secondary = if (ambientSecondaryGlow != Color.Transparent) {
                                 ambientSecondaryGlow
                             } else {
@@ -213,7 +214,8 @@ fun LyricsPanel(
                             val backdrop = Brush.verticalGradient(
                                 colorStops = arrayOf(
                                     0.0f to ambientPrimaryGlow.copy(alpha = topAlpha),
-                                    0.45f to secondary.copy(alpha = midAlpha),
+                                    0.42f to secondary.copy(alpha = midAlpha),
+                                    0.78f to secondary.copy(alpha = tailAlpha),
                                     1.0f to Color.Transparent,
                                 ),
                             )

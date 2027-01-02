@@ -39,6 +39,9 @@ enum class ReplayGainMode {
 
 enum class AppThemeMode {
     ORANGE_DARK,
+    MIDNIGHT_BLUE,
+    FOREST_GREEN,
+    DYNAMIC_COLOR,
     SYSTEM,
     DARK,
     LIGHT,

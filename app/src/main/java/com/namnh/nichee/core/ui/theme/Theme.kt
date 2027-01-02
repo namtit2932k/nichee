@@ -1,14 +1,18 @@
 package com.namnh.nichee.core.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import com.namnh.nichee.data.library.AppThemeMode
 
 /**
@@ -38,6 +42,26 @@ private val OrangeDarkThemeTokens = NicheeThemeTokens(
     miniPlayerGradient = listOf(OrangeDarkMiniStart, OrangeDarkMiniEnd),
     staticMetaColor = OrangeDarkOnSurfaceVariant,
     sectionTitleColor = OrangeDarkSecondary,
+)
+
+private val MidnightBlueThemeTokens = NicheeThemeTokens(
+    screenTopGlow = MidnightBlueTopGlow,
+    nowPlayingAmbientGlow = MidnightBlueAmbientGlow,
+    playButtonGradient = listOf(MidnightBluePlayStart, MidnightBluePlayEnd),
+    progressGradient = listOf(MidnightBluePlayEnd, MidnightBlueTertiary),
+    miniPlayerGradient = listOf(MidnightBlueMiniStart, MidnightBlueMiniEnd),
+    staticMetaColor = MidnightBlueOnSurfaceVariant,
+    sectionTitleColor = MidnightBlueSecondary,
+)
+
+private val ForestGreenThemeTokens = NicheeThemeTokens(
+    screenTopGlow = ForestGreenTopGlow,
+    nowPlayingAmbientGlow = ForestGreenAmbientGlow,
+    playButtonGradient = listOf(ForestGreenPlayStart, ForestGreenPlayEnd),
+    progressGradient = listOf(ForestGreenPlayEnd, ForestGreenTertiary),
+    miniPlayerGradient = listOf(ForestGreenMiniStart, ForestGreenMiniEnd),
+    staticMetaColor = ForestGreenOnSurfaceVariant,
+    sectionTitleColor = ForestGreenSecondary,
 )
 
 private val NicheeOledDarkColorScheme = darkColorScheme(
@@ -112,26 +136,89 @@ private val NicheeOrangeDarkColorScheme = darkColorScheme(
     onError = OrangeDarkOnError,
 )
 
+private val NicheeMidnightBlueColorScheme = darkColorScheme(
+    primary = MidnightBluePrimary,
+    onPrimary = MidnightBlueOnPrimary,
+    primaryContainer = MidnightBluePrimaryContainer,
+    onPrimaryContainer = MidnightBlueOnPrimaryContainer,
+    secondary = MidnightBlueSecondary,
+    onSecondary = MidnightBlueOnSecondary,
+    secondaryContainer = MidnightBlueSecondaryContainer,
+    onSecondaryContainer = MidnightBlueOnSecondaryContainer,
+    tertiary = MidnightBlueTertiary,
+    onTertiary = MidnightBlueOnTertiary,
+    background = MidnightBlueBackground,
+    onBackground = MidnightBlueOnBackground,
+    surface = MidnightBlueSurface,
+    onSurface = MidnightBlueOnSurface,
+    surfaceVariant = MidnightBlueSurfaceVariant,
+    onSurfaceVariant = MidnightBlueOnSurfaceVariant,
+    surfaceContainerHigh = MidnightBlueSurfaceHigh,
+    outline = MidnightBlueOutline,
+    outlineVariant = MidnightBlueOutlineVariant,
+    error = MidnightBlueError,
+    onError = MidnightBlueOnError,
+)
+
+private val NicheeForestGreenColorScheme = darkColorScheme(
+    primary = ForestGreenPrimary,
+    onPrimary = ForestGreenOnPrimary,
+    primaryContainer = ForestGreenPrimaryContainer,
+    onPrimaryContainer = ForestGreenOnPrimaryContainer,
+    secondary = ForestGreenSecondary,
+    onSecondary = ForestGreenOnSecondary,
+    secondaryContainer = ForestGreenSecondaryContainer,
+    onSecondaryContainer = ForestGreenOnSecondaryContainer,
+    tertiary = ForestGreenTertiary,
+    onTertiary = ForestGreenOnTertiary,
+    background = ForestGreenBackground,
+    onBackground = ForestGreenOnBackground,
+    surface = ForestGreenSurface,
+    onSurface = ForestGreenOnSurface,
+    surfaceVariant = ForestGreenSurfaceVariant,
+    onSurfaceVariant = ForestGreenOnSurfaceVariant,
+    surfaceContainerHigh = ForestGreenSurfaceHigh,
+    outline = ForestGreenOutline,
+    outlineVariant = ForestGreenOutlineVariant,
+    error = ForestGreenError,
+    onError = ForestGreenOnError,
+)
+
 @Composable
 fun shouldUseDarkTheme(themeMode: AppThemeMode): Boolean = when (themeMode) {
-    AppThemeMode.ORANGE_DARK -> true
-    AppThemeMode.DARK -> true
+    AppThemeMode.ORANGE_DARK,
+    AppThemeMode.MIDNIGHT_BLUE,
+    AppThemeMode.FOREST_GREEN,
+    AppThemeMode.DARK,
+    -> true
     AppThemeMode.LIGHT -> false
-    AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+    AppThemeMode.SYSTEM,
+    AppThemeMode.DYNAMIC_COLOR,
+    -> isSystemInDarkTheme()
 }
 
 @Composable
 fun NicheeTheme(themeMode: AppThemeMode = AppThemeMode.ORANGE_DARK, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
     val colorScheme = when (themeMode) {
         AppThemeMode.ORANGE_DARK -> NicheeOrangeDarkColorScheme
+        AppThemeMode.MIDNIGHT_BLUE -> NicheeMidnightBlueColorScheme
+        AppThemeMode.FOREST_GREEN -> NicheeForestGreenColorScheme
+        AppThemeMode.DYNAMIC_COLOR -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (systemDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else {
+            if (systemDark) NicheeOledDarkColorScheme else NicheeLightColorScheme
+        }
         AppThemeMode.DARK -> NicheeOledDarkColorScheme
         AppThemeMode.LIGHT -> NicheeLightColorScheme
-        AppThemeMode.SYSTEM -> if (isSystemInDarkTheme()) NicheeOledDarkColorScheme else NicheeLightColorScheme
+        AppThemeMode.SYSTEM -> if (systemDark) NicheeOledDarkColorScheme else NicheeLightColorScheme
     }
-    val tokens = if (themeMode == AppThemeMode.ORANGE_DARK) {
-        OrangeDarkThemeTokens
-    } else {
-        DefaultThemeTokens
+    val tokens = when (themeMode) {
+        AppThemeMode.ORANGE_DARK -> OrangeDarkThemeTokens
+        AppThemeMode.MIDNIGHT_BLUE -> MidnightBlueThemeTokens
+        AppThemeMode.FOREST_GREEN -> ForestGreenThemeTokens
+        else -> DefaultThemeTokens
     }
     CompositionLocalProvider(LocalNicheeThemeTokens provides tokens) {
         MaterialTheme(

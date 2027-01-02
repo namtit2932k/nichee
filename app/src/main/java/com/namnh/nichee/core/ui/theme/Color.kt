@@ -90,3 +90,71 @@ val OrangeDarkPlayStart = Color(0xFFFF8235)
 val OrangeDarkPlayEnd = Color(0xFFE64B0C)
 val OrangeDarkMiniStart = Color(0xFF241610)
 val OrangeDarkMiniEnd = Color(0xFF141110)
+
+// Midnight Blue palette: deep navy-obsidian canvas + electric sapphire accent
+val MidnightBlueBackground = Color(0xFF050811)
+val MidnightBlueSurface = Color(0xFF0B1120)
+val MidnightBlueSurfaceVariant = Color(0xFF141D32)
+val MidnightBlueSurfaceHigh = Color(0xFF101729)
+
+val MidnightBluePrimary = Color(0xFF4D9EFF)
+val MidnightBlueOnPrimary = Color(0xFF040914)
+val MidnightBluePrimaryContainer = Color(0xFF0E2547)
+val MidnightBlueOnPrimaryContainer = Color(0xFF9AC8FF)
+
+val MidnightBlueSecondary = Color(0xFF7FA6DC)
+val MidnightBlueOnSecondary = Color(0xFF040914)
+val MidnightBlueSecondaryContainer = Color(0xFF111E36)
+val MidnightBlueOnSecondaryContainer = Color(0xFFDCE7F7)
+
+val MidnightBlueTertiary = Color(0xFF74B8FF)
+val MidnightBlueOnTertiary = Color(0xFF040914)
+
+val MidnightBlueOnBackground = Color(0xFFEDF2FA)
+val MidnightBlueOnSurface = Color(0xFFE5ECF6)
+val MidnightBlueOnSurfaceVariant = Color(0xFF8C9BB5)
+val MidnightBlueOutline = Color(0xFF243452)
+val MidnightBlueOutlineVariant = Color(0xFF172238)
+val MidnightBlueError = Color(0xFFFF6370)
+val MidnightBlueOnError = Color(0xFF040914)
+
+val MidnightBlueTopGlow = Color(0xFF0A1D3D)
+val MidnightBlueAmbientGlow = Color(0xFF0E2A57)
+val MidnightBluePlayStart = Color(0xFF6AB0FF)
+val MidnightBluePlayEnd = Color(0xFF2E7CE6)
+val MidnightBlueMiniStart = Color(0xFF121E36)
+val MidnightBlueMiniEnd = Color(0xFF0B1120)
+
+// Forest Green palette: deep pine-obsidian canvas + luminous emerald accent
+val ForestGreenBackground = Color(0xFF050C08)
+val ForestGreenSurface = Color(0xFF0B1610)
+val ForestGreenSurfaceVariant = Color(0xFF14241B)
+val ForestGreenSurfaceHigh = Color(0xFF101D16)
+
+val ForestGreenPrimary = Color(0xFF34D37C)
+val ForestGreenOnPrimary = Color(0xFF04120A)
+val ForestGreenPrimaryContainer = Color(0xFF0C331F)
+val ForestGreenOnPrimaryContainer = Color(0xFF8DF2B8)
+
+val ForestGreenSecondary = Color(0xFF7AC99E)
+val ForestGreenOnSecondary = Color(0xFF04120A)
+val ForestGreenSecondaryContainer = Color(0xFF10261A)
+val ForestGreenOnSecondaryContainer = Color(0xFFDDF3E6)
+
+val ForestGreenTertiary = Color(0xFF5CE69A)
+val ForestGreenOnTertiary = Color(0xFF04120A)
+
+val ForestGreenOnBackground = Color(0xFFECF5EF)
+val ForestGreenOnSurface = Color(0xFFE4EFE8)
+val ForestGreenOnSurfaceVariant = Color(0xFF8AA394)
+val ForestGreenOutline = Color(0xFF214030)
+val ForestGreenOutlineVariant = Color(0xFF15291E)
+val ForestGreenError = Color(0xFFFF6B6B)
+val ForestGreenOnError = Color(0xFF04120A)
+
+val ForestGreenTopGlow = Color(0xFF092917)
+val ForestGreenAmbientGlow = Color(0xFF0E3B22)
+val ForestGreenPlayStart = Color(0xFF52E091)
+val ForestGreenPlayEnd = Color(0xFF1EAE62)
+val ForestGreenMiniStart = Color(0xFF12261B)
+val ForestGreenMiniEnd = Color(0xFF0B1610)

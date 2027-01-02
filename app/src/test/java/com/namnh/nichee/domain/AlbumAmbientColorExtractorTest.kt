@@ -42,14 +42,14 @@ class AlbumAmbientColorExtractorTest {
         val (dh, ds, dv) = AlbumAmbientColorExtractor.rgbToHsv(darkPalette.primaryGlowArgb)
         val (_, _, dsv) = AlbumAmbientColorExtractor.rgbToHsv(darkPalette.secondaryGlowArgb)
         assertEquals(180.0, dh, 2.0)
-        assertTrue("Dark primary saturation should stay balanced, got $ds", ds in 0.40..0.78)
-        assertTrue("Dark primary value must stay moody for white text readability, got $dv", dv in 0.32..0.52)
+        assertTrue("Dark primary saturation should stay rich, got $ds", ds in 0.54..0.90)
+        assertTrue("Dark primary value must stay vivid yet readable, got $dv", dv in 0.46..0.70)
         assertTrue("Secondary glow should be deeper than primary", dsv < dv)
 
         val lightPalette = AlbumAmbientColorExtractor.shapeForTheme(neonCyan, isDarkTheme = false)
         val (lh, ls, lv) = AlbumAmbientColorExtractor.rgbToHsv(lightPalette.primaryGlowArgb)
         assertEquals(180.0, lh, 2.0)
-        assertTrue("Light primary saturation must stay soft pastel, got $ls", ls in 0.16..0.40)
-        assertTrue("Light primary value must stay bright for dark text readability, got $lv", lv >= 0.90)
+        assertTrue("Light primary saturation must stay visible pastel, got $ls", ls in 0.24..0.52)
+        assertTrue("Light primary value must stay bright for dark text readability, got $lv", lv >= 0.88)
     }
 }

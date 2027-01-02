@@ -62,6 +62,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -92,8 +93,12 @@ import com.namnh.nichee.core.ui.nicheeAmbientBackdrop
 import com.namnh.nichee.core.ui.nicheeFilterChipBorder
 import com.namnh.nichee.core.ui.nicheeFilterChipColors
 import com.namnh.nichee.core.ui.rememberSleepTimerSummary
+import com.namnh.nichee.core.ui.theme.ForestGreenBackground
+import com.namnh.nichee.core.ui.theme.ForestGreenPrimary
 import com.namnh.nichee.core.ui.theme.LightBackground
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
+import com.namnh.nichee.core.ui.theme.MidnightBlueBackground
+import com.namnh.nichee.core.ui.theme.MidnightBluePrimary
 import com.namnh.nichee.core.ui.theme.NicheeDimens
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.core.ui.theme.OledBackground
@@ -178,6 +183,9 @@ fun MenuAndAudioOutputScreen(
     }
     val themeLabelRes = when (settingsState.themeMode) {
         AppThemeMode.ORANGE_DARK -> R.string.theme_orange_dark
+        AppThemeMode.MIDNIGHT_BLUE -> R.string.theme_midnight_blue
+        AppThemeMode.FOREST_GREEN -> R.string.theme_forest_green
+        AppThemeMode.DYNAMIC_COLOR -> R.string.theme_dynamic_color
         AppThemeMode.DARK -> R.string.theme_dark_oled
         AppThemeMode.LIGHT -> R.string.theme_light
         AppThemeMode.SYSTEM -> R.string.theme_system
@@ -441,84 +449,7 @@ fun MenuAndAudioOutputScreen(
                 )
             }
 
-            // Section 4: Lyrics sources & offline mode control
-            SectionCard(title = stringResource(R.string.menu_lyrics_section)) {
-                SettingSwitchRow(
-                    title = stringResource(R.string.menu_lyrics_online_title),
-                    subtitle = stringResource(R.string.menu_lyrics_online_subtitle),
-                    checked = settingsState.onlineLyricsEnabled,
-                    onCheckedChange = onToggleOnlineLyrics,
-                )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(vertical = 10.dp),
-                )
-                SettingSwitchRow(
-                    title = stringResource(R.string.menu_lyrics_netease_title),
-                    subtitle = stringResource(R.string.menu_lyrics_netease_subtitle),
-                    checked = settingsState.neteaseLyricsEnabled,
-                    onCheckedChange = onToggleNeteaseLyrics,
-                    enabled = settingsState.onlineLyricsEnabled,
-                )
-            }
-
-            // Section 5: Misc (Sleep timer, listening history, folder grouping, and global haptic feedback)
-            SectionCard(title = stringResource(R.string.menu_misc_section)) {
-                SleepTimerSettingsRow(
-                    sleepTimerState = sleepTimerState,
-                    remainingMsProvider = sleepTimerRemainingMsProvider,
-                    onClick = { showSleepTimer = true },
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                val historySummary = if (settingsState.listeningStats.totalPlays > 0) {
-                    stringResource(
-                        R.string.history_summary_counts,
-                        settingsState.listeningStats.totalPlays,
-                        settingsState.listeningStats.uniqueTracksPlayed,
-                    )
-                } else {
-                    stringResource(R.string.history_summary_empty)
-                }
-                SettingsPickerRow(
-                    icon = Icons.Rounded.History,
-                    title = stringResource(R.string.history_clear_title),
-                    summary = historySummary,
-                    onClick = {
-                        if (settingsState.listeningStats.totalPlays > 0) {
-                            showClearHistoryDialog = true
-                        }
-                    },
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                SettingsPickerRow(
-                    icon = Icons.Rounded.SaveAlt,
-                    title = stringResource(R.string.backup_title),
-                    summary = stringResource(R.string.backup_row_subtitle),
-                    onClick = { showBackupSheet = true },
-                )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(vertical = 10.dp),
-                )
-                SettingSwitchRow(
-                    title = stringResource(R.string.menu_misc_group_albums_title),
-                    subtitle = stringResource(R.string.menu_misc_group_albums_subtitle),
-                    checked = settingsState.groupSubfoldersAsAlbums,
-                    onCheckedChange = onToggleGroupSubfoldersAsAlbums,
-                )
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(vertical = 10.dp),
-                )
-                SettingSwitchRow(
-                    title = stringResource(R.string.menu_misc_haptic_title),
-                    subtitle = stringResource(R.string.menu_misc_haptic_subtitle),
-                    checked = settingsState.hapticFeedbackEnabled,
-                    onCheckedChange = onToggleHapticFeedback,
-                )
-            }
-
-            // Section 6 (bottom): Channel balance (L/R) & Mono downmix (64-bit DSP, auto-bypassed on USB DAC original quality)
+            // Section 4: Channel balance (L/R) & Mono downmix (64-bit DSP, placed above Lyrics)
             val bypassedByOriginalQuality = outputInfo.isOriginalQualityBypassActive(settingsState.bitPerfectEnabled)
             val channelInteractive = !bypassedByOriginalQuality
             val balancePct = (channelBalance.coerceIn(-1f, 1f) * 100f).roundToInt()
@@ -620,6 +551,83 @@ fun MenuAndAudioOutputScreen(
                         )
                     }
                 }
+            }
+
+            // Section 5: Lyrics sources & offline mode control
+            SectionCard(title = stringResource(R.string.menu_lyrics_section)) {
+                SettingSwitchRow(
+                    title = stringResource(R.string.menu_lyrics_online_title),
+                    subtitle = stringResource(R.string.menu_lyrics_online_subtitle),
+                    checked = settingsState.onlineLyricsEnabled,
+                    onCheckedChange = onToggleOnlineLyrics,
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+                SettingSwitchRow(
+                    title = stringResource(R.string.menu_lyrics_netease_title),
+                    subtitle = stringResource(R.string.menu_lyrics_netease_subtitle),
+                    checked = settingsState.neteaseLyricsEnabled,
+                    onCheckedChange = onToggleNeteaseLyrics,
+                    enabled = settingsState.onlineLyricsEnabled,
+                )
+            }
+
+            // Section 5: Misc (Sleep timer, listening history, folder grouping, and global haptic feedback)
+            SectionCard(title = stringResource(R.string.menu_misc_section)) {
+                SleepTimerSettingsRow(
+                    sleepTimerState = sleepTimerState,
+                    remainingMsProvider = sleepTimerRemainingMsProvider,
+                    onClick = { showSleepTimer = true },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                val historySummary = if (settingsState.listeningStats.totalPlays > 0) {
+                    stringResource(
+                        R.string.history_summary_counts,
+                        settingsState.listeningStats.totalPlays,
+                        settingsState.listeningStats.uniqueTracksPlayed,
+                    )
+                } else {
+                    stringResource(R.string.history_summary_empty)
+                }
+                SettingsPickerRow(
+                    icon = Icons.Rounded.History,
+                    title = stringResource(R.string.history_clear_title),
+                    summary = historySummary,
+                    onClick = {
+                        if (settingsState.listeningStats.totalPlays > 0) {
+                            showClearHistoryDialog = true
+                        }
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SettingsPickerRow(
+                    icon = Icons.Rounded.SaveAlt,
+                    title = stringResource(R.string.backup_title),
+                    summary = stringResource(R.string.backup_row_subtitle),
+                    onClick = { showBackupSheet = true },
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+                SettingSwitchRow(
+                    title = stringResource(R.string.menu_misc_group_albums_title),
+                    subtitle = stringResource(R.string.menu_misc_group_albums_subtitle),
+                    checked = settingsState.groupSubfoldersAsAlbums,
+                    onCheckedChange = onToggleGroupSubfoldersAsAlbums,
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+                SettingSwitchRow(
+                    title = stringResource(R.string.menu_misc_haptic_title),
+                    subtitle = stringResource(R.string.menu_misc_haptic_subtitle),
+                    checked = settingsState.hapticFeedbackEnabled,
+                    onCheckedChange = onToggleHapticFeedback,
+                )
             }
         }
 
@@ -816,18 +824,48 @@ private data class ThemeOptionItem(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ThemePickerSheet(selectedMode: AppThemeMode, onSelectMode: (AppThemeMode) -> Unit, onDismiss: () -> Unit) {
-    val options = remember {
-        listOf(
-            ThemeOptionItem(
-                AppThemeMode.ORANGE_DARK,
-                R.string.theme_orange_dark,
-                OrangeDarkBackground,
-                OrangeDarkPrimary,
-            ),
-            ThemeOptionItem(AppThemeMode.DARK, R.string.theme_dark_oled, OledBackground, OledBackground),
-            ThemeOptionItem(AppThemeMode.LIGHT, R.string.theme_light, LightBackground, LightBackground),
-            ThemeOptionItem(AppThemeMode.SYSTEM, R.string.theme_system, OledBackground, LightBackground),
-        )
+    val context = LocalContext.current
+    val options = remember(context) {
+        buildList {
+            add(
+                ThemeOptionItem(
+                    AppThemeMode.ORANGE_DARK,
+                    R.string.theme_orange_dark,
+                    OrangeDarkBackground,
+                    OrangeDarkPrimary,
+                ),
+            )
+            add(
+                ThemeOptionItem(
+                    AppThemeMode.MIDNIGHT_BLUE,
+                    R.string.theme_midnight_blue,
+                    MidnightBlueBackground,
+                    MidnightBluePrimary,
+                ),
+            )
+            add(
+                ThemeOptionItem(
+                    AppThemeMode.FOREST_GREEN,
+                    R.string.theme_forest_green,
+                    ForestGreenBackground,
+                    ForestGreenPrimary,
+                ),
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val dynamicScheme = dynamicDarkColorScheme(context)
+                add(
+                    ThemeOptionItem(
+                        AppThemeMode.DYNAMIC_COLOR,
+                        R.string.theme_dynamic_color,
+                        dynamicScheme.primary,
+                        dynamicScheme.tertiary,
+                    ),
+                )
+            }
+            add(ThemeOptionItem(AppThemeMode.DARK, R.string.theme_dark_oled, OledBackground, OledBackground))
+            add(ThemeOptionItem(AppThemeMode.LIGHT, R.string.theme_light, LightBackground, LightBackground))
+            add(ThemeOptionItem(AppThemeMode.SYSTEM, R.string.theme_system, OledBackground, LightBackground))
+        }
     }
     SettingsOptionPickerSheet(
         title = stringResource(R.string.menu_theme_section),

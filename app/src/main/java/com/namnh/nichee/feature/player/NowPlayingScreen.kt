@@ -328,12 +328,13 @@ fun NowPlayingScreen(
                         val radialBrush = if (ambientGlow != Color.Transparent) {
                             Brush.radialGradient(
                                 colorStops = arrayOf(
-                                    0.0f to ambientGlow.copy(alpha = if (isDarkSurface) 0.72f else 0.58f),
-                                    0.48f to topGlow.copy(alpha = if (isDarkSurface) 0.30f else 0.24f),
+                                    0.0f to ambientGlow.copy(alpha = if (isDarkSurface) 0.90f else 0.76f),
+                                    0.46f to topGlow.copy(alpha = if (isDarkSurface) 0.52f else 0.40f),
+                                    0.78f to topGlow.copy(alpha = if (isDarkSurface) 0.18f else 0.12f),
                                     1.0f to Color.Transparent,
                                 ),
-                                center = Offset(size.width * 0.5f, size.height * 0.30f),
-                                radius = size.maxDimension * 0.64f,
+                                center = Offset(size.width * 0.5f, size.height * 0.32f),
+                                radius = size.maxDimension * 0.80f,
                             )
                         } else {
                             null

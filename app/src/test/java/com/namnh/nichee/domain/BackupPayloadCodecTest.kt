@@ -26,7 +26,7 @@ class BackupPayloadCodecTest {
                 bluetoothAutoResumeEnabled = true,
                 onlineLyricsEnabled = true,
                 neteaseLyricsEnabled = false,
-                themeMode = AppThemeMode.DARK,
+                themeMode = AppThemeMode.MIDNIGHT_BLUE,
                 dynamicAmbientColorEnabled = false,
                 groupSubfoldersAsAlbums = false,
                 hapticFeedbackEnabled = true,

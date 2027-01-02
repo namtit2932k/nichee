@@ -106,19 +106,19 @@ object AlbumAmbientColorExtractor {
     fun shapeForTheme(accentArgb: Int, isDarkTheme: Boolean): AlbumAmbientPalette {
         val (h, s, v) = rgbToHsv(accentArgb)
         return if (isDarkTheme) {
-            val primaryS = s.coerceIn(0.42, 0.76)
-            val primaryV = v.coerceIn(0.34, 0.50)
-            val secondaryS = (primaryS * 0.88).coerceIn(0.30, 0.68)
-            val secondaryV = (primaryV * 0.62).coerceIn(0.18, 0.32)
+            val primaryS = s.coerceIn(0.56, 0.88)
+            val primaryV = v.coerceIn(0.48, 0.68)
+            val secondaryS = (primaryS * 0.90).coerceIn(0.42, 0.80)
+            val secondaryV = (primaryV * 0.64).coerceIn(0.28, 0.44)
             AlbumAmbientPalette(
                 primaryGlowArgb = hsvToArgb(h, primaryS, primaryV),
                 secondaryGlowArgb = hsvToArgb(h, secondaryS, secondaryV),
             )
         } else {
-            val primaryS = s.coerceIn(0.18, 0.38)
-            val primaryV = 0.94
-            val secondaryS = (primaryS * 0.65).coerceIn(0.12, 0.28)
-            val secondaryV = 0.97
+            val primaryS = s.coerceIn(0.26, 0.50)
+            val primaryV = 0.92
+            val secondaryS = (primaryS * 0.70).coerceIn(0.16, 0.36)
+            val secondaryV = 0.96
             AlbumAmbientPalette(
                 primaryGlowArgb = hsvToArgb(h, primaryS, primaryV),
                 secondaryGlowArgb = hsvToArgb(h, secondaryS, secondaryV),

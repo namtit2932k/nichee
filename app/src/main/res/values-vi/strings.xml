@@ -119,6 +119,9 @@
     <string name="menu_display_language_section">Hiển thị</string>
     <string name="menu_theme_section">Chủ đề</string>
     <string name="theme_orange_dark">nichee (Cam)</string>
+    <string name="theme_midnight_blue">Xanh nửa đêm</string>
+    <string name="theme_forest_green">Rừng đêm</string>
+    <string name="theme_dynamic_color">Material You</string>
     <string name="theme_dark_oled">Tối</string>
     <string name="theme_light">Sáng</string>
     <string name="theme_system">Theo thiết bị</string>

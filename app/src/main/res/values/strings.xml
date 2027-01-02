@@ -119,6 +119,9 @@
     <string name="menu_display_language_section">Display</string>
     <string name="menu_theme_section">Theme</string>
     <string name="theme_orange_dark">nichee (Orange)</string>
+    <string name="theme_midnight_blue">Midnight Blue</string>
+    <string name="theme_forest_green">Forest Green</string>
+    <string name="theme_dynamic_color">Material You</string>
     <string name="theme_dark_oled">Dark</string>
     <string name="theme_light">Light</string>
     <string name="theme_system">System</string>

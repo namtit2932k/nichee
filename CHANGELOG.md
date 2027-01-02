@@ -1,4 +1,10 @@
 # Changelog
+## v1.12.1 (2027-01-02)
+- **Hoàn tất `M17 / T-60` — Bộ sưu tập chủ đề mở rộng & tinh chỉnh `Album ambient glow` / `Settings`:**
+  - **3 chủ đề mới trong `ThemePickerSheet`:** bổ sung **`Midnight Blue`** (`Xanh nửa đêm`, nền hải quân OLED + nhấn sapphire + glow/gradient riêng), **`Forest Green`** (`Rừng đêm`, nền lục thẫm OLED + nhấn ngọc lục bảo + glow/gradient riêng) và **`Material You`** (`dynamicDarkColorScheme`/`dynamicLightColorScheme` tự đồng bộ màu hình nền trên Android 12+ với swatch xem trước sống, tự fallback an toàn khi khôi phục sao lưu trên Android 7–11).
+  - **Nâng cấp `Album ambient glow` & sắp xếp `Settings`:** tăng độ bão hòa, độ sáng an toàn và bán kính tỏa của ánh nền ảnh bìa trên `NowPlayingScreen` & `LyricsPanel` cho cảm giác đắm chìm rõ rệt hơn mà vẫn giữ tương phản chữ; đẩy mục **`Cân bằng kênh & Mono`** lên ngay trên mục `Lời bài hát` trong `Settings` để gom trọn nhóm điều khiển âm thanh liền mạch.
+  - **Kiểm chứng:** `ktlintCheck` xanh 100%, `210/210` unit test pass (cập nhật biên độ test trong `AlbumAmbientColorExtractorTest` & round-trip `MIDNIGHT_BLUE` trong `BackupPayloadCodecTest`), `lintDebug` & `lintVitalRelease` 0 lỗi, APK release `3.48 MB` (`3,644,268 bytes`, SHA-256 `7cc979ce7627e37b06cb3e5bf4481078c4de1e22a74a4ee6f0d879876cf6af11`), cài đè và chụp kiểm chứng trực quan ánh nền mới trên thiết bị thật API 37 với **`0` crash**.
+
 ## v1.12.0 (2027-01-02)
 - **Hoàn tất `M17 / T-59` — Màu nền thích ứng từ ảnh bìa (`Dynamic Ambient Color`) & tinh chỉnh UX:**
   - **Dynamic Ambient Color thuần Kotlin (không thêm thư viện ngoài):** thêm `AlbumAmbientColorExtractor` dùng histogram sắc độ 24 nhóm theo độ bão hòa & sáng từ mẫu `36×36 px` lấy thẳng từ cache Coil hiện có (LRU `128` mục, `0` đọc file trùng lặp, tự giữ nền gốc cho bìa đen trắng, tự định hình độ sáng/bão hòa an toàn cho cả nền tối lẫn nền sáng). Chuyển màu mượt `520 ms` trong `drawWithCache` trên cả **`NowPlayingScreen`** và **`LyricsPanel`**, có công tắc **`Ánh nền theo ảnh bìa`** (`Album ambient glow`) trong `Settings → Display & language` (lưu DataStore & sao lưu/khôi phục JSON).
