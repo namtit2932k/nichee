@@ -119,8 +119,8 @@
     <string name="menu_display_language_section">Display</string>
     <string name="menu_theme_section">Theme</string>
     <string name="theme_orange_dark">nichee (Orange)</string>
-    <string name="theme_midnight_blue">Midnight Blue</string>
-    <string name="theme_forest_green">Forest Green</string>
+    <string name="theme_midnight_blue">Blue</string>
+    <string name="theme_forest_green">Green</string>
     <string name="theme_dynamic_color">Material You</string>
     <string name="theme_dark_oled">Dark</string>
     <string name="theme_light">Light</string>
@@ -309,6 +309,12 @@
     <!-- Dynamic Ambient Color -->
     <string name="menu_dynamic_ambient_title">Album ambient glow</string>
     <string name="menu_dynamic_ambient_subtitle">Subtly tint Now Playing and Lyrics with the current album cover colors</string>
+
+    <!-- Crossfade -->
+    <string name="menu_crossfade_section">Crossfade</string>
+    <string name="menu_crossfade_off">Off</string>
+    <string name="menu_crossfade_seconds">%1$ds</string>
+    <string name="menu_crossfade_note">Smoothly blends the end of one song into the start of the next. Automatically pauses when External DAC mode is on.</string>
 
     <!-- Android Auto -->
     <string name="auto_tab_recent">Recent</string>

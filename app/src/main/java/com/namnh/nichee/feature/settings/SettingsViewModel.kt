@@ -41,6 +41,7 @@ data class SettingsUiState(
     val totalTrackCount: Int = 0,
     val scanProgress: ScanProgress = ScanProgress(),
     val replayGainMode: ReplayGainMode = ReplayGainMode.OFF,
+    val crossfadeSeconds: Int = 0,
     val bitPerfectEnabled: Boolean = false,
     val bluetoothAutoResumeEnabled: Boolean = false,
     val onlineLyricsEnabled: Boolean = true,
@@ -99,10 +100,21 @@ class SettingsViewModel(
                 libraryPreferences.groupSubfoldersAsAlbums,
                 libraryPreferences.hapticFeedbackEnabled,
                 libraryPreferences.dynamicAmbientColorEnabled,
+                libraryPreferences.crossfadeSeconds,
                 playHistoryRepository?.summaryFlow ?: flowOf(ListeningStatsSummary()),
                 backupStateFlow,
-            ) { groupAlbums, haptics, dynamicAmbient, stats, backupPair ->
-                MiscPrefsBundle(groupAlbums, haptics, dynamicAmbient, stats, backupPair.first, backupPair.second)
+            ) { values ->
+                @Suppress("UNCHECKED_CAST")
+                val backupPair = values[5] as Pair<Boolean, BackupUiFeedback?>
+                MiscPrefsBundle(
+                    groupSubfoldersAsAlbums = values[0] as Boolean,
+                    hapticFeedbackEnabled = values[1] as Boolean,
+                    dynamicAmbientColorEnabled = values[2] as Boolean,
+                    crossfadeSeconds = values[3] as Int,
+                    listeningStats = values[4] as ListeningStatsSummary,
+                    backupBusy = backupPair.first,
+                    backupFeedback = backupPair.second,
+                )
             }
 
             val uiPrefsFlow = combine(
@@ -121,6 +133,7 @@ class SettingsViewModel(
                     neteaseLyrics = values[1] as Boolean,
                     themeMode = values[2] as AppThemeMode,
                     dynamicAmbientColorEnabled = misc.dynamicAmbientColorEnabled,
+                    crossfadeSeconds = misc.crossfadeSeconds,
                     bluetoothAutoResume = values[3] as Boolean,
                     groupSubfoldersAsAlbums = misc.groupSubfoldersAsAlbums,
                     hapticFeedbackEnabled = misc.hapticFeedbackEnabled,
@@ -154,6 +167,7 @@ class SettingsViewModel(
                     totalTrackCount = tracks.size,
                     scanProgress = values[3] as ScanProgress,
                     replayGainMode = values[4] as ReplayGainMode,
+                    crossfadeSeconds = uiPrefs.crossfadeSeconds,
                     bitPerfectEnabled = values[5] as Boolean,
                     bluetoothAutoResumeEnabled = uiPrefs.bluetoothAutoResume,
                     onlineLyricsEnabled = uiPrefs.onlineLyrics,
@@ -184,6 +198,10 @@ class SettingsViewModel(
 
     fun setReplayGainMode(mode: ReplayGainMode) {
         viewModelScope.launch { libraryPreferences.setReplayGainMode(mode) }
+    }
+
+    fun setCrossfadeSeconds(seconds: Int) {
+        viewModelScope.launch { libraryPreferences.setCrossfadeSeconds(seconds) }
     }
 
     fun setBitPerfectEnabled(enabled: Boolean) {
@@ -273,6 +291,7 @@ class SettingsViewModel(
         val groupSubfoldersAsAlbums: Boolean,
         val hapticFeedbackEnabled: Boolean,
         val dynamicAmbientColorEnabled: Boolean,
+        val crossfadeSeconds: Int,
         val listeningStats: ListeningStatsSummary,
         val backupBusy: Boolean,
         val backupFeedback: BackupUiFeedback?,
@@ -283,6 +302,7 @@ class SettingsViewModel(
         val neteaseLyrics: Boolean,
         val themeMode: AppThemeMode,
         val dynamicAmbientColorEnabled: Boolean,
+        val crossfadeSeconds: Int,
         val bluetoothAutoResume: Boolean,
         val groupSubfoldersAsAlbums: Boolean,
         val hapticFeedbackEnabled: Boolean,

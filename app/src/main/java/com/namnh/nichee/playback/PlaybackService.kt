@@ -25,6 +25,7 @@ import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.domain.AutoLibrarySnapshot
 import com.namnh.nichee.domain.AutoTreeLabels
 import com.namnh.nichee.domain.SleepTimerEngine
+import com.namnh.nichee.domain.SleepTimerMode
 import com.namnh.nichee.widget.NicheeMusicWidgetProvider
 import com.namnh.nichee.widget.WidgetStateStore
 import kotlinx.coroutines.CancellationException
@@ -52,6 +53,7 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var recreateCoordinator: PlayerRecreateCoordinator<ExoPlayer, MediaItem>
     private lateinit var sleepTimerBridge: PlaybackSleepTimerBridge
     private lateinit var historyBridge: PlaybackHistoryBridge
+    private lateinit var crossfadeBridge: PlaybackCrossfadeBridge
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pauseTimeoutJob: Job? = null
@@ -67,6 +69,7 @@ class PlaybackService : MediaLibraryService() {
 
     private var currentActualOutput = ActualOutputFormat()
     private var currentReplayGainMode = ReplayGainMode.OFF
+    private var currentCrossfadeSeconds = 0
     private var currentBitPerfect = false
     private var currentBluetoothAutoResume = false
     private val equalizerSinkController: EqualizerSinkController
@@ -115,6 +118,36 @@ class PlaybackService : MediaLibraryService() {
                 container.playHistoryRepository.updateLiveSession(liveSession)
             },
         )
+        crossfadeBridge = PlaybackCrossfadeBridge(
+            scope = serviceScope,
+            isOriginalQualityBypassActive = {
+                lastAudioOutputInfo?.isOriginalQualityBypassActive(currentBitPerfect) == true
+            },
+            isEndOfTrackSleepTimerActive = {
+                sleepTimerController.state.value.mode == SleepTimerMode.END_OF_TRACK
+            },
+            isPlaying = { player?.isPlaying == true },
+            hasNextTrack = { player?.hasNextMediaItem() == true },
+            isRepeatOne = { player?.repeatMode == Player.REPEAT_MODE_ONE },
+            currentMediaItem = { player?.currentMediaItem },
+            currentPositionMs = { player?.currentPosition?.coerceAtLeast(0L) ?: 0L },
+            currentDurationMs = {
+                player?.let { active -> extractTrackHistoryInfo(active.currentMediaItem, active).second } ?: 0L
+            },
+            currentBaseVolume = { computeCurrentBaseVolume() },
+            onAdvanceToNextTrack = {
+                player?.takeIf { it.hasNextMediaItem() }?.seekToNextMediaItem()
+            },
+            onIncomingMultiplierChanged = { applyCurrentTrackReplayGain() },
+            createFadeOutDeck = {
+                ExoCrossfadeDeckHandle(
+                    PlayerFactory.createFadeOutPlayer(
+                        context = this@PlaybackService,
+                        equalizerController = equalizerSinkController,
+                    ),
+                )
+            },
+        )
 
         recreateCoordinator = PlayerRecreateCoordinator(
             adapter = createRecreateAdapter(),
@@ -151,18 +184,21 @@ class PlaybackService : MediaLibraryService() {
         serviceScope.launch {
             combine(
                 prefs.replayGainMode,
+                prefs.crossfadeSeconds,
                 prefs.bitPerfectEnabled,
                 prefs.bluetoothAutoResumeEnabled,
-            ) { rgMode, bitPerfect, btAutoResume ->
-                ServiceAudioPrefs(rgMode, bitPerfect, btAutoResume)
-            }.collect { (rgMode, bitPerfect, btAutoResume) ->
+            ) { rgMode, crossfadeSec, bitPerfect, btAutoResume ->
+                ServiceAudioPrefs(rgMode, crossfadeSec, bitPerfect, btAutoResume)
+            }.collect { (rgMode, crossfadeSec, bitPerfect, btAutoResume) ->
                 val bitPerfectChanged = currentBitPerfect != bitPerfect
                 if (!bitPerfect) {
                     recreateCoordinator.resetIntegerOutputFallback()
                 }
                 currentReplayGainMode = rgMode
+                currentCrossfadeSeconds = crossfadeSec
                 currentBitPerfect = bitPerfect
                 currentBluetoothAutoResume = btAutoResume
+                crossfadeBridge.updateConfiguredSeconds(crossfadeSec)
                 refreshAudioOutputAndAlignSink(recreateOnMixerChange = bitPerfectChanged)
             }
         }
@@ -196,6 +232,7 @@ class PlaybackService : MediaLibraryService() {
         syncWidget(isPlayingOverride = false)
         pauseTimeoutJob?.cancel()
         btAutoResumeJob?.cancel()
+        crossfadeBridge.release()
         sleepTimerBridge.stop()
         historyBridge.cancel()
         historyBridge.onPlaybackPaused()
@@ -293,6 +330,7 @@ class PlaybackService : MediaLibraryService() {
             )
 
             override fun detachAndRelease(player: ExoPlayer) {
+                crossfadeBridge.cancelActiveCrossfade()
                 player.removeListener(playerListener)
                 player.pause()
                 player.release()
@@ -360,6 +398,7 @@ class PlaybackService : MediaLibraryService() {
                 persistPlaybackSnapshot(immediate = true)
                 schedulePauseStop()
             }
+            crossfadeBridge.onPlaybackStateOrPositionChanged()
             syncWidget(isPlayingOverride = isPlaying)
         }
 
@@ -375,6 +414,7 @@ class PlaybackService : MediaLibraryService() {
                 forceReset = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT,
             )
             sleepTimerBridge.onTrackTransition(isAutoTransition)
+            crossfadeBridge.onTrackTransition()
             applyCurrentTrackReplayGain()
             syncWidget()
             // Align USB DAC mixer immediately only when bit-perfect USB DAC is active;
@@ -392,8 +432,21 @@ class PlaybackService : MediaLibraryService() {
             persistPlaybackSnapshot(immediate = false)
         }
 
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK ||
+                reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
+            ) {
+                crossfadeBridge.onManualSeek()
+            }
+        }
+
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             cachedSnapshotQueueIds = emptyList()
+            crossfadeBridge.rescheduleIfEligible()
             persistPlaybackSnapshot(immediate = false)
         }
 
@@ -402,13 +455,18 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
+            crossfadeBridge.rescheduleIfEligible()
             persistPlaybackSnapshot(immediate = false)
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED) {
-                historyBridge.onPlaybackPaused()
-                sleepTimerBridge.onPlaybackEnded()
+            when (playbackState) {
+                Player.STATE_READY -> crossfadeBridge.rescheduleIfEligible()
+                Player.STATE_ENDED -> {
+                    crossfadeBridge.cancelActiveCrossfade()
+                    historyBridge.onPlaybackPaused()
+                    sleepTimerBridge.onPlaybackEnded()
+                }
             }
         }
     }
@@ -434,15 +492,15 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private fun applyCurrentTrackReplayGain() {
-        val activePlayer = player ?: return
+    private fun computeCurrentBaseVolume(): Float {
+        val activePlayer = player ?: return 1f
         val extras = activePlayer.currentMediaItem?.mediaMetadata?.extras
         val trackGain = extras?.takeIf { it.containsKey(EXTRA_RG_TRACK_GAIN) }?.getFloat(EXTRA_RG_TRACK_GAIN)
         val albumGain = extras?.takeIf { it.containsKey(EXTRA_RG_ALBUM_GAIN) }?.getFloat(EXTRA_RG_ALBUM_GAIN)
         val trackPeak = extras?.takeIf { it.containsKey(EXTRA_RG_TRACK_PEAK) }?.getFloat(EXTRA_RG_TRACK_PEAK)
         val albumPeak = extras?.takeIf { it.containsKey(EXTRA_RG_ALBUM_PEAK) }?.getFloat(EXTRA_RG_ALBUM_PEAK)
 
-        val baseVolume = ReplayGainCalculator.computeVolumeForOutput(
+        return ReplayGainCalculator.computeVolumeForOutput(
             mode = currentReplayGainMode,
             originalQualitySettingEnabled = currentBitPerfect,
             outputInfo = lastAudioOutputInfo,
@@ -451,7 +509,13 @@ class PlaybackService : MediaLibraryService() {
             trackPeak = trackPeak,
             albumPeak = albumPeak,
         )
-        activePlayer.volume = SleepTimerEngine.effectiveVolume(baseVolume, sleepTimerBridge.currentFadeMultiplier)
+    }
+
+    private fun applyCurrentTrackReplayGain() {
+        val activePlayer = player ?: return
+        val baseVolume = computeCurrentBaseVolume()
+        val sleepVolume = SleepTimerEngine.effectiveVolume(baseVolume, sleepTimerBridge.currentFadeMultiplier)
+        activePlayer.volume = (sleepVolume * crossfadeBridge.incomingFadeMultiplier).coerceIn(0f, 1f)
     }
 
     private fun handleAudioRouteChanged() {
@@ -634,13 +698,38 @@ class PlaybackService : MediaLibraryService() {
     private fun syncEqualizerSinkState(info: AudioOutputInfo) {
         val bypassedByOriginalQuality = info.isOriginalQualityBypassActive(currentBitPerfect)
         equalizerSinkController.updateOriginalQualityBypass(bypassedByOriginalQuality)
+        crossfadeBridge.onOriginalQualityBypassChanged(bypassedByOriginalQuality)
     }
 
     private data class ServiceAudioPrefs(
         val replayGainMode: ReplayGainMode,
+        val crossfadeSeconds: Int,
         val bitPerfect: Boolean,
         val bluetoothAutoResume: Boolean,
     )
+
+    private class ExoCrossfadeDeckHandle(private val deckPlayer: ExoPlayer) : CrossfadeDeckHandle {
+        override fun prepareAt(item: MediaItem, positionMs: Long, initialVolume: Float) {
+            deckPlayer.volume = initialVolume.coerceIn(0f, 1f)
+            deckPlayer.setMediaItem(item, positionMs.coerceAtLeast(0L))
+            deckPlayer.prepare()
+        }
+
+        override fun isReady(): Boolean = deckPlayer.playbackState == Player.STATE_READY
+
+        override fun play() {
+            deckPlayer.play()
+        }
+
+        override fun setVolume(volume: Float) {
+            deckPlayer.volume = volume.coerceIn(0f, 1f)
+        }
+
+        override fun release() {
+            deckPlayer.pause()
+            deckPlayer.release()
+        }
+    }
 
     private fun currentTrackSampleRate(): Int = trackSampleRate(player?.currentMediaItem)
 

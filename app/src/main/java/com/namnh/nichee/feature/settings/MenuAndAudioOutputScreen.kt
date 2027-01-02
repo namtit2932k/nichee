@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -107,6 +108,7 @@ import com.namnh.nichee.core.ui.theme.OrangeDarkPrimary
 import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.domain.AudioTextFormatter
+import com.namnh.nichee.domain.CrossfadeEngine
 import com.namnh.nichee.domain.FolderExclusionHelper
 import com.namnh.nichee.domain.FolderFilterNode
 import com.namnh.nichee.domain.FolderSelectionState
@@ -127,6 +129,7 @@ fun MenuAndAudioOutputScreen(
     playbackState: PlaybackUiState,
     onRescanLibrary: () -> Unit,
     onSelectReplayGain: (ReplayGainMode) -> Unit,
+    onSelectCrossfadeSeconds: (Int) -> Unit = {},
     onToggleBitPerfect: (Boolean) -> Unit,
     onToggleBluetoothAutoResume: (Boolean) -> Unit = {},
     onToggleOnlineLyrics: (Boolean) -> Unit = {},
@@ -443,6 +446,38 @@ fun MenuAndAudioOutputScreen(
                 }
                 Text(
                     text = stringResource(R.string.menu_replaygain_note),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+
+            // Section 3b: Smooth track-to-track Crossfade (0-8s, auto-bypassed on USB-C DAC original quality)
+            SectionCard(title = stringResource(R.string.menu_crossfade_section)) {
+                val crossfadeBypassed = outputInfo.isOriginalQualityBypassActive(settingsState.bitPerfectEnabled)
+                val crossfadeOptions = remember {
+                    (CrossfadeEngine.MIN_SECONDS..CrossfadeEngine.MAX_SECONDS).toList()
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(crossfadeOptions, key = { it }) { sec ->
+                        val isSelected = settingsState.crossfadeSeconds == sec
+                        val labelText = if (sec == 0) {
+                            stringResource(R.string.menu_crossfade_off)
+                        } else {
+                            stringResource(R.string.menu_crossfade_seconds, sec)
+                        }
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onSelectCrossfadeSeconds(sec) },
+                            enabled = !crossfadeBypassed,
+                            label = { Text(text = labelText) },
+                            colors = nicheeFilterChipColors(),
+                            border = nicheeFilterChipBorder(selected = isSelected),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.menu_crossfade_note),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),

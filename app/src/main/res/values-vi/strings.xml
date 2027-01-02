@@ -119,8 +119,8 @@
     <string name="menu_display_language_section">Hiển thị</string>
     <string name="menu_theme_section">Chủ đề</string>
     <string name="theme_orange_dark">nichee (Cam)</string>
-    <string name="theme_midnight_blue">Xanh nửa đêm</string>
-    <string name="theme_forest_green">Rừng đêm</string>
+    <string name="theme_midnight_blue">Xanh dương</string>
+    <string name="theme_forest_green">Xanh lá</string>
     <string name="theme_dynamic_color">Material You</string>
     <string name="theme_dark_oled">Tối</string>
     <string name="theme_light">Sáng</string>
@@ -309,6 +309,12 @@
     <!-- Dynamic Ambient Color -->
     <string name="menu_dynamic_ambient_title">Ánh nền theo ảnh bìa</string>
     <string name="menu_dynamic_ambient_subtitle">Nhuộm ánh nền dịu cho màn Đang phát và Lời bài hát theo màu bìa album</string>
+
+    <!-- Crossfade -->
+    <string name="menu_crossfade_section">Chuyển bài mượt (Crossfade)</string>
+    <string name="menu_crossfade_off">Tắt</string>
+    <string name="menu_crossfade_seconds">%1$d giây</string>
+    <string name="menu_crossfade_note">Hoà trộn mượt phần cuối bài hiện tại sang đầu bài kế tiếp. Tự động tạm tắt khi bật chế độ DAC rời.</string>
 
     <!-- Android Auto -->
     <string name="auto_tab_recent">Gần đây</string>

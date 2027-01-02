@@ -84,5 +84,41 @@ object PlayerFactory {
             }
     }
 
+    /**
+     * Lightweight secondary ExoPlayer for the short 1-8s crossfade tail.
+     * Deliberately disables audio-focus handling so it never interrupts the primary MediaSession player,
+     * while sharing the same [EqualizerSinkController] so EQ/Balance/Mono stay seamlessly matched.
+     */
+    @OptIn(UnstableApi::class)
+    fun createFadeOutPlayer(context: Context, equalizerController: EqualizerSinkController? = null): ExoPlayer {
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean,
+            ): AudioSink {
+                val baseSink = DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                    .build()
+                return if (equalizerController != null) {
+                    EqualizerAudioSink(delegate = baseSink, controller = equalizerController)
+                } else {
+                    baseSink
+                }
+            }
+        }.setEnableAudioFloatOutput(true)
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+
+        return ExoPlayer.Builder(context, renderersFactory)
+            .setAudioAttributes(audioAttributes, false)
+            .setHandleAudioBecomingNoisy(false)
+            .build()
+    }
+
     private const val TAG = "PlayerFactory"
 }

@@ -22,6 +22,7 @@ class BackupPayloadCodecTest {
                 rootFolder = "Music",
                 excludedFolders = setOf("Music/Voice", "Music/Ringtones"),
                 replayGainMode = ReplayGainMode.ALBUM,
+                crossfadeSeconds = 5,
                 bitPerfectEnabled = true,
                 bluetoothAutoResumeEnabled = true,
                 onlineLyricsEnabled = true,
@@ -178,6 +179,7 @@ class BackupPayloadCodecTest {
         val decoded = BackupPayloadCodec.decode(futureLikeJson).getOrThrow()
         assertEquals(AppThemeMode.ORANGE_DARK, decoded.settings.themeMode)
         assertEquals(ReplayGainMode.ALBUM, decoded.settings.replayGainMode)
+        assertEquals(0, decoded.settings.crossfadeSeconds)
         assertEquals(mapOf(LibrarySortScope.ALBUMS to LibrarySortMode.YEAR_ASC), decoded.settings.sortModesByScope)
         assertEquals(1, decoded.playlists.size)
         assertEquals("music/a.flac", decoded.playlists.single().tracks.single().stableKey)

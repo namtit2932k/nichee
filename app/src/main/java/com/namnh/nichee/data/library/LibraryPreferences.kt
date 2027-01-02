@@ -14,6 +14,7 @@ import com.namnh.nichee.data.scanner.PathNormalizer
 import com.namnh.nichee.domain.BackupEqualizer
 import com.namnh.nichee.domain.BackupSettings
 import com.namnh.nichee.domain.BiquadFilterType
+import com.namnh.nichee.domain.CrossfadeEngine
 import com.namnh.nichee.domain.EqualizerBand
 import com.namnh.nichee.domain.EqualizerConfig
 import com.namnh.nichee.domain.EqualizerDefaults
@@ -68,6 +69,10 @@ class LibraryPreferences(private val context: Context) {
     val replayGainMode: Flow<ReplayGainMode> = dataStore.data.map { prefs ->
         val stored = prefs[KEY_REPLAY_GAIN_MODE]
         ReplayGainMode.entries.firstOrNull { it.name == stored } ?: ReplayGainMode.OFF
+    }.distinctUntilChanged()
+
+    val crossfadeSeconds: Flow<Int> = dataStore.data.map { prefs ->
+        CrossfadeEngine.clampSeconds(prefs[KEY_CROSSFADE_SECONDS] ?: 0)
     }.distinctUntilChanged()
 
     val bitPerfectEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
@@ -192,6 +197,10 @@ class LibraryPreferences(private val context: Context) {
 
     suspend fun setReplayGainMode(mode: ReplayGainMode) {
         dataStore.edit { it[KEY_REPLAY_GAIN_MODE] = mode.name }
+    }
+
+    suspend fun setCrossfadeSeconds(seconds: Int) {
+        dataStore.edit { it[KEY_CROSSFADE_SECONDS] = CrossfadeEngine.clampSeconds(seconds) }
     }
 
     suspend fun setBitPerfectEnabled(enabled: Boolean) {
@@ -319,6 +328,7 @@ class LibraryPreferences(private val context: Context) {
             rootFolder = rootFolderPath.first(),
             excludedFolders = excludedFolders.first(),
             replayGainMode = replayGainMode.first(),
+            crossfadeSeconds = crossfadeSeconds.first(),
             bitPerfectEnabled = bitPerfectEnabled.first(),
             bluetoothAutoResumeEnabled = bluetoothAutoResumeEnabled.first(),
             onlineLyricsEnabled = onlineLyricsEnabled.first(),
@@ -341,6 +351,7 @@ class LibraryPreferences(private val context: Context) {
             prefs[KEY_ROOT_FOLDER] = settings.rootFolder
             prefs[KEY_EXCLUDED_FOLDERS] = settings.excludedFolders
             prefs[KEY_REPLAY_GAIN_MODE] = settings.replayGainMode.name
+            prefs[KEY_CROSSFADE_SECONDS] = CrossfadeEngine.clampSeconds(settings.crossfadeSeconds)
             prefs[KEY_BIT_PERFECT] = settings.bitPerfectEnabled
             prefs[KEY_BLUETOOTH_AUTO_RESUME] = settings.bluetoothAutoResumeEnabled
             prefs[KEY_ONLINE_LYRICS] = settings.onlineLyricsEnabled
@@ -418,6 +429,7 @@ class LibraryPreferences(private val context: Context) {
 
         private val KEY_ROOT_FOLDER = stringPreferencesKey("root_folder_path")
         private val KEY_REPLAY_GAIN_MODE = stringPreferencesKey("replay_gain_mode")
+        private val KEY_CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
         private val KEY_BIT_PERFECT = booleanPreferencesKey("bit_perfect_enabled")
         private val KEY_BLUETOOTH_AUTO_RESUME = booleanPreferencesKey("bluetooth_auto_resume")
         private val KEY_ONLINE_LYRICS = booleanPreferencesKey("online_lyrics_enabled")

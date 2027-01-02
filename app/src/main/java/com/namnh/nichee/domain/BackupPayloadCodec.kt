@@ -14,6 +14,7 @@ data class BackupSettings(
     val rootFolder: String = LibraryPreferences.DEFAULT_ROOT_FOLDER,
     val excludedFolders: Set<String> = emptySet(),
     val replayGainMode: ReplayGainMode = ReplayGainMode.OFF,
+    val crossfadeSeconds: Int = 0,
     val bitPerfectEnabled: Boolean = false,
     val bluetoothAutoResumeEnabled: Boolean = false,
     val onlineLyricsEnabled: Boolean = true,
@@ -158,6 +159,7 @@ object BackupPayloadCodec {
                 "rootFolder" to JsonValue.Str(s.rootFolder),
                 "excludedFolders" to JsonValue.Arr(s.excludedFolders.sorted().map { JsonValue.Str(it) }),
                 "replayGainMode" to JsonValue.Str(s.replayGainMode.name),
+                "crossfadeSeconds" to intNum(CrossfadeEngine.clampSeconds(s.crossfadeSeconds)),
                 "bitPerfectEnabled" to JsonValue.Bool(s.bitPerfectEnabled),
                 "bluetoothAutoResumeEnabled" to JsonValue.Bool(s.bluetoothAutoResumeEnabled),
                 "onlineLyricsEnabled" to JsonValue.Bool(s.onlineLyricsEnabled),
@@ -202,6 +204,7 @@ object BackupPayloadCodec {
             excludedFolders = excluded,
             replayGainMode = ReplayGainMode.entries.firstOrNull { it.name == obj.stringOrNull("replayGainMode") }
                 ?: ReplayGainMode.OFF,
+            crossfadeSeconds = CrossfadeEngine.clampSeconds(obj.intOrNull("crossfadeSeconds") ?: 0),
             bitPerfectEnabled = obj.boolOrDefault("bitPerfectEnabled", false),
             bluetoothAutoResumeEnabled = obj.boolOrDefault("bluetoothAutoResumeEnabled", false),
             onlineLyricsEnabled = obj.boolOrDefault("onlineLyricsEnabled", true),

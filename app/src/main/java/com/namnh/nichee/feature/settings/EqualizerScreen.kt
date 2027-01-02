@@ -1088,12 +1088,16 @@ internal fun HorizontalBalanceSlider(
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 val padPx = 14.dp.toPx()
+                val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
+                    // Do NOT consume down or jump balance immediately so vertical scrolling in
+                    // Settings never accidentally nudges the balance slider.
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
+                    val downPos = down.position
                     val usable = (size.width - padPx * 2f).coerceAtLeast(1f)
                     var lastStep = (balance.coerceIn(-1f, 1f) * 20f).roundToInt()
                     var lastHapticMs = 0L
+                    var lockedHorizontal = false
 
                     fun updateAtX(x: Float, forceHaptic: Boolean) {
                         val frac = ((x - padPx) / usable).coerceIn(0f, 1f)
@@ -1110,13 +1114,26 @@ internal fun HorizontalBalanceSlider(
                         }
                     }
 
-                    updateAtX(down.position.x, forceHaptic = true)
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed || change.changedToUp()) break
-                        change.consume()
-                        updateAtX(change.position.x, forceHaptic = false)
+                        if (!lockedHorizontal) {
+                            val dx = abs(change.position.x - downPos.x)
+                            val dy = abs(change.position.y - downPos.y)
+                            if (dy > touchSlop && dy > dx) {
+                                // Vertical scroll intent -> yield cleanly to parent verticalScroll.
+                                break
+                            }
+                            if (dx > touchSlop && dx > dy * 1.25f) {
+                                lockedHorizontal = true
+                                change.consume()
+                                updateAtX(change.position.x, forceHaptic = true)
+                            }
+                        } else {
+                            change.consume()
+                            updateAtX(change.position.x, forceHaptic = false)
+                        }
                     }
                 }
             },
