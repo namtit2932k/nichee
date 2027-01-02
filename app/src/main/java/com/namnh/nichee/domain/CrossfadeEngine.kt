@@ -43,14 +43,20 @@ object CrossfadeEngine {
     fun clampEnabledSeconds(seconds: Int): Int = seconds.coerceIn(1, MAX_SECONDS)
 
     /**
-     * Resolves effective overlap duration in milliseconds for a track of [trackDurationMs].
-     * Returns `0L` when disabled or when the track is too short (< 6s); otherwise caps overlap
-     * to at most 1/3 of the track so short interludes are never swallowed.
+     * Resolves effective overlap duration in milliseconds for a transition from a track of
+     * [trackDurationMs] into an optional next track of [nextTrackDurationMs].
+     * Returns `0L` when disabled or when either known track is too short (< 6s); otherwise caps
+     * overlap to at most 1/3 of each known track so short interludes are never swallowed.
      */
-    fun effectiveCrossfadeMs(configuredSeconds: Int, trackDurationMs: Long): Long {
+    fun effectiveCrossfadeMs(configuredSeconds: Int, trackDurationMs: Long, nextTrackDurationMs: Long = 0L): Long {
         val sec = clampSeconds(configuredSeconds)
         if (sec <= 0 || trackDurationMs < MIN_TRACK_DURATION_MS) return 0L
-        return minOf(sec * 1_000L, trackDurationMs / 3L)
+        if (nextTrackDurationMs in 1L until MIN_TRACK_DURATION_MS) return 0L
+        var effective = minOf(sec * 1_000L, trackDurationMs / 3L)
+        if (nextTrackDurationMs >= MIN_TRACK_DURATION_MS) {
+            effective = minOf(effective, nextTrackDurationMs / 3L)
+        }
+        return effective
     }
 
     /**

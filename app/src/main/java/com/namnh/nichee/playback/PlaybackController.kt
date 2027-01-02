@@ -111,6 +111,7 @@ data class PlaybackPositionState(
     val positionMs: Long = 0L,
     val updatedAtElapsedMs: Long = 0L,
     val durationMs: Long = 0L,
+    val seekNonce: Long = 0L,
 )
 
 data class PlaybackUiState(
@@ -191,6 +192,7 @@ class PlaybackController internal constructor(
     private var catalogJob: Job? = null
     private var queueBuildJob: Job? = null
     private var queueEpoch: Long = 0L
+    private var seekNonce: Long = 0L
     private var restoreJob: Job? = null
     private var pendingPlayRequest: PendingPlayRequest? = null
     private var pendingTransportAction: ((PlaybackTransport) -> Unit)? = null
@@ -219,6 +221,20 @@ class PlaybackController internal constructor(
     val positionState: StateFlow<PlaybackPositionState> = _positionState.asStateFlow()
 
     private val controllerListener = object : Player.Listener {
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK ||
+                reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT ||
+                reason == Player.DISCONTINUITY_REASON_SKIP ||
+                reason == Player.DISCONTINUITY_REASON_REMOVE
+            ) {
+                seekNonce++
+            }
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             val timelineChanged = events.contains(Player.EVENT_TIMELINE_CHANGED)
             syncFromController(checkQueueItems = timelineChanged)
@@ -370,6 +386,7 @@ class PlaybackController internal constructor(
                                     positionMs = c.currentPosition.coerceAtLeast(0L),
                                     updatedAtElapsedMs = now,
                                     durationMs = trackDuration,
+                                    seekNonce = seekNonce,
                                 )
                             }
                         }
@@ -593,6 +610,7 @@ class PlaybackController internal constructor(
     fun seekTo(positionMs: Long) {
         withConnectedTransport { c ->
             val clamped = positionMs.coerceAtLeast(0L)
+            seekNonce++
             c.seekTo(clamped)
             val now = elapsedRealtimeMs()
             val duration = _state.value.durationMs.takeIf { it > 0L } ?: _positionState.value.durationMs
@@ -602,6 +620,7 @@ class PlaybackController internal constructor(
                 positionMs = clamped,
                 updatedAtElapsedMs = now,
                 durationMs = duration,
+                seekNonce = seekNonce,
             )
         }
     }
@@ -759,6 +778,7 @@ class PlaybackController internal constructor(
             positionMs = cleanPos,
             updatedAtElapsedMs = now,
             durationMs = duration,
+            seekNonce = seekNonce,
         )
         _state.update { prev ->
             val shouldUpdatePos = trackChanged ||

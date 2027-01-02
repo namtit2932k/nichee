@@ -17,6 +17,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -40,7 +41,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -141,6 +144,17 @@ class PlaybackService : MediaLibraryService() {
             currentDurationMs = {
                 player?.let { active -> extractTrackHistoryInfo(active.currentMediaItem, active).second } ?: 0L
             },
+            nextDurationMs = {
+                player?.let { active ->
+                    val nextIdx = active.nextMediaItemIndex
+                    if (nextIdx != C.INDEX_UNSET && nextIdx in 0 until active.mediaItemCount) {
+                        active.getMediaItemAt(nextIdx).mediaMetadata.extras?.getLong(EXTRA_DURATION_MS, 0L) ?: 0L
+                    } else {
+                        0L
+                    }
+                } ?: 0L
+            },
+            isUserScrubbing = { container.userScrubbingFlow.value },
             prepareIncomingDeck = ::prepareIncomingCrossfadeDeck,
             promoteIncomingDeck = ::promoteIncomingCrossfadeDeck,
             onResetIncomingRamp = { activeCrossfadeRamp.reset() },
@@ -213,6 +227,19 @@ class PlaybackService : MediaLibraryService() {
 
         // Observe sleep timer inside the service so countdown + fade-out keep running when UI is closed.
         sleepTimerBridge.startObserving()
+        serviceScope.launch {
+            sleepTimerController.state
+                .map { it.mode == SleepTimerMode.END_OF_TRACK }
+                .distinctUntilChanged()
+                .collect { endOfTrackActive ->
+                    crossfadeBridge.onEndOfTrackSleepTimerChanged(endOfTrackActive)
+                }
+        }
+        serviceScope.launch {
+            container.userScrubbingFlow.collect { scrubbing ->
+                crossfadeBridge.onUserScrubbingChanged(scrubbing)
+            }
+        }
 
         lastActiveRouteType = refreshAudioOutputAndAlignSink().routeType
     }
@@ -324,10 +351,12 @@ class PlaybackService : MediaLibraryService() {
         val activePlayer = player ?: return null
         val itemCount = activePlayer.mediaItemCount
         if (itemCount <= 0) return null
+        val expectedCurrentMediaId = activePlayer.currentMediaItem?.mediaId ?: return null
         val nextIndex = activePlayer.nextMediaItemIndex
         if (nextIndex == C.INDEX_UNSET || nextIndex !in 0 until itemCount) return null
 
         val nextItem = activePlayer.getMediaItemAt(nextIndex)
+        val expectedNextMediaId = nextItem.mediaId
         val itemsBefore = (0 until nextIndex).map { activePlayer.getMediaItemAt(it) }
         val itemsAfter = ((nextIndex + 1) until itemCount).map { activePlayer.getMediaItemAt(it) }
         val repeatMode = activePlayer.repeatMode
@@ -351,21 +380,52 @@ class PlaybackService : MediaLibraryService() {
             incomingPlayer.setMediaItem(nextItem, 0L)
             incomingPlayer.prepare()
 
-            // Attach surrounding queue in just 2 O(N) calls (instead of 100 chunked O(N^2) timeline copies)
-            // separated by frame yields while Track B decodes silently in the background.
-            if (itemsBefore.isNotEmpty()) {
-                delay(150L)
-                incomingPlayer.addMediaItems(0, itemsBefore)
+            // Construct surrounding MediaSources off the Main thread so large libraries (3,500-20,000 tracks)
+            // never block Main Looper running DefaultMediaSourceFactory.createMediaSource() thousands of times.
+            val (sourcesBefore, sourcesAfter) = if (itemsBefore.isNotEmpty() || itemsAfter.isNotEmpty()) {
+                withContext(Dispatchers.Default) {
+                    val factory = DefaultMediaSourceFactory(applicationContext)
+                    val before = itemsBefore.map { factory.createMediaSource(it) }
+                    val after = itemsAfter.map { factory.createMediaSource(it) }
+                    before to after
+                }
+            } else {
+                emptyList<androidx.media3.exoplayer.source.MediaSource>() to
+                    emptyList<androidx.media3.exoplayer.source.MediaSource>()
             }
-            if (itemsAfter.isNotEmpty()) {
-                delay(32L)
-                incomingPlayer.addMediaItems(itemsAfter)
+
+            // Abort cleanly if the active track or next item changed while building sources off-Main.
+            val liveAfterBuild = player
+            val liveNextIdx = liveAfterBuild?.nextMediaItemIndex ?: C.INDEX_UNSET
+            val stillValid = liveAfterBuild === activePlayer &&
+                liveAfterBuild.currentMediaItem?.mediaId == expectedCurrentMediaId &&
+                liveNextIdx != C.INDEX_UNSET &&
+                liveNextIdx in 0 until liveAfterBuild.mediaItemCount &&
+                liveAfterBuild.getMediaItemAt(liveNextIdx).mediaId == expectedNextMediaId
+            if (!stillValid) {
+                incomingPlayer.pause()
+                incomingPlayer.release()
+                return null
+            }
+
+            if (sourcesBefore.isNotEmpty()) {
+                delay(16L)
+                incomingPlayer.addMediaSources(0, sourcesBefore)
+            }
+            if (sourcesAfter.isNotEmpty()) {
+                delay(16L)
+                incomingPlayer.addMediaSources(sourcesAfter)
             }
             if (shuffleIndices != null && shuffleIndices.size == itemCount) {
                 delay(16L)
                 incomingPlayer.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(shuffleIndices, System.nanoTime()))
             }
-            return ExoIncomingCrossfadeDeckHandle(incomingPlayer, incomingRamp)
+            return ExoIncomingCrossfadeDeckHandle(
+                deckPlayer = incomingPlayer,
+                rampController = incomingRamp,
+                expectedCurrentMediaId = expectedCurrentMediaId,
+                expectedNextMediaId = expectedNextMediaId,
+            )
         } catch (e: CancellationException) {
             incomingPlayer.pause()
             incomingPlayer.release()
@@ -384,24 +444,31 @@ class PlaybackService : MediaLibraryService() {
     ): OutgoingCrossfadeDeckHandle? {
         val incomingHandle = handle as? ExoIncomingCrossfadeDeckHandle ?: return null
         val outgoingPlayer = player ?: return null
+        val liveNextIdx = outgoingPlayer.nextMediaItemIndex
+        val matchesExpected = outgoingPlayer.currentMediaItem?.mediaId == incomingHandle.expectedCurrentMediaId &&
+            liveNextIdx != C.INDEX_UNSET &&
+            liveNextIdx in 0 until outgoingPlayer.mediaItemCount &&
+            outgoingPlayer.getMediaItemAt(liveNextIdx).mediaId == incomingHandle.expectedNextMediaId
+        if (!matchesExpected) {
+            return null
+        }
         val outgoingRamp = activeCrossfadeRamp
         val incomingPlayer = incomingHandle.deckPlayer
         val incomingRamp = incomingHandle.rampController
 
-        // 1. Detach main listener from outgoingPlayer and TRUNCATE its remaining queue so it NEVER
-        //    decodes or double-plays Track B at the tail of the crossfade!
+        // 1. Detach main listener from outgoingPlayer and arm O(1) pauseAtEndOfMediaItems so it
+        //    NEVER advances into or double-plays any next track (even with Shuffle or Repeat All)
+        //    and incurs zero Main-thread timeline mutation cost at transition start.
         outgoingPlayer.removeListener(playerListener)
-        val outIdx = outgoingPlayer.currentMediaItemIndex
-        if (outIdx >= 0 && outIdx + 1 < outgoingPlayer.mediaItemCount) {
-            outgoingPlayer.removeMediaItems(outIdx + 1, outgoingPlayer.mediaItemCount)
-        }
+        outgoingPlayer.pauseAtEndOfMediaItems = true
         outgoingPlayer.repeatMode = Player.REPEAT_MODE_OFF
 
         // 2. Keep audio focus untouched on outgoingPlayer during the blend (zero Android AudioPolicy
-        //    focus dip at crossfade start!), while watching for genuine OS focus loss (e.g. phone call).
+        //    focus dip at crossfade start!), while watching ONLY for genuine OS focus loss or
+        //    headphone unplug — NEVER pause Track B when outgoingPlayer hits END_OF_MEDIA_ITEM!
         val focusLossWatcher = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (!playWhenReady) {
+                if (shouldForwardOutgoingPauseToActivePlayer(playWhenReady, reason)) {
                     player?.pause()
                 }
             }
@@ -897,8 +964,12 @@ class PlaybackService : MediaLibraryService() {
     private class ExoIncomingCrossfadeDeckHandle(
         val deckPlayer: ExoPlayer,
         val rampController: CrossfadeRampController,
+        val expectedCurrentMediaId: String,
+        val expectedNextMediaId: String,
     ) : IncomingCrossfadeDeckHandle {
         override fun isReady(): Boolean = deckPlayer.playbackState == Player.STATE_READY
+
+        override fun hasFailed(): Boolean = deckPlayer.playerError != null
 
         override fun release() {
             deckPlayer.pause()
@@ -1058,5 +1129,11 @@ class PlaybackService : MediaLibraryService() {
         const val EXTRA_STABLE_KEY = "stable_key"
         const val EXTRA_DURATION_MS = "duration_ms"
         const val COMMAND_WIDGET_RESUME_LAST = "com.namnh.nichee.COMMAND_WIDGET_RESUME_LAST"
+        internal fun shouldForwardOutgoingPauseToActivePlayer(playWhenReady: Boolean, reason: Int): Boolean =
+            !playWhenReady &&
+                (
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
+                        reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+                    )
     }
 }

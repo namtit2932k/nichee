@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
  */
 internal interface IncomingCrossfadeDeckHandle {
     fun isReady(): Boolean
+    fun hasFailed(): Boolean = false
     fun release()
 }
 
@@ -29,14 +30,22 @@ internal interface OutgoingCrossfadeDeckHandle {
 
 /**
  * Coordinates true dual-deck sample-accurate crossfade:
- * 1. Pre-rolls the next track from 0:00 in digital silence ~900 ms before overlap.
+ * 1. Pre-rolls the next track from 0:00 in digital silence ~1.2s before overlap.
  * 2. At exact trigger (`duration - crossfadeMs`), promotes the incoming player to MediaSession
- *    ownership while truncating the outgoing player's queue to ONLY the outgoing track (preventing
- *    any double-playback of Track B at the tail) and starting sample-accurate 64-bit audio-thread
- *    fade ramps on BOTH [EqualizerAudioSink] instances (`44.1-192 kHz`, zero Main-thread jitter).
+ *    ownership while pausing the outgoing player cleanly at the end of its current track and
+ *    starting sample-accurate 64-bit audio-thread fade ramps on BOTH [EqualizerAudioSink]
+ *    instances (`44.1-192 kHz`, zero Main-thread jitter).
  * 3. Keeps audio focus untouched during the blend and transfers it cleanly only when the outgoing
  *    track has silently faded out, eliminating Android AudioPolicy focus dips at transition start.
- * 4. Auto-bypasses when USB-C DAC original quality, Repeat One, or End-of-Track Sleep Timer is active.
+ * 4. Handles real-world edge cases cleanly:
+ *    - Manual seek into the final crossfade window suppresses crossfade for that tail so the user
+ *      can listen to the song's ending without getting skipped to the next track; seeking back
+ *      earlier re-arms crossfade automatically.
+ *    - Live finger scrubbing (`isUserScrubbing`) holds off promotion so the track never changes
+ *      out from under the user's finger.
+ *    - Manual seek, pause, track skip, Repeat One, End-of-Track sleep timer, or USB DAC bit-perfect
+ *      bypass aborts cleanly and snaps the live ramp back to unity gain.
+ *    - Short incoming tracks cap or bypass crossfade so interludes are never swallowed.
  */
 internal class PlaybackCrossfadeBridge(
     private val scope: CoroutineScope,
@@ -52,6 +61,8 @@ internal class PlaybackCrossfadeBridge(
     private val prepareIncomingDeck: suspend () -> IncomingCrossfadeDeckHandle?,
     private val promoteIncomingDeck: (IncomingCrossfadeDeckHandle, Long) -> OutgoingCrossfadeDeckHandle?,
     private val onResetIncomingRamp: () -> Unit,
+    private val nextDurationMs: () -> Long = { 0L },
+    private val isUserScrubbing: () -> Boolean = { false },
 ) {
     @Volatile
     var configuredSeconds: Int = 0
@@ -61,11 +72,13 @@ internal class PlaybackCrossfadeBridge(
     private var preparedIncomingDeck: IncomingCrossfadeDeckHandle? = null
     private var activeOutgoingDeck: OutgoingCrossfadeDeckHandle? = null
     private var isCrossfadeTransitionInProgress: Boolean = false
+    private var tailSuppressedAfterManualSeek: Boolean = false
 
     fun updateConfiguredSeconds(seconds: Int) {
         val clamped = CrossfadeEngine.clampSeconds(seconds)
         if (configuredSeconds == clamped) return
         configuredSeconds = clamped
+        tailSuppressedAfterManualSeek = false
         if (clamped == 0) {
             cancelActiveCrossfade()
         } else {
@@ -77,6 +90,28 @@ internal class PlaybackCrossfadeBridge(
         if (bypassed) {
             cancelActiveCrossfade()
         } else {
+            rescheduleIfEligible()
+        }
+    }
+
+    fun onEndOfTrackSleepTimerChanged(active: Boolean) {
+        if (active) {
+            if (!isCrossfadeTransitionInProgress) {
+                cancelPendingScheduleOnly()
+            }
+        } else {
+            rescheduleIfEligible()
+        }
+    }
+
+    fun onUserScrubbingChanged(scrubbing: Boolean) {
+        if (scrubbing) {
+            // Do not cancel an already-running audio blend just because the user touched the bar;
+            // only hold off promoting a pending pre-roll until they finish or cancel dragging.
+            if (!isCrossfadeTransitionInProgress) {
+                cancelPendingScheduleOnly()
+            }
+        } else if (!isCrossfadeTransitionInProgress) {
             rescheduleIfEligible()
         }
     }
@@ -93,16 +128,30 @@ internal class PlaybackCrossfadeBridge(
     }
 
     fun onTrackTransition() {
+        tailSuppressedAfterManualSeek = false
         cancelActiveCrossfade()
         rescheduleIfEligible()
     }
 
     fun onManualSeek() {
         cancelActiveCrossfade()
-        rescheduleIfEligible()
+        val sec = configuredSeconds
+        val durationMs = currentDurationMs()
+        val crossfadeMs = CrossfadeEngine.effectiveCrossfadeMs(sec, durationMs, nextDurationMs())
+        val posMs = currentPositionMs().coerceAtLeast(0L)
+        val remainingMs = (durationMs - posMs).coerceAtLeast(0L)
+        if (crossfadeMs > 0L && remainingMs <= crossfadeMs) {
+            // User intentionally sought into the track's final crossfade window (e.g. listening to
+            // the outro). Do not hijack playback immediately — let this tail finish gaplessly.
+            tailSuppressedAfterManualSeek = true
+            return
+        }
+        tailSuppressedAfterManualSeek = false
+        rescheduleIfEligible(initialDebounceMs = MANUAL_SEEK_DEBOUNCE_MS)
     }
 
     fun release() {
+        tailSuppressedAfterManualSeek = false
         cancelActiveCrossfade()
     }
 
@@ -118,7 +167,13 @@ internal class PlaybackCrossfadeBridge(
         }
     }
 
-    fun rescheduleIfEligible() {
+    private fun cancelPendingScheduleOnly() {
+        scheduleJob?.cancel()
+        scheduleJob = null
+        releasePreparedIncomingDeck()
+    }
+
+    fun rescheduleIfEligible(initialDebounceMs: Long = 0L) {
         if (isCrossfadeTransitionInProgress) return
         scheduleJob?.cancel()
         scheduleJob = null
@@ -126,6 +181,8 @@ internal class PlaybackCrossfadeBridge(
 
         val sec = configuredSeconds
         if (sec <= 0 ||
+            tailSuppressedAfterManualSeek ||
+            isUserScrubbing() ||
             isOriginalQualityBypassActive() ||
             isEndOfTrackSleepTimerActive() ||
             !isPlaying() ||
@@ -136,7 +193,7 @@ internal class PlaybackCrossfadeBridge(
         }
 
         val durationMs = currentDurationMs()
-        val crossfadeMs = CrossfadeEngine.effectiveCrossfadeMs(sec, durationMs)
+        val crossfadeMs = CrossfadeEngine.effectiveCrossfadeMs(sec, durationMs, nextDurationMs())
         if (crossfadeMs <= 0L) return
 
         val posMs = currentPositionMs().coerceAtLeast(0L)
@@ -146,9 +203,10 @@ internal class PlaybackCrossfadeBridge(
             crossfadeMs = crossfadeMs,
         ) ?: return
 
+        val effectiveDelayMs = maxOf(delayMs, initialDebounceMs)
         scheduleJob = scope.launch {
-            if (delayMs > 0L) {
-                delay(delayMs)
+            if (effectiveDelayMs > 0L) {
+                delay(effectiveDelayMs)
             }
             if (!isActive || !canStartNow()) return@launch
             executeCrossfade(crossfadeMs = crossfadeMs, expectedDurationMs = durationMs)
@@ -156,6 +214,8 @@ internal class PlaybackCrossfadeBridge(
     }
 
     private fun canStartNow(): Boolean = configuredSeconds > 0 &&
+        !tailSuppressedAfterManualSeek &&
+        !isUserScrubbing() &&
         !isOriginalQualityBypassActive() &&
         !isEndOfTrackSleepTimerActive() &&
         isPlaying() &&
@@ -179,6 +239,10 @@ internal class PlaybackCrossfadeBridge(
         var waitedMs = 0L
         try {
             while (isActive && waitedMs < MAX_PREPARE_WAIT_MS) {
+                if (incomingDeck.hasFailed() || isUserScrubbing()) {
+                    releasePreparedIncomingDeck()
+                    return
+                }
                 val curPos = currentPositionMs()
                 if (incomingDeck.isReady() && curPos >= targetTriggerPos) break
                 delay(PREPARE_POLL_MS)
@@ -189,13 +253,17 @@ internal class PlaybackCrossfadeBridge(
             throw e
         }
 
-        if (!isActive || !canStartNow() || !incomingDeck.isReady()) {
+        if (!isActive || !canStartNow() || incomingDeck.hasFailed() || !incomingDeck.isReady()) {
             releasePreparedIncomingDeck()
             return
         }
 
-        val actualFadeMs = (expectedDurationMs - currentPositionMs().coerceAtLeast(0L))
-            .coerceIn(MIN_FADE_MS, crossfadeMs)
+        val remainingMs = (expectedDurationMs - currentPositionMs().coerceAtLeast(0L)).coerceAtLeast(0L)
+        if (remainingMs < MIN_FADE_MS) {
+            releasePreparedIncomingDeck()
+            return
+        }
+        val actualFadeMs = remainingMs.coerceIn(MIN_FADE_MS, crossfadeMs)
 
         preparedIncomingDeck = null
         isCrossfadeTransitionInProgress = true
@@ -293,6 +361,7 @@ internal class PlaybackCrossfadeBridge(
         private const val PREPARE_POLL_MS = 20L
         private const val MAX_PREPARE_WAIT_MS = 2_000L
         private const val MIN_FADE_MS = 400L
+        internal const val MANUAL_SEEK_DEBOUNCE_MS = 350L
         internal const val AUDIO_TRACK_DRAIN_MARGIN_MS = 320L
     }
 }

@@ -93,6 +93,7 @@ internal fun advanceSmoothPlaybackPositionMs(
     nowElapsedMs: Long,
     durationMs: Long,
     isPlaying: Boolean,
+    isExplicitSeek: Boolean = false,
 ): Double {
     val maxDuration = durationMs.coerceAtLeast(1L).toDouble()
     val extrapolated = if (isPlaying && reportedAtElapsedMs > 0L) {
@@ -102,18 +103,21 @@ internal fun advanceSmoothPlaybackPositionMs(
         reportedPosMs
     }.toDouble().coerceIn(0.0, maxDuration)
 
-    if (!isPlaying) return extrapolated
+    if (!isPlaying || isExplicitSeek) return extrapolated
 
     val drift = extrapolated - currentPosMs
-    if (abs(drift) > HARD_RESYNC_DRIFT_MS) {
-        // Guard against backward snap in the first ~700 ms while AudioTrack / Bluetooth / FLAC warms up at 0ms.
-        val isStartupBackwardLag = drift < 0.0 && currentPosMs < STARTUP_BACKWARD_GUARD_MS && reportedPosMs <= 80L
-        if (!isStartupBackwardLag) {
-            return extrapolated
-        }
+    // During continuous playback, only hard-resync on extreme discontinuities (e.g. wake from Doze
+    // or a missed external seek). Normal AudioTrack/Bluetooth/crossfade startup priming lag
+    // (often 250-600 ms arriving ~2 s after track start) is absorbed smoothly via monotonic PLL
+    // rate trim so the playhead and elapsed-second display NEVER jump backwards.
+    if (drift > EXTREME_FORWARD_RESYNC_MS || drift < -EXTREME_BACKWARD_RESYNC_MS) {
+        return extrapolated
     }
-    // Gentle monotonic phase-lock (±8% speed trim): strictly forward, zero micro-jumps.
-    val rateCorrection = (drift / PHASE_LOCK_WINDOW_MS).coerceIn(-MAX_RATE_CORRECTION, MAX_RATE_CORRECTION)
+    val rateCorrection = if (abs(drift) <= NORMAL_JITTER_BAND_MS) {
+        (drift / NORMAL_PHASE_LOCK_WINDOW_MS).coerceIn(-MAX_NORMAL_RATE_TRIM, MAX_NORMAL_RATE_TRIM)
+    } else {
+        (drift / LARGE_DRIFT_LOCK_WINDOW_MS).coerceIn(-MAX_BACKWARD_RATE_TRIM, MAX_FORWARD_RATE_TRIM)
+    }
     val step = dtMs.coerceIn(0.0, MAX_FRAME_DELTA_MS) * (1.0 + rateCorrection)
     return (currentPosMs + step).coerceIn(0.0, maxDuration)
 }
@@ -139,17 +143,19 @@ internal fun computeInitialSmoothPositionMs(
  * Exposes `positionMsState` so Canvas draws read sub-millisecond progress without recomposing parents.
  */
 @Stable
-internal class SmoothPlaybackClock(initialPositionMs: Double) {
+internal class SmoothPlaybackClock(initialPositionMs: Double, initialSeekNonce: Long = 0L) {
     val positionMsState = mutableDoubleStateOf(initialPositionMs)
     var seekGraceUntilElapsedMs: Long = 0L
+    var lastAppliedSeekNonce: Long = initialSeekNonce
 
     fun commitSeek(targetMs: Long, graceMs: Long = SEEK_GRACE_MS) {
         positionMsState.doubleValue = targetMs.toDouble()
         seekGraceUntilElapsedMs = SystemClock.elapsedRealtime() + graceMs
     }
 
-    fun resetTo(positionMs: Double) {
+    fun resetTo(positionMs: Double, seekNonce: Long = lastAppliedSeekNonce) {
         seekGraceUntilElapsedMs = 0L
+        lastAppliedSeekNonce = seekNonce
         positionMsState.doubleValue = positionMs
     }
 }
@@ -170,12 +176,13 @@ internal fun rememberSmoothPlaybackClock(
         val snap = positionStateFlow.value
         val dur = (snap.durationMs.takeIf { it > 0L } ?: safeFallbackDuration).coerceAtLeast(1L)
         SmoothPlaybackClock(
-            computeInitialSmoothPositionMs(
+            initialPositionMs = computeInitialSmoothPositionMs(
                 positionMs = snap.positionMs,
                 positionUpdatedAtElapsedMs = snap.updatedAtElapsedMs,
                 durationMs = dur,
                 isPlaying = isPlaying,
             ),
+            initialSeekNonce = snap.seekNonce,
         )
     }
 
@@ -191,6 +198,7 @@ internal fun rememberSmoothPlaybackClock(
             positionStateFlow.collect { pos ->
                 val expectedId = latestActiveTrackIdProvider()
                 if (pos.trackId > 0L && expectedId > 0L && pos.trackId != expectedId) return@collect
+                clock.lastAppliedSeekNonce = pos.seekNonce
                 if (SystemClock.elapsedRealtime() >= clock.seekGraceUntilElapsedMs) {
                     val dur = (pos.durationMs.takeIf { it > 0L } ?: latestFallbackDuration).coerceAtLeast(1L)
                     clock.positionMsState.doubleValue = pos.positionMs.coerceIn(0L, dur).toDouble()
@@ -228,9 +236,12 @@ internal fun rememberSmoothPlaybackClock(
                             (if (isTrackMatched) pos.durationMs.takeIf { it > 0L } else null)
                                 ?: latestFallbackDuration
                             ).coerceAtLeast(1L)
-                        clock.positionMsState.doubleValue = if (!isTrackMatched ||
-                            nowElapsed < clock.seekGraceUntilElapsedMs
-                        ) {
+                        val seekNonceChanged = isTrackMatched && pos.seekNonce != clock.lastAppliedSeekNonce
+                        if (seekNonceChanged) {
+                            clock.lastAppliedSeekNonce = pos.seekNonce
+                        }
+                        val inSeekGrace = nowElapsed < clock.seekGraceUntilElapsedMs
+                        clock.positionMsState.doubleValue = if (!isTrackMatched || inSeekGrace) {
                             (clock.positionMsState.doubleValue + dtMs).coerceIn(0.0, dur.toDouble())
                         } else {
                             advanceSmoothPlaybackPositionMs(
@@ -241,6 +252,7 @@ internal fun rememberSmoothPlaybackClock(
                                 nowElapsedMs = nowElapsed,
                                 durationMs = dur,
                                 isPlaying = true,
+                                isExplicitSeek = seekNonceChanged,
                             )
                         }
                     }
@@ -375,7 +387,7 @@ fun ScrollingWaveformSeekBar(
             renderedBars = incomingBars
             renderedDuration = targetDuration
             isScrubbing = false
-            clock.resetTo(initialPosMs)
+            clock.resetTo(initialPosMs, seekNonce = snap.seekNonce)
             barMorph.snapTo(0f)
             barMorph.animateTo(
                 targetValue = 1f,
@@ -800,9 +812,13 @@ private const val MORPH_SLOT_RADIUS = 80
 private const val MORPH_SLOT_COUNT = MORPH_SLOT_RADIUS * 2 + 1
 private const val BAR_MORPH_DURATION_MS = 760
 private val WaveformMorphEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
-private const val HARD_RESYNC_DRIFT_MS = 350.0
-private const val STARTUP_BACKWARD_GUARD_MS = 700.0
-private const val PHASE_LOCK_WINDOW_MS = 400.0
-private const val MAX_RATE_CORRECTION = 0.08
+private const val EXTREME_FORWARD_RESYNC_MS = 2_500.0
+private const val EXTREME_BACKWARD_RESYNC_MS = 3_000.0
+private const val NORMAL_JITTER_BAND_MS = 120.0
+private const val NORMAL_PHASE_LOCK_WINDOW_MS = 400.0
+private const val MAX_NORMAL_RATE_TRIM = 0.08
+private const val LARGE_DRIFT_LOCK_WINDOW_MS = 600.0
+private const val MAX_BACKWARD_RATE_TRIM = 0.40
+private const val MAX_FORWARD_RATE_TRIM = 0.25
 private const val MAX_FRAME_DELTA_MS = 100.0
 private const val SEEK_GRACE_MS = 450L

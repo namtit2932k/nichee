@@ -1,5 +1,6 @@
 package com.namnh.nichee.playback
 
+import androidx.media3.common.Player
 import com.namnh.nichee.core.ui.selectDisplayedIndices
 import com.namnh.nichee.domain.CrossfadeEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,6 +34,10 @@ class CrossfadeEngineAndBridgeTest {
 
         // Normal 3-minute track uses full requested duration
         assertEquals(6_000L, CrossfadeEngine.effectiveCrossfadeMs(6, 180_000L))
+
+        // Short incoming interlude (< 6s) bypasses crossfade; 12s incoming track caps to 1/3 (4s)
+        assertEquals(0L, CrossfadeEngine.effectiveCrossfadeMs(6, 180_000L, nextTrackDurationMs = 5_000L))
+        assertEquals(4_000L, CrossfadeEngine.effectiveCrossfadeMs(6, 180_000L, nextTrackDurationMs = 12_000L))
     }
 
     @Test
@@ -290,6 +295,202 @@ class CrossfadeEngineAndBridgeTest {
     }
 
     @Test
+    fun `manual seek into final crossfade window suppresses tail hijack, and seeking earlier re-arms`() = runTest {
+        var posMs = 10_000L
+        val durationMs = 20_000L
+        val preparedDecks = mutableListOf<FakeIncomingDeck>()
+        val promotedDecks = mutableListOf<FakeOutgoingDeck>()
+
+        val bridge = PlaybackCrossfadeBridge(
+            scope = this,
+            nowElapsedMs = { testScheduler.currentTime },
+            isOriginalQualityBypassActive = { false },
+            isEndOfTrackSleepTimerActive = { false },
+            isPlaying = { true },
+            isPlayWhenReady = { true },
+            hasNextTrack = { true },
+            isRepeatOne = { false },
+            currentPositionMs = { posMs },
+            currentDurationMs = { durationMs },
+            prepareIncomingDeck = { FakeIncomingDeck(ready = true).also { preparedDecks.add(it) } },
+            promoteIncomingDeck = { _, _ -> FakeOutgoingDeck().also { promotedDecks.add(it) } },
+            onResetIncomingRamp = {},
+        )
+
+        bridge.updateConfiguredSeconds(4)
+        // User manually seeks into the final 4s window (17s / 20s): must NOT immediately jump to Track B
+        posMs = 17_000L
+        bridge.onManualSeek()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        assertTrue("Seek into tail must not hijack track into crossfade", preparedDecks.isEmpty())
+        assertTrue(promotedDecks.isEmpty())
+
+        // User seeks back before the crossfade window (10s / 20s): crossfade re-arms cleanly
+        posMs = 10_000L
+        bridge.onManualSeek()
+        advanceTimeBy(5_000L)
+        posMs = 16_100L
+        advanceTimeBy(500L)
+        runCurrent()
+        assertEquals(1, preparedDecks.size)
+        assertEquals(1, promotedDecks.size)
+
+        bridge.release()
+    }
+
+    @Test
+    fun `live user scrubbing near trigger holds off crossfade promotion until finger lifts`() = runTest {
+        var scrubbing = false
+        val durationMs = 20_000L
+        val preparedDecks = mutableListOf<FakeIncomingDeck>()
+        val promotedDecks = mutableListOf<FakeOutgoingDeck>()
+
+        val bridge = PlaybackCrossfadeBridge(
+            scope = this,
+            nowElapsedMs = { testScheduler.currentTime },
+            isOriginalQualityBypassActive = { false },
+            isEndOfTrackSleepTimerActive = { false },
+            isPlaying = { true },
+            isPlayWhenReady = { true },
+            hasNextTrack = { true },
+            isRepeatOne = { false },
+            currentPositionMs = { testScheduler.currentTime },
+            currentDurationMs = { durationMs },
+            isUserScrubbing = { scrubbing },
+            prepareIncomingDeck = { FakeIncomingDeck(ready = true).also { preparedDecks.add(it) } },
+            promoteIncomingDeck = { _, _ -> FakeOutgoingDeck().also { promotedDecks.add(it) } },
+            onResetIncomingRamp = {},
+        )
+
+        bridge.updateConfiguredSeconds(4)
+        advanceTimeBy(15_200L)
+        runCurrent()
+        assertEquals(1, preparedDecks.size)
+        assertTrue(promotedDecks.isEmpty())
+
+        // User starts dragging seekbar right before the 16s trigger -> pending pre-roll cancelled, never hijacks
+        scrubbing = true
+        bridge.onUserScrubbingChanged(true)
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertTrue(preparedDecks.single().released)
+        assertTrue("Crossfade must never promote while user is actively dragging", promotedDecks.isEmpty())
+
+        // User cancels drag -> crossfade resumes cleanly
+        scrubbing = false
+        bridge.onUserScrubbingChanged(false)
+        advanceTimeBy(500L)
+        runCurrent()
+        assertEquals(1, promotedDecks.size)
+
+        bridge.release()
+    }
+
+    @Test
+    fun `manual seek mid-crossfade immediately aborts outgoing deck and resets incoming ramp`() = runTest {
+        var resetCalls = 0
+        val outgoingDecks = mutableListOf<FakeOutgoingDeck>()
+
+        val bridge = PlaybackCrossfadeBridge(
+            scope = this,
+            nowElapsedMs = { testScheduler.currentTime },
+            isOriginalQualityBypassActive = { false },
+            isEndOfTrackSleepTimerActive = { false },
+            isPlaying = { true },
+            isPlayWhenReady = { true },
+            hasNextTrack = { true },
+            isRepeatOne = { false },
+            currentPositionMs = { testScheduler.currentTime },
+            currentDurationMs = { 20_000L },
+            prepareIncomingDeck = { FakeIncomingDeck(ready = true) },
+            promoteIncomingDeck = { _, _ -> FakeOutgoingDeck().also { outgoingDecks.add(it) } },
+            onResetIncomingRamp = { resetCalls++ },
+        )
+
+        bridge.updateConfiguredSeconds(4)
+        advanceTimeBy(17_000L)
+        runCurrent()
+        assertEquals(1, outgoingDecks.size)
+        assertFalse(outgoingDecks.single().released)
+
+        bridge.onManualSeek()
+        runCurrent()
+        assertTrue(outgoingDecks.single().released)
+        assertTrue(outgoingDecks.single().abortedEarly)
+        assertTrue(resetCalls >= 1)
+
+        bridge.release()
+    }
+
+    @Test
+    fun `failed incoming deck aborts pre-roll immediately without waiting full timeout`() = runTest {
+        val failedDeck = FakeIncomingDeck(ready = false, failed = true)
+        var promoteCount = 0
+
+        val bridge = PlaybackCrossfadeBridge(
+            scope = this,
+            nowElapsedMs = { testScheduler.currentTime },
+            isOriginalQualityBypassActive = { false },
+            isEndOfTrackSleepTimerActive = { false },
+            isPlaying = { true },
+            isPlayWhenReady = { true },
+            hasNextTrack = { true },
+            isRepeatOne = { false },
+            currentPositionMs = { testScheduler.currentTime },
+            currentDurationMs = { 20_000L },
+            prepareIncomingDeck = { failedDeck },
+            promoteIncomingDeck = { _, _ ->
+                promoteCount++
+                FakeOutgoingDeck()
+            },
+            onResetIncomingRamp = {},
+        )
+
+        bridge.updateConfiguredSeconds(4)
+        advanceTimeBy(15_000L)
+        runCurrent()
+        assertTrue("Failed incoming deck must release immediately", failedDeck.released)
+        assertEquals(0, promoteCount)
+
+        bridge.release()
+    }
+
+    @Test
+    fun `outgoing deck focus watcher ignores END_OF_MEDIA_ITEM and only pauses live track on focus loss or noisy`() {
+        assertFalse(
+            PlaybackService.shouldForwardOutgoingPauseToActivePlayer(
+                playWhenReady = false,
+                reason = Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM,
+            ),
+        )
+        assertFalse(
+            PlaybackService.shouldForwardOutgoingPauseToActivePlayer(
+                playWhenReady = false,
+                reason = Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
+            ),
+        )
+        assertTrue(
+            PlaybackService.shouldForwardOutgoingPauseToActivePlayer(
+                playWhenReady = false,
+                reason = Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+            ),
+        )
+        assertTrue(
+            PlaybackService.shouldForwardOutgoingPauseToActivePlayer(
+                playWhenReady = false,
+                reason = Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
+            ),
+        )
+        assertFalse(
+            PlaybackService.shouldForwardOutgoingPauseToActivePlayer(
+                playWhenReady = true,
+                reason = Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+            ),
+        )
+    }
+
+    @Test
     fun `selectDisplayedIndices keeps landscape A-Z scroller bounded with first and last letters`() {
         val compact = selectDisplayedIndices(totalCount = 27, maxSlots = 12)
         assertEquals(12, compact.size)
@@ -302,9 +503,11 @@ class CrossfadeEngineAndBridgeTest {
         assertEquals((0..26).toList(), portrait)
     }
 
-    private class FakeIncomingDeck(private val ready: Boolean) : IncomingCrossfadeDeckHandle {
+    private class FakeIncomingDeck(private val ready: Boolean, private val failed: Boolean = false) :
+        IncomingCrossfadeDeckHandle {
         var released = false
         override fun isReady(): Boolean = ready
+        override fun hasFailed(): Boolean = failed
         override fun release() {
             released = true
         }

@@ -62,6 +62,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -202,6 +203,7 @@ fun NowPlayingScreen(
     isFavorite: Boolean = false,
     onToggleFavorite: (Track) -> Unit = {},
     dynamicAmbientColorEnabled: Boolean = true,
+    onScrubbingChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val track = playbackState.currentTrack ?: return
@@ -210,6 +212,13 @@ fun NowPlayingScreen(
     var showLyrics by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
     var isScrubbingWaveform by remember { mutableStateOf(false) }
+    val latestOnScrubbingChanged by rememberUpdatedState(onScrubbingChanged)
+    LaunchedEffect(isScrubbingWaveform) {
+        latestOnScrubbingChanged(isScrubbingWaveform)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnScrubbingChanged(false) }
+    }
     val scrubDimState = animateFloatAsState(
         targetValue = if (isScrubbingWaveform) 1f else 0f,
         animationSpec = tween(
@@ -882,6 +891,7 @@ private fun CoverArtCarousel(
     )
     var userInitiatedSwipe by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
+    var pendingSyncAfterDrag by remember { mutableStateOf(false) }
     var lastSyncedTrackId by remember { mutableLongStateOf(fallbackTrack.id) }
 
     // Track real finger drag gestures so programmatic Next/Prev animations NEVER echo back onSelectIndex.
@@ -906,18 +916,19 @@ private fun CoverArtCarousel(
     }
 
     // Sync external track changes (Next/Prev buttons or auto-advance) with a calm decelerating glide.
-    // Jump immediately when skipping > 1 page (Shuffle/Queue jump) or when track stayed identical,
-    // and defer until an active finger drag releases so releasing never snaps back to the old track.
-    LaunchedEffect(safeIndex, pages.size, fallbackTrack.id, isDragging) {
+    // Deliberately omits `isDragging` from keys so lifting a finger during a user swipe NEVER
+    // cancels `userInitiatedSwipe` or snaps the cover back to the previous page.
+    LaunchedEffect(safeIndex, pages.size, fallbackTrack.id) {
         val trackChanged = fallbackTrack.id != lastSyncedTrackId
         if (trackChanged) {
             lastSyncedTrackId = fallbackTrack.id
-            if (isDragging) {
-                userInitiatedSwipe = false
-                return@LaunchedEffect
-            }
         }
-        if (isDragging) return@LaunchedEffect
+        if (isDragging) {
+            pendingSyncAfterDrag = true
+            userInitiatedSwipe = false
+            return@LaunchedEffect
+        }
+        pendingSyncAfterDrag = false
         userInitiatedSwipe = false
         val alreadyGlidingToTarget = pagerState.isScrollInProgress && pagerState.targetPage == safeIndex
         if (!alreadyGlidingToTarget && pagerState.currentPage != safeIndex) {
@@ -929,6 +940,16 @@ private fun CoverArtCarousel(
                     page = safeIndex,
                     animationSpec = NicheeMotion.CoverGlideSpec,
                 )
+            }
+        }
+    }
+
+    // Only if an external track change happened WHILE the user held their finger down, sync cleanly on release.
+    LaunchedEffect(isDragging) {
+        if (!isDragging && pendingSyncAfterDrag) {
+            pendingSyncAfterDrag = false
+            if (pagerState.currentPage != latestSafeIndex && latestSafeIndex in 0 until latestPageCount) {
+                pagerState.scrollToPage(latestSafeIndex)
             }
         }
     }

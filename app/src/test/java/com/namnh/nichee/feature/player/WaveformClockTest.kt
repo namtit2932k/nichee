@@ -42,6 +42,7 @@ class WaveformClockTest {
             nowElapsedMs = 5_020L,
             durationMs = 180_000L,
             isPlaying = true,
+            isExplicitSeek = true,
         )
         assertEquals(65_020.0, next, 0.01)
     }
@@ -61,23 +62,38 @@ class WaveformClockTest {
     }
 
     @Test
-    fun startupWarmupLagNearZeroDoesNotSnapPlayheadBackward() {
-        // Track just started: visual clock glided to 420ms while AudioTrack still reports 0ms
-        val next = advanceSmoothPlaybackPositionMs(
-            currentPosMs = 420.0,
-            dtMs = 8.333,
-            reportedPosMs = 0L,
-            reportedAtElapsedMs = 1_000L,
-            nowElapsedMs = 1_000L,
-            durationMs = 180_000L,
-            isPlaying = true,
-        )
-        assertTrue("Startup warm-up lag must not snap backward to 0ms: got $next", next > 420.0)
+    fun crossfadeAudioTrackPrimingLagAtTwoSecondsNeverSnapsBackward() {
+        // Reproduces exact crossfade startup lag: visual clock at 2.125s while AudioTrack's first
+        // calibrated report arrives 425ms behind (1.700s). Must keep moving strictly forward and
+        // smoothly phase-lock instead of flipping "0:02" back to "0:01".
+        var pos = 2_125.0
+        val frameDeltaMs = 8.333
+        val audioOffsetMs = -425.0
+
+        for (frame in 1..300) {
+            val wallElapsedMs = (frame * frameDeltaMs).toLong()
+            val realAudioPosMs = (2_125.0 + audioOffsetMs + wallElapsedMs).toLong()
+            val next = advanceSmoothPlaybackPositionMs(
+                currentPosMs = pos,
+                dtMs = frameDeltaMs,
+                reportedPosMs = realAudioPosMs,
+                reportedAtElapsedMs = 10_000L + wallElapsedMs,
+                nowElapsedMs = 10_000L + wallElapsedMs,
+                durationMs = 180_000L,
+                isPlaying = true,
+                isExplicitSeek = false,
+            )
+            assertTrue("Clock must never jump backward on AudioTrack lag: prev=$pos next=$next", next > pos)
+            pos = next
+        }
+        // After ~2.5s of smooth monotonic trim, visual clock should be tightly phase-locked (< 20ms error)
+        val finalRealAudio = 2_125.0 + audioOffsetMs + (300 * frameDeltaMs)
+        val finalDiff = kotlin.math.abs(pos - finalRealAudio)
+        assertTrue("Expected smooth convergence within 20ms, got diff=$finalDiff", finalDiff < 20.0)
     }
 
     @Test
-    fun genuineSeekToZeroAfterStartupGuardStillSnapsImmediately() {
-        // Past the 700ms startup guard, an explicit seek to 0ms snaps immediately
+    fun explicitSeekToZeroSnapsImmediately() {
         val next = advanceSmoothPlaybackPositionMs(
             currentPosMs = 2_500.0,
             dtMs = 8.333,
@@ -86,6 +102,7 @@ class WaveformClockTest {
             nowElapsedMs = 5_000L,
             durationMs = 180_000L,
             isPlaying = true,
+            isExplicitSeek = true,
         )
         assertEquals(0.0, next, 0.01)
     }

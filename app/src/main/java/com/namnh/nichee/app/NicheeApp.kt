@@ -562,6 +562,7 @@ private fun NicheeMainContent(
                 isFavorite = currentTrackKey.isNotEmpty() && currentTrackKey in favoriteKeys,
                 onToggleFavorite = { track -> browserViewModel.toggleFavorite(track.stableKey) },
                 dynamicAmbientColorEnabled = dynamicAmbientEnabled,
+                onScrubbingChanged = { scrubbing -> container.userScrubbingFlow.value = scrubbing },
             )
         }
     }

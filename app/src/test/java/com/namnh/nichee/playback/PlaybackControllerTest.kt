@@ -290,6 +290,18 @@ class PlaybackControllerTest {
         assertEquals(0L, controller.positionState.value.positionMs)
     }
 
+    @Test
+    fun `seekTo increments seekNonce so waveform clock distinguishes explicit seeks from AudioTrack lag`() {
+        val fake = FakePlaybackTransport()
+        val controller = newController { fake }
+        controller.playQueue(listOf(fakeTrack(1L)), startIndex = 0, shuffle = false)
+
+        val initialNonce = controller.positionState.value.seekNonce
+        controller.seekTo(45_000L)
+        assertEquals(45_000L, controller.positionState.value.positionMs)
+        assertTrue(controller.positionState.value.seekNonce > initialNonce)
+    }
+
     private fun newController(connector: suspend () -> PlaybackTransport): PlaybackController = PlaybackController(
         transportConnector = connector,
         mainDispatcher = Dispatchers.Unconfined,

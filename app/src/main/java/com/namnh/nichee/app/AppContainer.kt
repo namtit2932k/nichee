@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Manual dependency container for the application.
@@ -37,6 +38,8 @@ class AppContainer(
     val equalizerSinkController: EqualizerSinkController = EqualizerSinkController()
 
     val sleepTimerController: SleepTimerController = SleepTimerController()
+
+    val userScrubbingFlow: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
     val database: NicheeDatabase by lazy { NicheeDatabase.create(context) }
 
