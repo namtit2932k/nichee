@@ -3,6 +3,7 @@ package com.namnh.nichee.app
 import android.content.Context
 import com.namnh.nichee.data.db.NicheeDatabase
 import com.namnh.nichee.data.library.BackupRestoreRepository
+import com.namnh.nichee.data.library.FavoritesRepository
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.library.PlayHistoryRepository
@@ -79,6 +80,14 @@ class AppContainer(
             repoScope = appScope,
             ioDispatcher = ioDispatcher,
             defaultDispatcher = defaultDispatcher,
+        )
+    }
+
+    val favoritesRepository: FavoritesRepository by lazy {
+        FavoritesRepository(
+            favoriteDao = database.favoriteDao(),
+            repoScope = appScope,
+            ioDispatcher = ioDispatcher,
         )
     }
 

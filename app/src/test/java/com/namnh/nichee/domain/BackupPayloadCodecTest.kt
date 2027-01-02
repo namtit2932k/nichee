@@ -1,5 +1,6 @@
 package com.namnh.nichee.domain
 
+import com.namnh.nichee.data.db.FavoriteTrackEntity
 import com.namnh.nichee.data.db.FolderAliasEntity
 import com.namnh.nichee.data.db.PlayHistoryEntity
 import com.namnh.nichee.data.db.TrackOverrideEntity
@@ -98,6 +99,16 @@ class BackupPayloadCodecTest {
                     totalPlayedMs = 2_800_000L,
                 ),
             ),
+            favorites = listOf(
+                FavoriteTrackEntity(
+                    stableKey = "music/ost/album.flac#cue:02",
+                    addedAtMs = 1_766_160_000_000L,
+                ),
+                FavoriteTrackEntity(
+                    stableKey = "vol:1234-5678://music/prog/01.flac",
+                    addedAtMs = 1_766_170_000_000L,
+                ),
+            ),
         )
 
         val encoded = BackupPayloadCodec.encode(original)
@@ -124,6 +135,8 @@ class BackupPayloadCodecTest {
         assertEquals(original.trackOverrides, decoded.trackOverrides)
         assertEquals(original.playlists, decoded.playlists)
         assertEquals(original.playHistory, decoded.playHistory)
+        assertEquals(original.favorites, decoded.favorites)
+        assertEquals(2, decoded.summarize().favoriteCount)
     }
 
     @Test
@@ -163,6 +176,7 @@ class BackupPayloadCodecTest {
         assertEquals(mapOf(LibrarySortScope.ALBUMS to LibrarySortMode.YEAR_ASC), decoded.settings.sortModesByScope)
         assertEquals(1, decoded.playlists.size)
         assertEquals("music/a.flac", decoded.playlists.single().tracks.single().stableKey)
+        assertTrue("Older v1 backups without favorites field must decode to empty list", decoded.favorites.isEmpty())
     }
 
     @Test

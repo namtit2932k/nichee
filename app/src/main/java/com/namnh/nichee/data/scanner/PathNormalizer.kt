@@ -4,23 +4,70 @@ import java.util.Locale
 
 object PathNormalizer {
 
+    const val PRIMARY_VOLUME_NAME: String = "external_primary"
+
+    /**
+     * Normalizes a MediaStore storage volume identifier so primary shared storage collapses to `""`
+     * (preserving 100% backward-compatible [stableKey]s for existing internal-storage libraries)
+     * while removable volumes (e.g. external SD cards like `1234-5678`) keep a lowercase volume ID.
+     */
+    fun normalizeVolumeName(rawVolume: String?): String {
+        val cleaned = rawVolume?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (cleaned.isEmpty() ||
+            cleaned == PRIMARY_VOLUME_NAME ||
+            cleaned == "primary" ||
+            cleaned == "internal" ||
+            cleaned == "emulated" ||
+            cleaned == "self"
+        ) {
+            return ""
+        }
+        return cleaned.replace('\\', '/').trim('/')
+    }
+
+    /**
+     * Extracts the normalized storage volume ID from a legacy MediaStore `DATA` path (API 24-28).
+     * Returns `""` for primary internal storage (`/storage/emulated/0/...`, `/sdcard/...`) and
+     * the lowercase volume UUID (e.g. `abcd-1234`) for removable SD cards (`/storage/ABCD-1234/...`).
+     */
+    fun extractLegacyVolumeId(rawDataPath: String?): String {
+        if (rawDataPath.isNullOrBlank()) return ""
+        val cleaned = rawDataPath.replace('\\', '/')
+        for (prefix in STORAGE_PREFIXES) {
+            if (cleaned.startsWith(prefix, ignoreCase = true)) {
+                return ""
+            }
+        }
+        val match = EXTERNAL_SD_VOLUME_REGEX.find(cleaned) ?: return ""
+        return normalizeVolumeName(match.groupValues.getOrNull(1))
+    }
+
     /**
      * Builds a deterministic, filesystem-stable track identity key independent of volatile MediaStore IDs.
      * Deliberately excludes file size so external tag or cover-art edits never orphan user overrides,
-     * cached lyrics, playlists, or history.
+     * cached lyrics, playlists, favorites, or history.
+     *
+     * Primary shared storage keeps the bare `folder/file` key for full backward compatibility;
+     * non-primary removable volumes are scoped with `vol:<id>://` to avoid SD-card collisions (S-03).
      */
-    fun buildTrackStableKey(relativeFolderPath: String, fileName: String): String {
+    fun buildTrackStableKey(relativeFolderPath: String, fileName: String, volumeName: String = ""): String {
         val normFolder = normalizeRelativePath(relativeFolderPath)
         val cleanFile = fileName.trim().replace('\\', '/').trim('/')
-        val combined = if (normFolder.isEmpty()) cleanFile else "$normFolder/$cleanFile"
-        return combined.lowercase(Locale.ROOT)
+        val combined = (if (normFolder.isEmpty()) cleanFile else "$normFolder/$cleanFile").lowercase(Locale.ROOT)
+        val normVolume = normalizeVolumeName(volumeName)
+        return if (normVolume.isEmpty()) combined else "vol:$normVolume://$combined"
     }
 
     /**
      * Builds a deterministic stable key for a virtual track sliced from a single-file album via CUE.
      */
-    fun buildCueTrackStableKey(relativeFolderPath: String, fileName: String, cueTrackNumber: Int): String {
-        val base = buildTrackStableKey(relativeFolderPath, fileName)
+    fun buildCueTrackStableKey(
+        relativeFolderPath: String,
+        fileName: String,
+        cueTrackNumber: Int,
+        volumeName: String = "",
+    ): String {
+        val base = buildTrackStableKey(relativeFolderPath, fileName, volumeName)
         val safeNum = cueTrackNumber.coerceIn(1, 999)
         return "$base#cue:%02d".format(Locale.ROOT, safeNum)
     }
@@ -46,7 +93,8 @@ object PathNormalizer {
         "/mnt/sdcard/",
     )
 
-    private val EXTERNAL_SD_REGEX = Regex("^/storage/[^/]+/")
+    private val EXTERNAL_SD_REGEX = Regex("^/storage/[^/]+/", RegexOption.IGNORE_CASE)
+    private val EXTERNAL_SD_VOLUME_REGEX = Regex("^/storage/([^/]+)/", RegexOption.IGNORE_CASE)
 
     /**
      * Normalizes a relative directory path from MediaStore RELATIVE_PATH (API 29+).

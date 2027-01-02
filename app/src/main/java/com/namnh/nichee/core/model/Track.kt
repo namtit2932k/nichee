@@ -32,6 +32,7 @@ data class Track(
     val sourceMediaId: Long = 0L,
     val clipStartMs: Long = 0L,
     val clipEndMs: Long = 0L,
+    val volumeName: String = "",
 ) {
     val effectiveArtist: String
         get() = albumArtist.ifBlank { artist }

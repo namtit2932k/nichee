@@ -273,6 +273,16 @@ class CueSheetParserAndVirtualTrackTest {
         assertEquals(-8.2f, v1.replayGainTrackDb!!, 1e-3f)
         assertEquals(0.95f, v2.replayGainAlbumPeak!!, 1e-3f)
 
+        // Verify external SD card volumeName propagates onto virtual CUE stableKeys (S-03)
+        val sdBase = base.copy(
+            volumeName = "1234-5678",
+            stableKey = PathNormalizer.buildTrackStableKey(base.relativeFolderPath, base.fileName, "1234-5678"),
+        )
+        val sdVirtuals = MediaStoreScanner.expandCueVirtualTracks(sdBase, cue)
+        assertEquals("1234-5678", sdVirtuals[0].volumeName)
+        assertEquals("vol:1234-5678://music/jazz/live/livealbum.flac#cue:01", sdVirtuals[0].stableKey)
+        assertEquals("vol:1234-5678://music/jazz/live/livealbum.flac#cue:02", sdVirtuals[1].stableKey)
+
         // Ensure Room schema v7 is exported cleanly with the 3 new columns
         val schema7 = File("schemas/com.namnh.nichee.data.db.NicheeDatabase/7.json")
         if (schema7.exists()) {

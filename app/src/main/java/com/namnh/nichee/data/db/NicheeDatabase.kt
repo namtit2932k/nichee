@@ -17,8 +17,9 @@ import com.namnh.nichee.data.scanner.PathNormalizer
         PlaylistEntity::class,
         PlaylistTrackEntity::class,
         PlayHistoryEntity::class,
+        FavoriteTrackEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class NicheeDatabase : RoomDatabase() {
@@ -27,6 +28,7 @@ abstract class NicheeDatabase : RoomDatabase() {
     abstract fun metadataOverrideDao(): MetadataOverrideDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun playHistoryDao(): PlayHistoryDao
+    abstract fun favoriteDao(): FavoriteDao
 
     companion object {
         private const val DATABASE_NAME = "nichee_library.db"
@@ -327,6 +329,26 @@ abstract class NicheeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tracks ADD COLUMN volumeName TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS favorite_tracks (
+                        stableKey TEXT NOT NULL PRIMARY KEY,
+                        addedAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS index_favorite_tracks_addedAtMs
+                    ON favorite_tracks(addedAtMs)
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun create(context: Context): NicheeDatabase = Room.databaseBuilder(
             context.applicationContext,
             NicheeDatabase::class.java,
@@ -340,6 +362,7 @@ abstract class NicheeDatabase : RoomDatabase() {
                 MIGRATION_5_6,
                 MIGRATION_6_7,
                 MIGRATION_7_8,
+                MIGRATION_8_9,
             )
             .build()
     }

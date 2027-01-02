@@ -6,7 +6,13 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
-data class TrackCacheSnapshot(val id: Long, val sourceMediaId: Long, val dateModifiedSec: Long, val sizeBytes: Long)
+data class TrackCacheSnapshot(
+    val id: Long,
+    val sourceMediaId: Long,
+    val dateModifiedSec: Long,
+    val sizeBytes: Long,
+    val volumeName: String = "",
+)
 
 data class TrackIdAndStableKey(val id: Long, val stableKey: String)
 
@@ -15,7 +21,7 @@ interface TrackDao {
     @Query("SELECT * FROM tracks ORDER BY relativeFolderPath ASC, discNumber ASC, trackNumber ASC, fileName ASC")
     fun observeAll(): Flow<List<TrackEntity>>
 
-    @Query("SELECT id, sourceMediaId, dateModifiedSec, sizeBytes FROM tracks")
+    @Query("SELECT id, sourceMediaId, dateModifiedSec, sizeBytes, volumeName FROM tracks")
     suspend fun getAllCacheSnapshots(): List<TrackCacheSnapshot>
 
     @Query("SELECT stableKey FROM tracks WHERE id = :id LIMIT 1")

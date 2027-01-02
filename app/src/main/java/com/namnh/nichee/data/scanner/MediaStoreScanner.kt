@@ -77,7 +77,7 @@ class MediaStoreScanner(
                 seenMediaIds.add(item.id)
                 val matchingCue = findMatchingSidecarCue(
                     item = item,
-                    folderCues = sidecarCuesByFolder[item.relativeFolderPath].orEmpty(),
+                    folderCues = sidecarCuesByFolder[item.volumeName to item.relativeFolderPath].orEmpty(),
                     cueTextCache = cueTextCache,
                 )
                 val effectiveModSec = maxOf(item.dateModifiedSec, matchingCue?.dateModifiedSec ?: 0L)
@@ -85,7 +85,11 @@ class MediaStoreScanner(
                 val hasVirtualRows = cachedRows.any { it.sourceMediaId > 0L }
                 val isUnchanged = !forceMetadataRefresh &&
                     cachedRows.isNotEmpty() &&
-                    cachedRows.all { it.dateModifiedSec == effectiveModSec && it.sizeBytes == item.sizeBytes } &&
+                    cachedRows.all {
+                        it.dateModifiedSec == effectiveModSec &&
+                            it.sizeBytes == item.sizeBytes &&
+                            it.volumeName == item.volumeName
+                    } &&
                     (matchingCue != null) == hasVirtualRows
                 if (!isUnchanged) {
                     changedItems.add(item to matchingCue)
@@ -160,8 +164,8 @@ class MediaStoreScanner(
         }
     }
 
-    private fun querySidecarCueFiles(): Map<String, List<SidecarCueFile>> {
-        val result = HashMap<String, MutableList<SidecarCueFile>>()
+    private fun querySidecarCueFiles(): Map<Pair<String, String>, List<SidecarCueFile>> {
+        val result = HashMap<Pair<String, String>, MutableList<SidecarCueFile>>()
         val filesUri = MediaStore.Files.getContentUri("external")
         val projection = buildList {
             add(MediaStore.Files.FileColumns._ID)
@@ -169,6 +173,7 @@ class MediaStoreScanner(
             add(MediaStore.Files.FileColumns.DATE_MODIFIED)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 add(MediaStore.Files.FileColumns.RELATIVE_PATH)
+                add(MediaStore.Files.FileColumns.VOLUME_NAME)
             } else {
                 @Suppress("DEPRECATION")
                 add(MediaStore.Files.FileColumns.DATA)
@@ -194,6 +199,11 @@ class MediaStoreScanner(
                 } else {
                     -1
                 }
+                val volIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Files.FileColumns.VOLUME_NAME)
+                } else {
+                    -1
+                }
 
                 @Suppress("DEPRECATION")
                 val dataIdx = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -206,17 +216,25 @@ class MediaStoreScanner(
                     val id = cursor.getLong(idIdx)
                     val displayName = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
                     val modSec = if (modIdx >= 0) cursor.getLong(modIdx).coerceAtLeast(0L) else 0L
-                    val (folderPath, resolvedName) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val volumeName: String
+                    val folderPath: String
+                    val resolvedName: String
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         val rel = if (relIdx >= 0) cursor.getString(relIdx) else null
-                        PathNormalizer.normalizeRelativePath(rel) to displayName
+                        val vol = if (volIdx >= 0) cursor.getString(volIdx) else null
+                        volumeName = PathNormalizer.normalizeVolumeName(vol)
+                        folderPath = PathNormalizer.normalizeRelativePath(rel)
+                        resolvedName = displayName
                     } else {
                         val raw = if (dataIdx >= 0) cursor.getString(dataIdx) else null
                         val (dir, nameFromData) = PathNormalizer.parseLegacyFilePath(raw)
-                        dir to displayName.ifBlank { nameFromData }
+                        volumeName = PathNormalizer.extractLegacyVolumeId(raw)
+                        folderPath = dir
+                        resolvedName = displayName.ifBlank { nameFromData }
                     }
                     if (!resolvedName.endsWith(".cue", ignoreCase = true)) continue
                     val uri = ContentUris.withAppendedId(filesUri, id)
-                    result.getOrPut(folderPath) { ArrayList(1) }.add(
+                    result.getOrPut(volumeName to folderPath) { ArrayList(1) }.add(
                         SidecarCueFile(
                             id = id,
                             uri = uri,
@@ -293,6 +311,7 @@ class MediaStoreScanner(
             add(MediaStore.Audio.Media.MIME_TYPE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 add(MediaStore.Audio.Media.RELATIVE_PATH)
+                add(MediaStore.Audio.Media.VOLUME_NAME)
             } else {
                 @Suppress("DEPRECATION")
                 add(MediaStore.Audio.Media.DATA)
@@ -332,6 +351,11 @@ class MediaStoreScanner(
             } else {
                 -1
             }
+            val volumeIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.VOLUME_NAME)
+            } else {
+                -1
+            }
 
             @Suppress("DEPRECATION")
             val dataIdx = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -365,13 +389,21 @@ class MediaStoreScanner(
                 val mimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx).orEmpty() else ""
                 val displayName = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
 
-                val (folderPath, resolvedName) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val volumeName: String
+                val folderPath: String
+                val resolvedName: String
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val rel = if (relPathIdx >= 0) cursor.getString(relPathIdx) else null
-                    PathNormalizer.normalizeRelativePath(rel) to displayName
+                    val vol = if (volumeIdx >= 0) cursor.getString(volumeIdx) else null
+                    volumeName = PathNormalizer.normalizeVolumeName(vol)
+                    folderPath = PathNormalizer.normalizeRelativePath(rel)
+                    resolvedName = displayName
                 } else {
                     val rawPath = if (dataIdx >= 0) cursor.getString(dataIdx) else null
                     val (dir, nameFromData) = PathNormalizer.parseLegacyFilePath(rawPath)
-                    dir to displayName.ifBlank { nameFromData }
+                    volumeName = PathNormalizer.extractLegacyVolumeId(rawPath)
+                    folderPath = dir
+                    resolvedName = displayName.ifBlank { nameFromData }
                 }
 
                 if (!PathNormalizer.isSupportedAudioFile(resolvedName, mimeType)) continue
@@ -403,6 +435,7 @@ class MediaStoreScanner(
                         fileName = resolvedName,
                         mimeType = mimeType,
                         bitrateKbps = if (bitrateIdx >= 0) (cursor.getInt(bitrateIdx) / 1000).coerceAtLeast(0) else 0,
+                        volumeName = volumeName,
                     ),
                 )
             }
@@ -457,6 +490,12 @@ class MediaStoreScanner(
             replayGainAlbumDb = tech.replayGainAlbumDb,
             replayGainTrackPeak = tech.replayGainTrackPeak,
             replayGainAlbumPeak = tech.replayGainAlbumPeak,
+            volumeName = item.volumeName,
+            stableKey = PathNormalizer.buildTrackStableKey(
+                relativeFolderPath = item.relativeFolderPath,
+                fileName = item.fileName,
+                volumeName = item.volumeName,
+            ),
         )
 
         val resolvedCue = resolveCueSheet(
@@ -500,6 +539,7 @@ class MediaStoreScanner(
         val fileName: String,
         val mimeType: String,
         val bitrateKbps: Int,
+        val volumeName: String,
     )
 
     companion object {
@@ -588,6 +628,7 @@ class MediaStoreScanner(
                         relativeFolderPath = base.relativeFolderPath,
                         fileName = base.fileName,
                         cueTrackNumber = entry.trackNumber,
+                        volumeName = base.volumeName,
                     ),
                     sourceMediaId = base.id,
                     clipStartMs = entry.startMs,

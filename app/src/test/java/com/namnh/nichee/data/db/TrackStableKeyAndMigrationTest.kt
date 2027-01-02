@@ -137,6 +137,88 @@ class TrackStableKeyAndMigrationTest {
         )
     }
 
+    @Test
+    fun `buildTrackStableKey distinguishes internal storage from removable SD volumes without breaking primary keys`() {
+        val internalBlank = PathNormalizer.buildTrackStableKey("Music/Prog/Album", "01.flac", "")
+        val internalPrimary = PathNormalizer.buildTrackStableKey("Music/Prog/Album", "01.flac", "external_primary")
+        val internalPrimaryUpper = PathNormalizer.buildTrackStableKey("Music/Prog/Album", "01.flac", "EXTERNAL_PRIMARY")
+        val sdCard = PathNormalizer.buildTrackStableKey("Music/Prog/Album", "01.flac", "1234-5678")
+        val sdCardUpper = PathNormalizer.buildTrackStableKey("Music/Prog/Album", "01.flac", "ABCD-EF01")
+
+        // Primary storage MUST keep the exact legacy key format so existing data never orphans.
+        assertEquals("music/prog/album/01.flac", internalBlank)
+        assertEquals(internalBlank, internalPrimary)
+        assertEquals(internalBlank, internalPrimaryUpper)
+
+        // Removable SD volumes get deterministic volume-scoped keys that never collide with primary storage.
+        assertEquals("vol:1234-5678://music/prog/album/01.flac", sdCard)
+        assertEquals("vol:abcd-ef01://music/prog/album/01.flac", sdCardUpper)
+        assertTrue(internalBlank != sdCard)
+        assertTrue(sdCard != sdCardUpper)
+
+        // CUE virtual tracks inherit the same volume scope.
+        assertEquals(
+            "music/prog/album/disc.flac#cue:03",
+            PathNormalizer.buildCueTrackStableKey("Music/Prog/Album", "Disc.flac", 3, "external_primary"),
+        )
+        assertEquals(
+            "vol:1234-5678://music/prog/album/disc.flac#cue:03",
+            PathNormalizer.buildCueTrackStableKey("Music/Prog/Album", "Disc.flac", 3, "1234-5678"),
+        )
+    }
+
+    @Test
+    fun `extractLegacyVolumeId identifies primary vs removable SD card paths on API 24-28`() {
+        assertEquals("", PathNormalizer.extractLegacyVolumeId("/storage/emulated/0/Music/Album/01.flac"))
+        assertEquals("", PathNormalizer.extractLegacyVolumeId("/storage/emulated/10/Music/Album/01.flac"))
+        assertEquals("", PathNormalizer.extractLegacyVolumeId("/sdcard/Music/Album/01.flac"))
+        assertEquals("", PathNormalizer.extractLegacyVolumeId("/mnt/sdcard/Music/Album/01.flac"))
+        assertEquals("abcd-1234", PathNormalizer.extractLegacyVolumeId("/storage/ABCD-1234/Music/Album/01.flac"))
+        assertEquals("", PathNormalizer.extractLegacyVolumeId(null))
+    }
+
+    @Test
+    fun `MIGRATION_8_9 adds tracks volumeName column and favorite_tracks table with addedAtMs index`() {
+        val fakeDb = InMemoryV4MigrationDb(
+            v4Tracks = emptyList(),
+            v4Overrides = emptyList(),
+            v4Lyrics = emptyList(),
+        )
+        fakeDb.version = 8
+
+        NicheeDatabase.MIGRATION_8_9.migrate(fakeDb)
+
+        assertTrue(
+            fakeDb.executedSql.any {
+                it.contains("ALTER TABLE tracks ADD COLUMN volumeName TEXT NOT NULL DEFAULT ''")
+            },
+        )
+        assertTrue(
+            fakeDb.executedSql.any {
+                it.contains("CREATE TABLE IF NOT EXISTS favorite_tracks") &&
+                    it.contains("stableKey TEXT NOT NULL PRIMARY KEY") &&
+                    it.contains("addedAtMs INTEGER NOT NULL")
+            },
+        )
+        assertTrue(
+            fakeDb.executedSql.any {
+                it.contains("CREATE INDEX IF NOT EXISTS index_favorite_tracks_addedAtMs") &&
+                    it.contains("ON favorite_tracks(addedAtMs)")
+            },
+        )
+    }
+
+    @Test
+    fun `exported Room v9 schema json contains volumeName and favorite_tracks table with index`() {
+        val schemaFile = locateSchemaFile("schemas/com.namnh.nichee.data.db.NicheeDatabase/9.json")
+        assertTrue("Expected exported Room v9 schema at ${schemaFile.absolutePath}", schemaFile.isFile)
+        val json = schemaFile.readText()
+        assertTrue(json.contains("\"version\": 9"))
+        assertTrue(json.contains("\"columnName\": \"volumeName\""))
+        assertTrue(json.contains("\"tableName\": \"favorite_tracks\""))
+        assertTrue(json.contains("\"name\": \"index_favorite_tracks_addedAtMs\""))
+    }
+
     private fun locateSchemaFile(relativeToAppModule: String): File {
         val direct = File(relativeToAppModule)
         if (direct.isFile) return direct

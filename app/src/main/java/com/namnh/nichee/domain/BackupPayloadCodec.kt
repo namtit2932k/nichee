@@ -1,5 +1,6 @@
 package com.namnh.nichee.domain
 
+import com.namnh.nichee.data.db.FavoriteTrackEntity
 import com.namnh.nichee.data.db.FolderAliasEntity
 import com.namnh.nichee.data.db.PlayHistoryEntity
 import com.namnh.nichee.data.db.TrackOverrideEntity
@@ -52,6 +53,7 @@ data class NicheeBackupPayload(
     val trackOverrides: List<TrackOverrideEntity> = emptyList(),
     val playlists: List<BackupPlaylist> = emptyList(),
     val playHistory: List<PlayHistoryEntity> = emptyList(),
+    val favorites: List<FavoriteTrackEntity> = emptyList(),
 ) {
     fun summarize(): BackupSummary = BackupSummary(
         playlistCount = playlists.size,
@@ -59,6 +61,7 @@ data class NicheeBackupPayload(
         trackOverrideCount = trackOverrides.size,
         playHistoryCount = playHistory.size,
         customEqPresetCount = equalizer.customPresets.size,
+        favoriteCount = favorites.size,
     )
 }
 
@@ -68,6 +71,7 @@ data class BackupSummary(
     val trackOverrideCount: Int = 0,
     val playHistoryCount: Int = 0,
     val customEqPresetCount: Int = 0,
+    val favoriteCount: Int = 0,
 )
 
 /**
@@ -94,6 +98,7 @@ object BackupPayloadCodec {
             "trackOverrides" to JsonValue.Arr(payload.trackOverrides.map(::encodeTrackOverride)),
             "playlists" to JsonValue.Arr(payload.playlists.map(::encodePlaylist)),
             "playHistory" to JsonValue.Arr(payload.playHistory.map(::encodePlayHistory)),
+            "favorites" to JsonValue.Arr(payload.favorites.map(::encodeFavorite)),
         )
         return MinimalJson.stringify(JsonValue.Obj(root))
     }
@@ -123,6 +128,7 @@ object BackupPayloadCodec {
         val trackOverrides = root.arrOrEmpty("trackOverrides").mapNotNull(::decodeTrackOverride)
         val playlists = root.arrOrEmpty("playlists").mapNotNull(::decodePlaylist)
         val playHistory = root.arrOrEmpty("playHistory").mapNotNull(::decodePlayHistory)
+        val favorites = root.arrOrEmpty("favorites").mapNotNull(::decodeFavorite)
 
         NicheeBackupPayload(
             schemaVersion = schemaVersion,
@@ -133,6 +139,7 @@ object BackupPayloadCodec {
             trackOverrides = trackOverrides,
             playlists = playlists,
             playHistory = playHistory,
+            favorites = favorites,
         )
     }
 
@@ -405,6 +412,20 @@ object BackupPayloadCodec {
             lastPlayedAtMs = lastPlayed,
             totalPlayedMs = totalMs,
         )
+    }
+
+    private fun encodeFavorite(entity: FavoriteTrackEntity): JsonValue.Obj = JsonValue.Obj(
+        linkedMapOf(
+            "stableKey" to JsonValue.Str(entity.stableKey),
+            "addedAtMs" to longNum(entity.addedAtMs),
+        ),
+    )
+
+    private fun decodeFavorite(value: JsonValue): FavoriteTrackEntity? {
+        val obj = value as? JsonValue.Obj ?: return null
+        val key = obj.stringOrNull("stableKey")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val addedAt = obj.longOrDefault("addedAtMs", 0L).coerceAtLeast(0L)
+        return FavoriteTrackEntity(stableKey = key, addedAtMs = addedAt)
     }
 
     private fun intNum(value: Int): JsonValue.Num = JsonValue.Num(value.toDouble(), value.toString())

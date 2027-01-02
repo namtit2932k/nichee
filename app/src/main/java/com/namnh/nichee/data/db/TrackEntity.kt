@@ -39,7 +39,8 @@ data class TrackEntity(
     val replayGainAlbumDb: Float?,
     val replayGainTrackPeak: Float?,
     val replayGainAlbumPeak: Float?,
-    val stableKey: String = PathNormalizer.buildTrackStableKey(relativeFolderPath, fileName),
+    val volumeName: String = "",
+    val stableKey: String = PathNormalizer.buildTrackStableKey(relativeFolderPath, fileName, volumeName),
     val sourceMediaId: Long = 0L,
     val clipStartMs: Long = 0L,
     val clipEndMs: Long = 0L,
@@ -70,9 +71,12 @@ data class TrackEntity(
         replayGainAlbumDb = replayGainAlbumDb,
         replayGainTrackPeak = replayGainTrackPeak,
         replayGainAlbumPeak = replayGainAlbumPeak,
-        stableKey = stableKey.ifBlank { PathNormalizer.buildTrackStableKey(relativeFolderPath, fileName) },
+        stableKey = stableKey.ifBlank {
+            PathNormalizer.buildTrackStableKey(relativeFolderPath, fileName, volumeName)
+        },
         sourceMediaId = sourceMediaId,
         clipStartMs = clipStartMs,
         clipEndMs = clipEndMs,
+        volumeName = volumeName,
     )
 }

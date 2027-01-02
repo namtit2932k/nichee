@@ -56,6 +56,7 @@ class BackupRestoreRepository(
                 val overrideDao = database.metadataOverrideDao()
                 val playlistDao = database.playlistDao()
                 val historyDao = database.playHistoryDao()
+                val favoriteDao = database.favoriteDao()
 
                 overrideDao.clearAllFolderAliases()
                 if (payload.folderAliases.isNotEmpty()) {
@@ -96,6 +97,11 @@ class BackupRestoreRepository(
                 if (payload.playHistory.isNotEmpty()) {
                     historyDao.upsertAll(payload.playHistory)
                 }
+
+                favoriteDao.clearAll()
+                if (payload.favorites.isNotEmpty()) {
+                    favoriteDao.upsertAll(payload.favorites)
+                }
             }
 
             // Single atomic DataStore edit + live DSP sync.
@@ -134,6 +140,7 @@ class BackupRestoreRepository(
             )
         }
         val playHistory = database.playHistoryDao().getAllOnce()
+        val favorites = database.favoriteDao().getAllOnce()
 
         return NicheeBackupPayload(
             schemaVersion = BackupPayloadCodec.CURRENT_SCHEMA_VERSION,
@@ -144,6 +151,7 @@ class BackupRestoreRepository(
             trackOverrides = trackOverrides,
             playlists = playlists,
             playHistory = playHistory,
+            favorites = favorites,
         )
     }
 

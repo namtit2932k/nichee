@@ -93,12 +93,24 @@ Nguyên tắc: **Đo trước, sửa sau** (ghi bảng Trước/Sau vào `docs/P
 - [x] T-54 DONE **Tách file có chọn lọc theo trách nhiệm:** tách `PlaybackService.kt` (`1.175 → 764` dòng) theo 3 ranh giới trách nhiệm rõ ràng gồm `PlaybackSleepTimerBridge` (đếm ngược không đánh thức, fade-out 5s, bypass DAC, dừng cuối bài), `PlaybackHistoryBridge` (mốc 15s, flush khi tạm dừng, live session) và `PlaybackLibraryCallback` (toàn bộ `MediaLibrarySession.Callback`, kiểm soát quyền `S-02` & duyệt/tìm kiếm Android Auto); bổ sung 7 unit test coroutine mới (`PlaybackSleepTimerBridgeTest` + `PlaybackHistoryBridgeTest`); giữ nguyên các màn UI lớn theo quy tắc không tách máy móc để ép số dòng (`ponytail lite`). `ktlintCheck`, `194/194` unit test, `lintDebug` & `lintVitalRelease` xanh, APK release giữ nguyên `3,571,752 bytes` (`0` byte tăng), xác minh MediaSession hoạt động bình thường trên thiết bị thật (`0` crash).
 - [x] T-55 DONE **Đo lại tổng kết & Phát hành `v1.10.0`:** đo lại toàn bộ bảng Trước/Sau bản release `v1.10.0` (`versionCode = 52`) trên thiết bị thật API 37 @ 120 Hz (`3.550` bài) vào `docs/PERF_BASELINE.md` — 1 lượt đo cuộn cho thấy RAM đỉnh giảm `-92.6 MB` (`269.9 → 177.3 MB`, `-34.3%`), RAM ổn định giảm `-52.5 MB` (`-23.9%`), `All tracks` RAM giảm `-60.1 MB` (`-23.5%`, Graphics `-35.6%`), `Albums` ấm & `All tracks` đạt `0.00%` janky, khởi động nguội `134.5 ms` ngang `v1.9.1` trong sai số với `TTFD = TTID`, APK `3.41 MB` (`3,571,752 bytes`, chỉ `+0.39%`); chạy xanh `8/8` Compose UI Test trên emulator headless (tắt sạch sau test) + `194/194` unit test + `ktlintCheck` + `lintDebug`/`lintVitalRelease`, cài xác minh máy thật (`0` crash) và phát hành **`v1.10.0`** trên GitHub Releases kèm SHA-256.
 
+## M16: Nền tảng dữ liệu v9 & Tiện ích nghe hàng ngày (v1.11.x)
+- [x] T-56 DONE **Migration Room `v8 → v9` (`D-17`, user đã duyệt):** xử lý **`S-03`** (`volumeName` trên `tracks` + `stableKey` phân biệt bộ nhớ trong vs thẻ nhớ SD gắn ngoài, giữ nguyên khóa bộ nhớ trong để không mất dữ liệu cũ, cô lập `.cue` theo volume) + bảng **`favorite_tracks`** (`FavoriteTrackEntity`, `FavoriteDao`, `FavoritesRepository`) + tích hợp `"favorites"` tương thích ngược vào sao lưu/khôi phục JSON (`BackupPayloadCodec`, `BackupRestoreRepository`) kèm unit test & test migration/schema `9.json` (`200/200` unit test + `ktlintCheck` + `lintDebug`/`lintVitalRelease` xanh, cài đè xác minh nâng cấp thực tế Room `v8 → v9` trên thiết bị thật ở **`v1.11.0`** với `0` crash).
+- [ ] T-57 TODO **`Play Next` / `Add to Queue` & Giao diện `Favorites` ❤️:** thêm hành động chèn kế tiếp / thêm vào cuối hàng đợi cho bài hát, album, thư mục và playlist; gắn nút yêu thích ❤️ trên `NowPlayingScreen`, mục duyệt `Favorites` trong Thư viện và Android Auto.
+- [ ] T-58 TODO **`A–Z` Fast Scroller & `L/R Balance` / `Mono`:** thanh cuộn nhanh theo chữ cái cho `All tracks`, `Albums`, `Artists` giữ mượt 120fps; thêm cân bằng trái/phải (`L/R Balance`) và trộn `Mono` ngay trong `EqualizerAudioSink` 64-bit (không thêm dependency, tự bypass khi USB-C DAC bật chất lượng gốc).
+
+## M17: Cá nhân hoá thẩm mỹ & Crossfade (v1.12.x)
+- [ ] T-59 TODO **Màu nền thích ứng từ ảnh bìa (Dynamic Ambient Color):** trích xuất màu chủ đạo thuần Kotlin từ bitmap bìa album đang tải cho `NowPlayingScreen` & `LyricsPanel`, có công tắc bật/tắt trong Settings.
+- [ ] T-60 TODO **Mở rộng bộ sưu tập chủ đề:** bổ sung chủ đề tối chọn lọc (`Midnight Blue`, `Forest Green`) và `Material You / Dynamic Color` cho Android 12+.
+- [ ] T-61 TODO **Crossfade chuyển bài mượt (`0–8s`):** mặc định tắt, tự động vô hiệu hoá khi chế độ chất lượng gốc USB-C DAC đang hoạt động.
+
+## M18: Đánh bóng kỹ thuật & Phát hành Portfolio `v2.0.0`
+- [ ] T-62 TODO **Xuất hộp chẩn đoán cục bộ 100% offline:** cho phép người dùng tự xuất báo cáo trạng thái audio/EQ/DAC & lỗi đọc file gần nhất ra `.txt` qua SAF (tuyệt đối không ghi model máy, serial hay định danh cá nhân).
+- [ ] T-63 TODO **Làm mới bộ ảnh chụp `README` & Phát hành `v2.0.0`:** cập nhật đầy đủ ảnh chụp điện thoại + tablet ngang (Album Grid 5–6 cột, Lyrics 2 cột), kiểm thử hồi quy toàn diện (unit test + Compose UI Test + emulator API 24 + máy thật) và phát hành **`v2.0.0`**.
+
 ## Backlog (không chặn milestone)
-- **M16 (đề xuất sau đợt dùng thật `v1.10.0`):** xử lý `S-03` (phân biệt `stableKey` giữa bộ nhớ trong và thẻ nhớ SD gắn ngoài — cần nâng Room schema `v8 → v9`).
 - Tách các file UI lớn (`EqualizerScreen`, `NowPlayingScreen`, `MenuAndAudioOutputScreen`) khi có task chạm tới, không refactor riêng lẻ.
 - Rà soát accessibility (`contentDescription`, vùng chạm tối thiểu `48dp`, kiểm thử TalkBack).
 - Baseline Profile tối ưu thời gian khởi động lạnh (hỏi duyệt dependency khi làm).
-- Hộp chẩn đoán cục bộ cho phép người dùng tự xuất log lỗi ra file (100% offline).
 - ~~Ghi mã SHA-256 của release APK vào ghi chú phát hành GitHub.~~ *(Đã áp dụng từ `v1.10.0`.)*
 
 ## Bugs
