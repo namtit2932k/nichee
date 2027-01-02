@@ -137,11 +137,11 @@ It cold-starts a 3,500+ track library in **~135 ms**, runs at your display's **n
 
 Measured on a physical **Android API 37** device (**120 Hz**, minified release build, **3,550 real tracks**) and repeatable JVM micro-benchmarks (**20,000 synthetic tracks**, `PerformanceBaselineBenchmarkTest`):
 
-- **Cold Start (TTID = TTFD via `ReportDrawnWhen`):** **`134.5 ms`** median (`45.0 ms` warm start).
-- **120 Hz Scroll Jank (`gfxinfo`):** **`0.00%`** janky frames on warm Albums (`0/3,886`, GPU p99 `4 ms`) and All Tracks (`0/4,252`), `0` Missed Vsync, `0` Slow bitmap uploads.
-- **Scroll Memory (`meminfo` Total PSS, single-pass before/after M15 audit):** Peak Folders+Albums dropped **`269.9 → 177.3 MB` (`-34.3%`)**; All Tracks dropped **`255.7 → 195.6 MB` (`-23.5%`, Graphics `-35.6%`)**.
-- **20,000-track JVM Pipelines:** Android Auto album lookup **`1.49 ms`** (`-82.3%`, 5.7× faster), cold search **`8.50 ms`** (`-53.3%`), search index build **`12.79 ms`** (`-32.4%`).
-- **Automated Verification & CI:** **222 JVM unit tests** (DSP math, click/bypass verification, audio-thread crossfade, Room `v1→v9` migrations, CUE/M3U/LRC parsers, access policy, privacy-safe diagnostics, coroutine bridges) + **9 multi-viewport Compose UI Tests** (phone portrait, split-screen, compact landscape + A–Z scroller, tablet) + GitHub Actions CI enforcing `ktlintCheck`, `testDebugUnitTest`, `lintDebug` (`UnusedResources`), `lintVitalRelease`, and `assembleRelease`.
+- **Cold Start (TTID = TTFD via `ReportDrawnWhen`):** **`130 ms`** median (`45.0 ms` warm start).
+- **120 Hz Scroll Jank (`gfxinfo`):** **`0.00%`** janky frames (`0/1,440`, p90 **`6 ms`**, GPU p99 **`3 ms`**), `0` Missed Vsync, `0` Slow bitmap uploads.
+- **Scroll Memory (`meminfo` Total PSS, single-pass before/after M19 audit):** Post-scroll footprint dropped **`267.5 → 178.0 MB` (`-33.5%`, Graphics `-49.8%`, Native `-48.9%`)** via embedded FLAC cover downsizing (`≤ 1024 px` JPEG 90) and lazy search/folder-tree indexing.
+- **20,000-track JVM Pipelines:** Android Auto album lookup **`1.51 ms`**, folder tree **`4.99 ms`**, cold search **`8.31 ms`**, search index build **`12.42 ms`**.
+- **Automated Verification & CI:** **236 JVM unit tests** (DSP math, LUT crossfade, click/bypass verification, Room `v1→v9` migrations, CUE/M3U/LRC parsers, access policy & URI-injection hardening, privacy-safe diagnostics, coroutine bridges) + **9 multi-viewport Compose UI Tests** (phone portrait, split-screen, compact landscape + A–Z scroller, tablet) + GitHub Actions CI enforcing `ktlintCheck`, `testDebugUnitTest`, `lintDebug` (`UnusedResources`), `lintVitalRelease`, and `assembleRelease`.
 
 Full engineering records: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [DECISIONS.md](docs/DECISIONS.md) · [PERF_BASELINE.md](docs/PERF_BASELINE.md)
 
@@ -162,7 +162,7 @@ Full engineering records: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [DECISIONS.
 Requires JDK 17+ and Android SDK (`compileSdk = 37.2`, `minSdk = 24`, `targetSdk = 37`).
 
 ```bash
-# Style check, 222 unit tests, Android Lint (including UnusedResources), and release R8 build
+# Style check, 236 unit tests, Android Lint (including UnusedResources), and release R8 build
 ./gradlew ktlintCheck testDebugUnitTest lintDebug lintVitalRelease assembleRelease
 
 # Multi-viewport Compose UI Tests (on connected emulator / debug device)

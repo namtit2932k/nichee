@@ -137,11 +137,11 @@ Nếu bạn lưu sẵn nhạc **FLAC, MP3, M4A hoặc WAV** theo thư mục trê
 
 Đo trên thiết bị thật **Android API 37** (**120 Hz**, bản release R8, **3.550 bài thật**) và bộ micro-benchmark JVM (**20.000 bài tổng hợp**, `PerformanceBaselineBenchmarkTest`):
 
-- **Khởi động nguội (`TTID = TTFD` qua `ReportDrawnWhen`):** trung vị **`134.5 ms`** (khởi động ấm **`45.0 ms`**).
-- **Cuộn 120 Hz (`gfxinfo`):** **`0.00%`** khung trễ ở `Albums` ấm (`0/3.886`, GPU p99 `4 ms`) và `All tracks` (`0/4.252`), `0` Missed Vsync, `0` Slow bitmap uploads.
-- **Bộ nhớ cuộn (`meminfo` Total PSS, 1 lượt đo trước/sau đợt audit M15):** đỉnh Folders+Albums giảm **`269.9 → 177.3 MB` (`-34.3%`)**; `All tracks` giảm **`255.7 → 195.6 MB` (`-23.5%`, Graphics `-35.6%`)**.
-- **Pipeline 20.000 bài (JVM):** mở album Android Auto **`1.49 ms`** (`-82.3%`, nhanh 5.7×), tìm kiếm nguội **`8.50 ms`** (`-53.3%`), dựng chỉ mục **`12.79 ms`** (`-32.4%`).
-- **Kiểm thử & CI tự động:** **222 unit test JVM** (toán DSP, chống click/bypass, Crossfade audio-thread, Room migrations `v1→v9`, parser CUE/M3U/LRC, chính sách truy cập, xuất chẩn đoán bảo mật, coroutine bridges) + **9 Compose UI Test đa kích thước** (điện thoại dọc, chia đôi màn hình, ngang kèm thanh `A–Z`, máy tính bảng) + GitHub Actions CI chạy `ktlintCheck`, `testDebugUnitTest`, `lintDebug` (`UnusedResources`), `lintVitalRelease` và `assembleRelease`.
+- **Khởi động nguội (`TTID = TTFD` qua `ReportDrawnWhen`):** trung vị **`130 ms`** (khởi động ấm **`45.0 ms`**).
+- **Cuộn 120 Hz (`gfxinfo`):** **`0.00%`** khung trễ (`0/1.440`, p90 **`6 ms`**, GPU p99 **`3 ms`**), `0` Missed Vsync, `0` Slow bitmap uploads.
+- **Bộ nhớ cuộn (`meminfo` Total PSS, 1 lượt đo trước/sau đợt audit M19):** giảm từ **`267.5 → 178.0 MB` (`-33.5%`, Graphics `-49.8%`, Native `-48.9%`)** nhờ nén ảnh bìa FLAC `> 256 KB` xuống `≤ 1024 px` JPEG 90 và khởi tạo lười chỉ mục Tìm kiếm / cây thư mục Settings.
+- **Pipeline 20.000 bài (JVM):** mở album Android Auto **`1.51 ms`**, cây thư mục **`4.99 ms`**, tìm kiếm nguội **`8.31 ms`**, dựng chỉ mục **`12.42 ms`**.
+- **Kiểm thử & CI tự động:** **236 unit test JVM** (toán DSP, Crossfade LUT 64-bit, chống click/bypass, Room migrations `v1→v9`, parser CUE/M3U/LRC, chính sách truy cập & chống chèn URI, xuất chẩn đoán bảo mật, coroutine bridges) + **9 Compose UI Test đa kích thước** (điện thoại dọc, chia đôi màn hình, ngang kèm thanh `A–Z`, máy tính bảng) + GitHub Actions CI chạy `ktlintCheck`, `testDebugUnitTest`, `lintDebug` (`UnusedResources`), `lintVitalRelease` và `assembleRelease`.
 
 Tài liệu kỹ thuật chi tiết: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [DECISIONS.md](docs/DECISIONS.md) · [PERF_BASELINE.md](docs/PERF_BASELINE.md)
 
@@ -162,7 +162,7 @@ Tài liệu kỹ thuật chi tiết: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · 
 Yêu cầu JDK 17+ và Android SDK (`compileSdk = 37.2`, `minSdk = 24`, `targetSdk = 37`).
 
 ```bash
-# Kiểm tra style, 222 unit test, Android Lint (gồm UnusedResources) và build release R8
+# Kiểm tra style, 236 unit test, Android Lint (gồm UnusedResources) và build release R8
 ./gradlew ktlintCheck testDebugUnitTest lintDebug lintVitalRelease assembleRelease
 
 # Chạy bộ Compose UI Test đa kích thước màn hình (trên emulator / thiết bị debug)
