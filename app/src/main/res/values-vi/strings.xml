@@ -312,9 +312,14 @@
 
     <!-- Crossfade -->
     <string name="menu_crossfade_section">Chuyển bài mượt (Crossfade)</string>
-    <string name="menu_crossfade_off">Tắt</string>
+    <string name="menu_crossfade_toggle_title">Hòa chuyển giữa các bài</string>
+    <string name="menu_crossfade_toggle_subtitle">Hoà mượt phần cuối bài hiện tại sang đầu bài kế tiếp</string>
+    <string name="menu_crossfade_duration_label">Thời lượng hòa tiếng</string>
     <string name="menu_crossfade_seconds">%1$d giây</string>
-    <string name="menu_crossfade_note">Hoà trộn mượt phần cuối bài hiện tại sang đầu bài kế tiếp. Tự động tạm tắt khi bật chế độ DAC rời.</string>
+    <string name="menu_crossfade_seconds_short">%1$ds</string>
+    <string name="menu_crossfade_note">Tự động tạm tắt khi bật chế độ DAC rời để giữ nguyên âm thanh gốc.</string>
+    <string name="cd_decrease_crossfade">Giảm thời lượng chuyển bài</string>
+    <string name="cd_increase_crossfade">Tăng thời lượng chuyển bài</string>
 
     <!-- Android Auto -->
     <string name="auto_tab_recent">Gần đây</string>

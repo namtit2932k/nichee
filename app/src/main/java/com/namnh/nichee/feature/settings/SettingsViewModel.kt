@@ -204,6 +204,10 @@ class SettingsViewModel(
         viewModelScope.launch { libraryPreferences.setCrossfadeSeconds(seconds) }
     }
 
+    fun setCrossfadeEnabled(enabled: Boolean) {
+        viewModelScope.launch { libraryPreferences.setCrossfadeEnabled(enabled) }
+    }
+
     fun setBitPerfectEnabled(enabled: Boolean) {
         viewModelScope.launch { libraryPreferences.setBitPerfectEnabled(enabled) }
     }

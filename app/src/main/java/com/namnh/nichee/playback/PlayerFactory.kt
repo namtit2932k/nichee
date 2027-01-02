@@ -20,11 +20,18 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
  */
 object PlayerFactory {
 
+    val MEDIA_AUDIO_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        .build()
+
     @OptIn(UnstableApi::class)
     fun create(
         context: Context,
         enableFloatOutput: Boolean = true,
         equalizerController: EqualizerSinkController? = null,
+        handleAudioFocus: Boolean = true,
+        handleAudioBecomingNoisy: Boolean = true,
         onAudioTrackInitialized: (ActualOutputFormat) -> Unit,
     ): ExoPlayer {
         val renderersFactory = object : DefaultRenderersFactory(context) {
@@ -45,14 +52,9 @@ object PlayerFactory {
             }
         }.setEnableAudioFloatOutput(enableFloatOutput)
 
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .build()
-
         return ExoPlayer.Builder(context, renderersFactory)
-            .setAudioAttributes(audioAttributes, true)
-            .setHandleAudioBecomingNoisy(true)
+            .setAudioAttributes(MEDIA_AUDIO_ATTRIBUTES, handleAudioFocus)
+            .setHandleAudioBecomingNoisy(handleAudioBecomingNoisy)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
             .apply {
@@ -82,42 +84,6 @@ object PlayerFactory {
                     },
                 )
             }
-    }
-
-    /**
-     * Lightweight secondary ExoPlayer for the short 1-8s crossfade tail.
-     * Deliberately disables audio-focus handling so it never interrupts the primary MediaSession player,
-     * while sharing the same [EqualizerSinkController] so EQ/Balance/Mono stay seamlessly matched.
-     */
-    @OptIn(UnstableApi::class)
-    fun createFadeOutPlayer(context: Context, equalizerController: EqualizerSinkController? = null): ExoPlayer {
-        val renderersFactory = object : DefaultRenderersFactory(context) {
-            override fun buildAudioSink(
-                context: Context,
-                enableFloatOutput: Boolean,
-                enableAudioOutputPlaybackParams: Boolean,
-            ): AudioSink {
-                val baseSink = DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                    .build()
-                return if (equalizerController != null) {
-                    EqualizerAudioSink(delegate = baseSink, controller = equalizerController)
-                } else {
-                    baseSink
-                }
-            }
-        }.setEnableAudioFloatOutput(true)
-
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .build()
-
-        return ExoPlayer.Builder(context, renderersFactory)
-            .setAudioAttributes(audioAttributes, false)
-            .setHandleAudioBecomingNoisy(false)
-            .build()
     }
 
     private const val TAG = "PlayerFactory"

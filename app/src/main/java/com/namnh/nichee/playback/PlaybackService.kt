@@ -10,11 +10,13 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import com.namnh.nichee.R
@@ -120,6 +122,7 @@ class PlaybackService : MediaLibraryService() {
         )
         crossfadeBridge = PlaybackCrossfadeBridge(
             scope = serviceScope,
+            nowElapsedMs = { SystemClock.elapsedRealtime() },
             isOriginalQualityBypassActive = {
                 lastAudioOutputInfo?.isOriginalQualityBypassActive(currentBitPerfect) == true
             },
@@ -127,26 +130,17 @@ class PlaybackService : MediaLibraryService() {
                 sleepTimerController.state.value.mode == SleepTimerMode.END_OF_TRACK
             },
             isPlaying = { player?.isPlaying == true },
+            isPlayWhenReady = { player?.playWhenReady == true },
             hasNextTrack = { player?.hasNextMediaItem() == true },
             isRepeatOne = { player?.repeatMode == Player.REPEAT_MODE_ONE },
-            currentMediaItem = { player?.currentMediaItem },
             currentPositionMs = { player?.currentPosition?.coerceAtLeast(0L) ?: 0L },
             currentDurationMs = {
                 player?.let { active -> extractTrackHistoryInfo(active.currentMediaItem, active).second } ?: 0L
             },
             currentBaseVolume = { computeCurrentBaseVolume() },
-            onAdvanceToNextTrack = {
-                player?.takeIf { it.hasNextMediaItem() }?.seekToNextMediaItem()
-            },
+            prepareIncomingDeck = ::prepareIncomingCrossfadeDeck,
+            promoteIncomingDeck = ::promoteIncomingCrossfadeDeck,
             onIncomingMultiplierChanged = { applyCurrentTrackReplayGain() },
-            createFadeOutDeck = {
-                ExoCrossfadeDeckHandle(
-                    PlayerFactory.createFadeOutPlayer(
-                        context = this@PlaybackService,
-                        equalizerController = equalizerSinkController,
-                    ),
-                )
-            },
         )
 
         recreateCoordinator = PlayerRecreateCoordinator(
@@ -281,10 +275,17 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private fun buildConfiguredPlayer(enableFloatOutput: Boolean): ExoPlayer = PlayerFactory.create(
+    private fun buildConfiguredPlayer(
+        enableFloatOutput: Boolean,
+        handleAudioFocus: Boolean = true,
+        handleAudioBecomingNoisy: Boolean = true,
+        attachListener: Boolean = true,
+    ): ExoPlayer = PlayerFactory.create(
         context = this,
         enableFloatOutput = enableFloatOutput,
         equalizerController = equalizerSinkController,
+        handleAudioFocus = handleAudioFocus,
+        handleAudioBecomingNoisy = handleAudioBecomingNoisy,
     ) { actualFormat ->
         currentActualOutput = actualFormat
         val existing = lastAudioOutputInfo
@@ -302,7 +303,97 @@ class PlaybackService : MediaLibraryService() {
         lastAudioOutputInfo = info
         PlaybackDiagnosticsStore.update(info)
     }.apply {
-        addListener(playerListener)
+        if (attachListener) {
+            addListener(playerListener)
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun prepareIncomingCrossfadeDeck(): IncomingCrossfadeDeckHandle? {
+        val activePlayer = player ?: return null
+        val itemCount = activePlayer.mediaItemCount
+        if (itemCount <= 0) return null
+        val nextIndex = activePlayer.nextMediaItemIndex
+        if (nextIndex == C.INDEX_UNSET || nextIndex !in 0 until itemCount) return null
+
+        val items = (0 until itemCount).map { activePlayer.getMediaItemAt(it) }
+        val repeatMode = activePlayer.repeatMode
+        val shuffleEnabled = activePlayer.shuffleModeEnabled
+        val shuffleIndices = if (shuffleEnabled) captureShuffleOrder(activePlayer.currentTimeline) else null
+
+        val incomingPlayer = buildConfiguredPlayer(
+            enableFloatOutput = recreateCoordinator.activeFloatOutputEnabled,
+            handleAudioFocus = false,
+            handleAudioBecomingNoisy = false,
+            attachListener = false,
+        )
+        incomingPlayer.volume = 0f
+        incomingPlayer.repeatMode = repeatMode
+        incomingPlayer.shuffleModeEnabled = shuffleEnabled
+        incomingPlayer.setMediaItems(items, nextIndex, 0L)
+        if (shuffleIndices != null && shuffleIndices.size == itemCount) {
+            incomingPlayer.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(shuffleIndices, System.nanoTime()))
+        }
+        incomingPlayer.prepare()
+        return ExoIncomingCrossfadeDeckHandle(incomingPlayer)
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun promoteIncomingCrossfadeDeck(handle: IncomingCrossfadeDeckHandle): OutgoingCrossfadeDeckHandle? {
+        val incomingHandle = handle as? ExoIncomingCrossfadeDeckHandle ?: return null
+        val outgoingPlayer = player ?: return null
+        val incomingPlayer = incomingHandle.deckPlayer
+
+        // Detach outgoing listener so its remaining tail & eventual end never interfere with the session.
+        outgoingPlayer.removeListener(playerListener)
+
+        // Hand off audio focus & becoming-noisy receiver WITHOUT pausing outgoingPlayer so Track A
+        // continues seamlessly from its exact AudioTrack buffer while fading out.
+        outgoingPlayer.setAudioAttributes(PlayerFactory.MEDIA_AUDIO_ATTRIBUTES, false)
+        outgoingPlayer.setHandleAudioBecomingNoisy(false)
+
+        incomingPlayer.volume = 0f
+        incomingPlayer.setAudioAttributes(PlayerFactory.MEDIA_AUDIO_ATTRIBUTES, true)
+        incomingPlayer.setHandleAudioBecomingNoisy(true)
+        incomingPlayer.play()
+
+        // Promote incomingPlayer as the live session player so NowPlaying glides smoothly to Track B
+        // and any user action (Pause / Skip / Seek) immediately controls the new track.
+        incomingPlayer.addListener(playerListener)
+        player = incomingPlayer
+        recreateCoordinator.activePlayer = incomingPlayer
+        mediaSession?.player = incomingPlayer
+
+        val nextMediaItem = incomingPlayer.currentMediaItem
+        val (stableKey, durationMs) = extractTrackHistoryInfo(nextMediaItem, incomingPlayer)
+        historyBridge.onTrackTransition(
+            stableKey = stableKey,
+            durationMs = durationMs,
+            isCurrentlyPlaying = true,
+            forceReset = false,
+        )
+        sleepTimerBridge.onTrackTransition(isAutoTransition = true)
+        syncWidget(isPlayingOverride = true)
+        outputRefreshJob?.cancel()
+        outputRefreshJob = serviceScope.launch {
+            delay(650L)
+            refreshAudioOutputAndAlignSink()
+        }
+        persistPlaybackSnapshot(immediate = false)
+        return ExoOutgoingCrossfadeDeckHandle(outgoingPlayer)
+    }
+
+    private fun captureShuffleOrder(timeline: Timeline): IntArray? {
+        val count = timeline.windowCount
+        if (count <= 0) return null
+        val order = IntArray(count)
+        var idx = timeline.getFirstWindowIndex(true)
+        var written = 0
+        while (idx != C.INDEX_UNSET && written < count) {
+            order[written++] = idx
+            idx = timeline.getNextWindowIndex(idx, Player.REPEAT_MODE_OFF, true)
+        }
+        return if (written == count) order else null
     }
 
     /**
@@ -393,12 +484,13 @@ class PlaybackService : MediaLibraryService() {
                     val (stableKey, durationMs) = extractTrackHistoryInfo(activePlayer.currentMediaItem, activePlayer)
                     historyBridge.onPlaybackResumed(stableKey, durationMs)
                 }
+                crossfadeBridge.onPlaybackResumed()
             } else {
                 historyBridge.onPlaybackPaused()
+                crossfadeBridge.onPlaybackPaused()
                 persistPlaybackSnapshot(immediate = true)
                 schedulePauseStop()
             }
-            crossfadeBridge.onPlaybackStateOrPositionChanged()
             syncWidget(isPlayingOverride = isPlaying)
         }
 
@@ -708,19 +800,16 @@ class PlaybackService : MediaLibraryService() {
         val bluetoothAutoResume: Boolean,
     )
 
-    private class ExoCrossfadeDeckHandle(private val deckPlayer: ExoPlayer) : CrossfadeDeckHandle {
-        override fun prepareAt(item: MediaItem, positionMs: Long, initialVolume: Float) {
-            deckPlayer.volume = initialVolume.coerceIn(0f, 1f)
-            deckPlayer.setMediaItem(item, positionMs.coerceAtLeast(0L))
-            deckPlayer.prepare()
-        }
-
+    private class ExoIncomingCrossfadeDeckHandle(val deckPlayer: ExoPlayer) : IncomingCrossfadeDeckHandle {
         override fun isReady(): Boolean = deckPlayer.playbackState == Player.STATE_READY
 
-        override fun play() {
-            deckPlayer.play()
+        override fun release() {
+            deckPlayer.pause()
+            deckPlayer.release()
         }
+    }
 
+    private class ExoOutgoingCrossfadeDeckHandle(private val deckPlayer: ExoPlayer) : OutgoingCrossfadeDeckHandle {
         override fun setVolume(volume: Float) {
             deckPlayer.volume = volume.coerceIn(0f, 1f)
         }

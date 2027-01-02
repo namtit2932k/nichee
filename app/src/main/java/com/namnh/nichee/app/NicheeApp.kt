@@ -684,6 +684,7 @@ private fun MenuTabHost(
         playbackState = playbackState,
         onRescanLibrary = settingsViewModel::rescanLibrary,
         onSelectReplayGain = settingsViewModel::setReplayGainMode,
+        onToggleCrossfade = settingsViewModel::setCrossfadeEnabled,
         onSelectCrossfadeSeconds = settingsViewModel::setCrossfadeSeconds,
         onToggleBitPerfect = settingsViewModel::setBitPerfectEnabled,
         onToggleBluetoothAutoResume = settingsViewModel::setBluetoothAutoResumeEnabled,

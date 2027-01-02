@@ -1,7 +1,6 @@
 package com.namnh.nichee.playback
 
 import android.util.Log
-import androidx.media3.common.MediaItem
 import com.namnh.nichee.domain.CrossfadeEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -11,36 +10,47 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Lightweight handle to a short-lived secondary fade-out player used ONLY during the 1-8s
- * overlap window, leaving MediaSession's primary ExoPlayer untouched (zero MediaSession swap,
- * zero Bluetooth/AVRCP/Widget glitch, zero extra RAM when idle).
+ * Pre-rolled incoming player holding the next track at 0:00 (volume 0f) before crossfade starts.
  */
-internal interface CrossfadeDeckHandle {
-    fun prepareAt(item: MediaItem, positionMs: Long, initialVolume: Float)
+internal interface IncomingCrossfadeDeckHandle {
     fun isReady(): Boolean
-    fun play()
+    fun release()
+}
+
+/**
+ * Previously active player continuing the outgoing track uninterrupted from its exact buffer
+ * while fading out to 0f, then immediately released so idle RAM overhead is zero.
+ */
+internal interface OutgoingCrossfadeDeckHandle {
     fun setVolume(volume: Float)
     fun release()
 }
 
 /**
- * Coordinates one-shot wakeups, pre-rolled tail-deck fade-out, equal-power incoming volume ramp,
- * and automatic bypass when USB-C DAC original quality is active.
+ * Coordinates true dual-deck promote-on-crossfade transitions:
+ * 1. Pre-rolls the next track from 0:00 at volume 0f ~900 ms before overlap.
+ * 2. At exact trigger (`duration - crossfadeMs`), promotes the pre-rolled incoming player to
+ *    active MediaSession ownership while the previous player continues uninterrupted as the
+ *    fading-out deck (zero seek, zero AudioTrack handoff, zero stutter on either track).
+ * 3. Steps both decks at 50 Hz (20 ms) using a monotonic clock and cubic smoothstep equal-power
+ *    gain curves (`out^2 + in^2 = 1`), then releases the outgoing deck immediately on completion.
+ * 4. Auto-bypasses when USB-C DAC original quality, Repeat One, or End-of-Track Sleep Timer is active.
  */
 internal class PlaybackCrossfadeBridge(
     private val scope: CoroutineScope,
+    private val nowElapsedMs: () -> Long,
     private val isOriginalQualityBypassActive: () -> Boolean,
     private val isEndOfTrackSleepTimerActive: () -> Boolean,
     private val isPlaying: () -> Boolean,
+    private val isPlayWhenReady: () -> Boolean,
     private val hasNextTrack: () -> Boolean,
     private val isRepeatOne: () -> Boolean,
-    private val currentMediaItem: () -> MediaItem?,
     private val currentPositionMs: () -> Long,
     private val currentDurationMs: () -> Long,
     private val currentBaseVolume: () -> Float,
-    private val onAdvanceToNextTrack: () -> Unit,
+    private val prepareIncomingDeck: () -> IncomingCrossfadeDeckHandle?,
+    private val promoteIncomingDeck: (IncomingCrossfadeDeckHandle) -> OutgoingCrossfadeDeckHandle?,
     private val onIncomingMultiplierChanged: () -> Unit,
-    private val createFadeOutDeck: () -> CrossfadeDeckHandle?,
 ) {
     @Volatile
     var configuredSeconds: Int = 0
@@ -51,7 +61,8 @@ internal class PlaybackCrossfadeBridge(
         private set
 
     private var scheduleJob: Job? = null
-    private var activeDeck: CrossfadeDeckHandle? = null
+    private var preparedIncomingDeck: IncomingCrossfadeDeckHandle? = null
+    private var activeOutgoingDeck: OutgoingCrossfadeDeckHandle? = null
     private var isCrossfadeTransitionInProgress: Boolean = false
 
     fun updateConfiguredSeconds(seconds: Int) {
@@ -73,17 +84,20 @@ internal class PlaybackCrossfadeBridge(
         }
     }
 
-    fun onPlaybackStateOrPositionChanged() {
-        if (isCrossfadeTransitionInProgress) return
-        if (!isPlaying()) {
-            cancelActiveCrossfade()
-        } else {
+    fun onPlaybackResumed() {
+        if (!isCrossfadeTransitionInProgress) {
             rescheduleIfEligible()
         }
     }
 
-    fun onTrackTransition(isInitiatedByCrossfade: Boolean = isCrossfadeTransitionInProgress) {
-        if (isInitiatedByCrossfade) return
+    fun onPlaybackPaused() {
+        // Only abort an in-progress crossfade if playback was genuinely paused (playWhenReady = false),
+        // ignoring the transient ~10ms AudioTrack startup moment immediately after deck promotion.
+        if (isCrossfadeTransitionInProgress && isPlayWhenReady()) return
+        cancelActiveCrossfade()
+    }
+
+    fun onTrackTransition() {
         cancelActiveCrossfade()
         rescheduleIfEligible()
     }
@@ -101,7 +115,8 @@ internal class PlaybackCrossfadeBridge(
         scheduleJob?.cancel()
         scheduleJob = null
         isCrossfadeTransitionInProgress = false
-        releaseActiveDeck()
+        releasePreparedIncomingDeck()
+        releaseActiveOutgoingDeck()
         if (incomingFadeMultiplier != 1f) {
             incomingFadeMultiplier = 1f
             onIncomingMultiplierChanged()
@@ -112,6 +127,7 @@ internal class PlaybackCrossfadeBridge(
         if (isCrossfadeTransitionInProgress) return
         scheduleJob?.cancel()
         scheduleJob = null
+        releasePreparedIncomingDeck()
 
         val sec = configuredSeconds
         if (sec <= 0 ||
@@ -139,12 +155,12 @@ internal class PlaybackCrossfadeBridge(
             if (delayMs > 0L) {
                 delay(delayMs)
             }
-            if (!isActive || !canExecuteNow()) return@launch
+            if (!isActive || !canStartNow()) return@launch
             executeCrossfade(crossfadeMs = crossfadeMs, expectedDurationMs = durationMs)
         }
     }
 
-    private fun canExecuteNow(): Boolean = configuredSeconds > 0 &&
+    private fun canStartNow(): Boolean = configuredSeconds > 0 &&
         !isOriginalQualityBypassActive() &&
         !isEndOfTrackSleepTimerActive() &&
         isPlaying() &&
@@ -152,82 +168,121 @@ internal class PlaybackCrossfadeBridge(
         !isRepeatOne()
 
     private suspend fun CoroutineScope.executeCrossfade(crossfadeMs: Long, expectedDurationMs: Long) {
-        val outgoingItem = currentMediaItem() ?: return
-        val outgoingBaseVol = currentBaseVolume().coerceIn(0f, 1f)
         val targetTriggerPos = (expectedDurationMs - crossfadeMs).coerceAtLeast(0L)
-        val preRollPos = maxOf(targetTriggerPos, currentPositionMs().coerceAtLeast(0L))
+        val incomingDeck = try {
+            prepareIncomingDeck()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logWarn("Failed to pre-roll incoming crossfade deck", e)
+            null
+        } ?: return
 
-        val deck = runCatching { createFadeOutDeck() }.getOrNull()
-        if (deck != null) {
-            activeDeck = deck
-            try {
-                deck.prepareAt(outgoingItem, preRollPos, outgoingBaseVol)
-                // Wait up to PRE_ROLL_MS for both deck readiness and exact crossfade trigger moment.
-                var waited = 0L
-                while (isActive && waited < MAX_PREPARE_WAIT_MS) {
-                    val curPos = currentPositionMs()
-                    if (deck.isReady() && curPos >= targetTriggerPos) break
-                    delay(PREPARE_POLL_MS)
-                    waited += PREPARE_POLL_MS
-                }
-                if (!isActive || !canExecuteNow()) {
-                    cancelActiveCrossfade()
-                    return
-                }
-                if (!deck.isReady()) {
-                    releaseActiveDeck()
-                }
-            } catch (e: CancellationException) {
-                releaseActiveDeck()
-                throw e
-            } catch (e: Exception) {
-                logWarn("Fade-out deck prepare failed; falling back to clean transition", e)
-                releaseActiveDeck()
+        preparedIncomingDeck = incomingDeck
+
+        // Wait until the incoming deck has buffered to STATE_READY AND the outgoing track reaches
+        // the exact crossfade trigger position (duration - crossfadeMs).
+        var waitedMs = 0L
+        try {
+            while (isActive && waitedMs < MAX_PREPARE_WAIT_MS) {
+                val curPos = currentPositionMs()
+                if (incomingDeck.isReady() && curPos >= targetTriggerPos) break
+                delay(PREPARE_POLL_MS)
+                waitedMs += PREPARE_POLL_MS
             }
+        } catch (e: CancellationException) {
+            releasePreparedIncomingDeck()
+            throw e
         }
 
-        if (!isActive || !canExecuteNow()) {
-            cancelActiveCrossfade()
+        if (!isActive || !canStartNow() || !incomingDeck.isReady()) {
+            releasePreparedIncomingDeck()
             return
         }
 
-        // Start overlapping equal-power crossfade!
-        val actualDurationRemaining = (expectedDurationMs - currentPositionMs().coerceAtLeast(0L))
+        val outgoingBaseVol = currentBaseVolume().coerceIn(0f, 1f)
+        val actualFadeMs = (expectedDurationMs - currentPositionMs().coerceAtLeast(0L))
             .coerceIn(MIN_FADE_MS, crossfadeMs)
-        isCrossfadeTransitionInProgress = true
-        try {
-            incomingFadeMultiplier = 0.01f
-            onIncomingMultiplierChanged()
-            activeDeck?.play()
-            onAdvanceToNextTrack()
 
-            val steps = (actualDurationRemaining / FADE_STEP_MS).toInt().coerceAtLeast(1)
-            for (step in 1..steps) {
+        // Promote incomingDeck -> active MediaSession player; outgoingPlayer continues untouched as outgoingDeck!
+        preparedIncomingDeck = null
+        incomingFadeMultiplier = 0f
+        isCrossfadeTransitionInProgress = true
+
+        val outgoingDeck = try {
+            promoteIncomingDeck(incomingDeck)
+        } catch (e: CancellationException) {
+            isCrossfadeTransitionInProgress = false
+            incomingDeck.release()
+            incomingFadeMultiplier = 1f
+            onIncomingMultiplierChanged()
+            throw e
+        } catch (e: Exception) {
+            logWarn("Failed to promote incoming crossfade deck", e)
+            isCrossfadeTransitionInProgress = false
+            incomingDeck.release()
+            incomingFadeMultiplier = 1f
+            onIncomingMultiplierChanged()
+            return
+        }
+
+        if (outgoingDeck == null) {
+            isCrossfadeTransitionInProgress = false
+            incomingDeck.release()
+            incomingFadeMultiplier = 1f
+            onIncomingMultiplierChanged()
+            return
+        }
+
+        activeOutgoingDeck = outgoingDeck
+        val fadeStartElapsed = nowElapsedMs()
+
+        try {
+            onIncomingMultiplierChanged()
+            while (isActive) {
                 delay(FADE_STEP_MS)
-                if (!isActive || isOriginalQualityBypassActive() || !isPlaying()) {
+                if (!isActive || isOriginalQualityBypassActive() || !isPlayWhenReady()) {
                     break
                 }
-                val progress = step.toFloat() / steps.toFloat()
+                val elapsed = (nowElapsedMs() - fadeStartElapsed).coerceAtLeast(0L)
+                val progress = (elapsed.toFloat() / actualFadeMs.toFloat()).coerceIn(0f, 1f)
                 val (outGain, inGain) = CrossfadeEngine.equalPowerGains(progress)
-                activeDeck?.setVolume(outgoingBaseVol * outGain)
+                outgoingDeck.setVolume(outgoingBaseVol * outGain)
                 incomingFadeMultiplier = inGain
                 onIncomingMultiplierChanged()
+                if (progress >= 1f) {
+                    break
+                }
             }
         } finally {
             isCrossfadeTransitionInProgress = false
-            releaseActiveDeck()
+            releaseActiveOutgoingDeck()
             incomingFadeMultiplier = 1f
             onIncomingMultiplierChanged()
         }
-        // Schedule next crossfade for the newly active track.
+
+        // Schedule next crossfade for the newly promoted track.
         rescheduleIfEligible()
     }
 
-    private fun releaseActiveDeck() {
-        val deck = activeDeck
-        activeDeck = null
+    private fun releasePreparedIncomingDeck() {
+        val deck = preparedIncomingDeck
+        preparedIncomingDeck = null
         if (deck != null) {
             try {
+                deck.release()
+            } catch (_: Exception) {
+                // Best-effort cleanup
+            }
+        }
+    }
+
+    private fun releaseActiveOutgoingDeck() {
+        val deck = activeOutgoingDeck
+        activeOutgoingDeck = null
+        if (deck != null) {
+            try {
+                deck.setVolume(0f)
                 deck.release()
             } catch (_: Exception) {
                 // Best-effort cleanup
@@ -245,9 +300,9 @@ internal class PlaybackCrossfadeBridge(
 
     companion object {
         private const val TAG = "PlaybackCrossfadeBridge"
-        private const val FADE_STEP_MS = 50L
-        private const val PREPARE_POLL_MS = 25L
-        private const val MAX_PREPARE_WAIT_MS = 650L
+        private const val FADE_STEP_MS = 20L
+        private const val PREPARE_POLL_MS = 20L
+        private const val MAX_PREPARE_WAIT_MS = 1_600L
         private const val MIN_FADE_MS = 400L
     }
 }

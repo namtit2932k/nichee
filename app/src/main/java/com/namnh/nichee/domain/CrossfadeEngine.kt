@@ -5,16 +5,19 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Pure-Kotlin timing and equal-power gain calculations for smooth track-to-track Crossfade (0-8s).
+ * Pure-Kotlin timing and smoothstep equal-power gain calculations for track-to-track Crossfade (0-8s).
  */
 object CrossfadeEngine {
 
     const val MIN_SECONDS: Int = 0
     const val MAX_SECONDS: Int = 8
+    const val DEFAULT_ENABLED_SECONDS: Int = 4
     const val MIN_TRACK_DURATION_MS: Long = 6_000L
-    const val PRE_ROLL_MS: Long = 350L
+    const val PRE_ROLL_MS: Long = 900L
 
     fun clampSeconds(seconds: Int): Int = seconds.coerceIn(MIN_SECONDS, MAX_SECONDS)
+
+    fun clampEnabledSeconds(seconds: Int): Int = seconds.coerceIn(1, MAX_SECONDS)
 
     /**
      * Resolves effective overlap duration in milliseconds for a track of [trackDurationMs].
@@ -28,17 +31,22 @@ object CrossfadeEngine {
     }
 
     /**
-     * Equal-power crossfade curve `(outgoingGain, incomingGain)` for normalized [progress] in `0f..1f`.
-     * Keeps perceived loudness constant (`out^2 + in^2 = 1`) across the transition with zero midpoint dip.
+     * Smoothstep equal-power crossfade curve `(outgoingGain, incomingGain)` for normalized
+     * [progress] in `0f..1f`.
+     *
+     * Applying cubic smoothstep `u = p^2 * (3 - 2p)` before the equal-power quarter-sine gives:
+     * - Zero slope at both `p = 0` and `p = 1` (silky gentle bloom-in and melt-out, zero hard edge).
+     * - Exact constant perceived loudness (`out^2 + in^2 = 1`) across every point of the blend.
      */
     fun equalPowerGains(progress: Float): Pair<Float, Float> {
         val p = progress.coerceIn(0f, 1f).toDouble()
-        val angle = p * (PI / 2.0)
+        val smooth = p * p * (3.0 - 2.0 * p)
+        val angle = smooth * (PI / 2.0)
         return cos(angle).toFloat().coerceIn(0f, 1f) to sin(angle).toFloat().coerceIn(0f, 1f)
     }
 
     /**
-     * Computes how long to wait from [positionMs] until pre-rolling the fade-out deck.
+     * Computes how long to wait from [positionMs] until pre-rolling the incoming track deck.
      * Returns `null` when crossfade is disabled or the track is already too close to the end.
      */
     fun computeDelayUntilPrepareMs(

@@ -200,7 +200,31 @@ class LibraryPreferences(private val context: Context) {
     }
 
     suspend fun setCrossfadeSeconds(seconds: Int) {
-        dataStore.edit { it[KEY_CROSSFADE_SECONDS] = CrossfadeEngine.clampSeconds(seconds) }
+        val clamped = CrossfadeEngine.clampSeconds(seconds)
+        dataStore.edit { prefs ->
+            prefs[KEY_CROSSFADE_SECONDS] = clamped
+            if (clamped > 0) {
+                prefs[KEY_CROSSFADE_LAST_SECONDS] = clamped
+            }
+        }
+    }
+
+    suspend fun setCrossfadeEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            if (enabled) {
+                val restored = CrossfadeEngine.clampEnabledSeconds(
+                    prefs[KEY_CROSSFADE_LAST_SECONDS] ?: CrossfadeEngine.DEFAULT_ENABLED_SECONDS,
+                )
+                prefs[KEY_CROSSFADE_SECONDS] = restored
+                prefs[KEY_CROSSFADE_LAST_SECONDS] = restored
+            } else {
+                val current = prefs[KEY_CROSSFADE_SECONDS] ?: 0
+                if (current > 0) {
+                    prefs[KEY_CROSSFADE_LAST_SECONDS] = CrossfadeEngine.clampEnabledSeconds(current)
+                }
+                prefs[KEY_CROSSFADE_SECONDS] = 0
+            }
+        }
     }
 
     suspend fun setBitPerfectEnabled(enabled: Boolean) {
@@ -351,7 +375,11 @@ class LibraryPreferences(private val context: Context) {
             prefs[KEY_ROOT_FOLDER] = settings.rootFolder
             prefs[KEY_EXCLUDED_FOLDERS] = settings.excludedFolders
             prefs[KEY_REPLAY_GAIN_MODE] = settings.replayGainMode.name
-            prefs[KEY_CROSSFADE_SECONDS] = CrossfadeEngine.clampSeconds(settings.crossfadeSeconds)
+            val restoredCrossfade = CrossfadeEngine.clampSeconds(settings.crossfadeSeconds)
+            prefs[KEY_CROSSFADE_SECONDS] = restoredCrossfade
+            if (restoredCrossfade > 0) {
+                prefs[KEY_CROSSFADE_LAST_SECONDS] = restoredCrossfade
+            }
             prefs[KEY_BIT_PERFECT] = settings.bitPerfectEnabled
             prefs[KEY_BLUETOOTH_AUTO_RESUME] = settings.bluetoothAutoResumeEnabled
             prefs[KEY_ONLINE_LYRICS] = settings.onlineLyricsEnabled
@@ -430,6 +458,7 @@ class LibraryPreferences(private val context: Context) {
         private val KEY_ROOT_FOLDER = stringPreferencesKey("root_folder_path")
         private val KEY_REPLAY_GAIN_MODE = stringPreferencesKey("replay_gain_mode")
         private val KEY_CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
+        private val KEY_CROSSFADE_LAST_SECONDS = intPreferencesKey("crossfade_last_seconds")
         private val KEY_BIT_PERFECT = booleanPreferencesKey("bit_perfect_enabled")
         private val KEY_BLUETOOTH_AUTO_RESUME = booleanPreferencesKey("bluetooth_auto_resume")
         private val KEY_ONLINE_LYRICS = booleanPreferencesKey("online_lyrics_enabled")

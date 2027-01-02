@@ -312,9 +312,14 @@
 
     <!-- Crossfade -->
     <string name="menu_crossfade_section">Crossfade</string>
-    <string name="menu_crossfade_off">Off</string>
-    <string name="menu_crossfade_seconds">%1$ds</string>
-    <string name="menu_crossfade_note">Smoothly blends the end of one song into the start of the next. Automatically pauses when External DAC mode is on.</string>
+    <string name="menu_crossfade_toggle_title">Smooth song transitions</string>
+    <string name="menu_crossfade_toggle_subtitle">Blend the end of one song gently into the start of the next</string>
+    <string name="menu_crossfade_duration_label">Overlap duration</string>
+    <string name="menu_crossfade_seconds">%1$d sec</string>
+    <string name="menu_crossfade_seconds_short">%1$ds</string>
+    <string name="menu_crossfade_note">Automatically pauses when External DAC mode is on so your DAC receives untouched audio.</string>
+    <string name="cd_decrease_crossfade">Decrease crossfade duration</string>
+    <string name="cd_increase_crossfade">Increase crossfade duration</string>
 
     <!-- Android Auto -->
     <string name="auto_tab_recent">Recent</string>
