@@ -26,6 +26,7 @@ import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.ALBUM_GRID_CARD_TAG
+import com.namnh.nichee.core.ui.ALPHABET_FAST_SCROLLER_TAG
 import com.namnh.nichee.core.ui.AlbumRow
 import com.namnh.nichee.core.ui.MEDIA_ROW_ARTWORK_TAG
 import com.namnh.nichee.core.ui.TrackRow
@@ -240,6 +241,55 @@ class ResponsiveLayoutComposeTest {
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
         composeRule.onNodeWithText("Display").assertIsDisplayed()
         composeRule.onNodeWithText("Music library").assertIsDisplayed()
+    }
+
+    @Test
+    fun browserAlphabetFastScrollerRendersCleanlyInPhoneLandscape() {
+        val alphabetTracks = ('A'..'Z').mapIndexed { idx, ch ->
+            sampleTrack.copy(
+                id = 100L + idx,
+                title = "$ch Track Title",
+                artist = "$ch Artist",
+                album = "$ch Album",
+                fileName = "$ch.flac",
+            )
+        }
+        composeRule.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(844.dp, 390.dp)),
+            ) {
+                NicheeTheme(themeMode = AppThemeMode.ORANGE_DARK) {
+                    Box(modifier = Modifier.size(844.dp, 390.dp)) {
+                        BrowserScreen(
+                            state = BrowserUiState(
+                                destinationKey = "cat:ALL_TRACKS",
+                                browseMode = LibraryBrowseMode.ALL_TRACKS,
+                                showBrowseModeBar = true,
+                                screenMode = BrowserScreenMode.ALL_TRACKS,
+                                title = "All tracks",
+                                trackCount = alphabetTracks.size,
+                                totalDurationMs = alphabetTracks.sumOf { it.durationMs },
+                                flatTracks = alphabetTracks,
+                            ),
+                            activeTrackId = null,
+                            isCompactHeight = true,
+                            onOpenFolder = { _, _ -> },
+                            onOpenAlbum = { _, _ -> },
+                            onNavigateUp = {},
+                            onPlayTracks = { _, _, _ -> },
+                            onShuffleAll = {},
+                            onPlayAll = {},
+                            onToggleSelectMode = {},
+                            onToggleSelectKey = {},
+                            onPlaySelected = {},
+                            onClearSelection = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag(ALPHABET_FAST_SCROLLER_TAG).assertIsDisplayed()
     }
 
     @Test

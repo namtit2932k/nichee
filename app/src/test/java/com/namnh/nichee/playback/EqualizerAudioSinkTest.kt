@@ -268,6 +268,39 @@ class EqualizerAudioSinkTest {
     }
 
     @Test
+    fun `audio-thread crossfade ramp scales per-sample with EQ off and bypasses on USB DAC`() {
+        val fakeSink = RecordingAudioSink()
+        val eqController = EqualizerSinkController()
+        val cfController = CrossfadeRampController()
+        val eqSink = EqualizerAudioSink(fakeSink, eqController, cfController)
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = 48_000)
+
+        // EQ is OFF, but crossfade fade-out is armed for 100 ms (4800 frames)
+        val src = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 4_800, amplitude = 0.5)
+        val originalBytes = src.toByteArrayCopy()
+        cfController.startFadeOut(durationMs = 100L)
+        assertTrue(eqSink.handleBuffer(src.duplicate(), 0L, 1))
+
+        val fadedBuf = ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN)
+        val firstQuarterRms = measureStereoRms(fadedBuf.duplicate(), C.ENCODING_PCM_FLOAT, skipFrames = 0)
+        assertTrue("Faded buffer should be quieter than full-scale sine", firstQuarterRms < 0.32)
+
+        // After 100ms fade-out completes, sink holds pure 0.0 digital silence on subsequent buffers
+        assertTrue(eqSink.handleBuffer(src.duplicate(), 100_000L, 1))
+        val tailRms = measureStereoRms(
+            ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+            C.ENCODING_PCM_FLOAT,
+            skipFrames = 0,
+        )
+        assertEquals(0.0, tailRms, 0.0001)
+
+        // When USB DAC original quality bypass engages, crossfade ramp is bypassed 100% bit-exact
+        eqController.updateOriginalQualityBypass(true)
+        assertTrue(eqSink.handleBuffer(src.duplicate(), 200_000L, 1))
+        assertArrayEquals(originalBytes, fakeSink.lastWrittenBytes)
+    }
+
+    @Test
     fun `bypass partial write retry succeeds when EQ is enabled mid-retry and applies EQ on next buffer`() {
         val fakeSink = RecordingAudioSink()
         val controller = EqualizerSinkController()

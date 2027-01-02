@@ -510,6 +510,18 @@ private val ambientAccentCache = object : LinkedHashMap<String, Int>(64, 0.75f, 
 }
 
 /**
+ * O(1) synchronous cache check for an already-extracted album ambient accent color so
+ * NowPlayingScreen can render the album's glow on Frame 0 with zero theme-color flash.
+ */
+fun peekCachedAlbumAmbientAccentArgb(trackUri: String, cacheKey: String?): Int? {
+    if (trackUri.isBlank()) return null
+    val key = cacheKey?.takeIf { it.isNotBlank() } ?: trackUri
+    synchronized(ambientAccentCache) {
+        return ambientAccentCache[key]?.takeIf { it != 0 }
+    }
+}
+
+/**
  * Extracts and caches the dominant vibrant ARGB accent color for [trackUri] by sampling a tiny
  * 36×36 bitmap straight from Coil's existing RAM/disk cache (zero duplicate audio-file I/O).
  * Returns `null` for monochrome/missing covers so callers fall back cleanly to theme glow.

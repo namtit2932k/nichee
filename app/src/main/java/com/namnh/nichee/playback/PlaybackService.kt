@@ -53,6 +53,7 @@ class PlaybackService : MediaLibraryService() {
 
     private var mediaSession: MediaLibrarySession? = null
     private var player: ExoPlayer? = null
+    private var activeCrossfadeRamp: CrossfadeRampController = CrossfadeRampController()
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var recreateCoordinator: PlayerRecreateCoordinator<ExoPlayer, MediaItem>
     private lateinit var sleepTimerBridge: PlaybackSleepTimerBridge
@@ -139,10 +140,9 @@ class PlaybackService : MediaLibraryService() {
             currentDurationMs = {
                 player?.let { active -> extractTrackHistoryInfo(active.currentMediaItem, active).second } ?: 0L
             },
-            currentBaseVolume = { computeCurrentBaseVolume() },
             prepareIncomingDeck = ::prepareIncomingCrossfadeDeck,
             promoteIncomingDeck = ::promoteIncomingCrossfadeDeck,
-            onIncomingMultiplierChanged = { applyCurrentTrackReplayGain() },
+            onResetIncomingRamp = { activeCrossfadeRamp.reset() },
         )
 
         recreateCoordinator = PlayerRecreateCoordinator(
@@ -151,7 +151,12 @@ class PlaybackService : MediaLibraryService() {
             initialFloatOutputEnabled = true,
         )
 
-        val exoPlayer = buildConfiguredPlayer(enableFloatOutput = true)
+        val initialRamp = CrossfadeRampController()
+        activeCrossfadeRamp = initialRamp
+        val exoPlayer = buildConfiguredPlayer(
+            enableFloatOutput = true,
+            crossfadeRampController = initialRamp,
+        )
         player = exoPlayer
         recreateCoordinator.activePlayer = exoPlayer
 
@@ -279,6 +284,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun buildConfiguredPlayer(
         enableFloatOutput: Boolean,
+        crossfadeRampController: CrossfadeRampController,
         handleAudioFocus: Boolean = true,
         handleAudioBecomingNoisy: Boolean = true,
         attachListener: Boolean = true,
@@ -286,6 +292,7 @@ class PlaybackService : MediaLibraryService() {
         context = this,
         enableFloatOutput = enableFloatOutput,
         equalizerController = equalizerSinkController,
+        crossfadeRampController = crossfadeRampController,
         handleAudioFocus = handleAudioFocus,
         handleAudioBecomingNoisy = handleAudioBecomingNoisy,
     ) { actualFormat ->
@@ -323,13 +330,15 @@ class PlaybackService : MediaLibraryService() {
         val shuffleEnabled = activePlayer.shuffleModeEnabled
         val shuffleIndices = if (shuffleEnabled) captureShuffleOrder(activePlayer.currentTimeline) else null
 
+        val incomingRamp = CrossfadeRampController().apply { holdSilence() }
         val incomingPlayer = buildConfiguredPlayer(
             enableFloatOutput = recreateCoordinator.activeFloatOutputEnabled,
+            crossfadeRampController = incomingRamp,
             handleAudioFocus = false,
             handleAudioBecomingNoisy = false,
             attachListener = false,
         )
-        incomingPlayer.volume = 0f
+        incomingPlayer.volume = computeBaseVolumeForItem(items[nextIndex])
         incomingPlayer.repeatMode = repeatMode
         incomingPlayer.shuffleModeEnabled = shuffleEnabled
         incomingPlayer.setMediaItems(items, nextIndex, 0L)
@@ -337,34 +346,52 @@ class PlaybackService : MediaLibraryService() {
             incomingPlayer.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(shuffleIndices, System.nanoTime()))
         }
         incomingPlayer.prepare()
-        return ExoIncomingCrossfadeDeckHandle(incomingPlayer)
+        return ExoIncomingCrossfadeDeckHandle(incomingPlayer, incomingRamp)
     }
 
     @OptIn(UnstableApi::class)
-    private fun promoteIncomingCrossfadeDeck(handle: IncomingCrossfadeDeckHandle): OutgoingCrossfadeDeckHandle? {
+    private fun promoteIncomingCrossfadeDeck(
+        handle: IncomingCrossfadeDeckHandle,
+        fadeDurationMs: Long,
+    ): OutgoingCrossfadeDeckHandle? {
         val incomingHandle = handle as? ExoIncomingCrossfadeDeckHandle ?: return null
         val outgoingPlayer = player ?: return null
+        val outgoingRamp = activeCrossfadeRamp
         val incomingPlayer = incomingHandle.deckPlayer
+        val incomingRamp = incomingHandle.rampController
 
-        // Detach outgoing listener so its remaining tail & eventual end never interfere with the session.
+        // 1. Detach main listener from outgoingPlayer and TRUNCATE its remaining queue so it NEVER
+        //    decodes or double-plays Track B at the tail of the crossfade!
         outgoingPlayer.removeListener(playerListener)
+        val outIdx = outgoingPlayer.currentMediaItemIndex
+        if (outIdx >= 0 && outIdx + 1 < outgoingPlayer.mediaItemCount) {
+            outgoingPlayer.removeMediaItems(outIdx + 1, outgoingPlayer.mediaItemCount)
+        }
+        outgoingPlayer.repeatMode = Player.REPEAT_MODE_OFF
 
-        // Hand off audio focus & becoming-noisy receiver WITHOUT pausing outgoingPlayer so Track A
-        // continues seamlessly from its exact AudioTrack buffer while fading out.
-        outgoingPlayer.setAudioAttributes(PlayerFactory.MEDIA_AUDIO_ATTRIBUTES, false)
-        outgoingPlayer.setHandleAudioBecomingNoisy(false)
+        // 2. Keep audio focus untouched on outgoingPlayer during the blend (zero Android AudioPolicy
+        //    focus dip at crossfade start!), while watching for genuine OS focus loss (e.g. phone call).
+        val focusLossWatcher = object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady) {
+                    player?.pause()
+                }
+            }
+        }
+        outgoingPlayer.addListener(focusLossWatcher)
 
-        incomingPlayer.volume = 0f
-        incomingPlayer.setAudioAttributes(PlayerFactory.MEDIA_AUDIO_ATTRIBUTES, true)
-        incomingPlayer.setHandleAudioBecomingNoisy(true)
+        // 3. Arm sample-accurate 64-bit audio-thread ramps on BOTH EqualizerAudioSinks simultaneously.
+        outgoingRamp.startFadeOut(fadeDurationMs)
+        incomingRamp.startFadeIn(fadeDurationMs)
         incomingPlayer.play()
 
-        // Promote incomingPlayer as the live session player so NowPlaying glides smoothly to Track B
-        // and any user action (Pause / Skip / Seek) immediately controls the new track.
+        // 4. Promote incomingPlayer to live MediaSession ownership immediately.
         incomingPlayer.addListener(playerListener)
         player = incomingPlayer
+        activeCrossfadeRamp = incomingRamp
         recreateCoordinator.activePlayer = incomingPlayer
         mediaSession?.player = incomingPlayer
+        applyCurrentTrackReplayGain()
 
         val nextMediaItem = incomingPlayer.currentMediaItem
         val (stableKey, durationMs) = extractTrackHistoryInfo(nextMediaItem, incomingPlayer)
@@ -382,7 +409,17 @@ class PlaybackService : MediaLibraryService() {
             refreshAudioOutputAndAlignSink()
         }
         persistPlaybackSnapshot(immediate = false)
-        return ExoOutgoingCrossfadeDeckHandle(outgoingPlayer)
+        return ExoOutgoingCrossfadeDeckHandle(
+            deckPlayer = outgoingPlayer,
+            focusLossWatcher = focusLossWatcher,
+            onTransferAudioFocusToActive = {
+                val live = player
+                if (live != null && live !== outgoingPlayer) {
+                    live.setAudioAttributes(PlayerFactory.MEDIA_AUDIO_ATTRIBUTES, true)
+                    live.setHandleAudioBecomingNoisy(true)
+                }
+            },
+        )
     }
 
     private fun captureShuffleOrder(timeline: Timeline): IntArray? {
@@ -429,8 +466,14 @@ class PlaybackService : MediaLibraryService() {
                 player.release()
             }
 
-            override fun createPlayer(enableFloatOutput: Boolean): ExoPlayer =
-                buildConfiguredPlayer(enableFloatOutput = enableFloatOutput)
+            override fun createPlayer(enableFloatOutput: Boolean): ExoPlayer {
+                val ramp = CrossfadeRampController()
+                activeCrossfadeRamp = ramp
+                return buildConfiguredPlayer(
+                    enableFloatOutput = enableFloatOutput,
+                    crossfadeRampController = ramp,
+                )
+            }
 
             override fun restoreSnapshot(player: ExoPlayer, snapshot: RecreatePlayerSnapshot<MediaItem>) {
                 // Expose the new player before setMediaItems() so synchronous Player.Listener
@@ -592,9 +635,8 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private fun computeCurrentBaseVolume(): Float {
-        val activePlayer = player ?: return 1f
-        val extras = activePlayer.currentMediaItem?.mediaMetadata?.extras
+    private fun computeBaseVolumeForItem(mediaItem: MediaItem?): Float {
+        val extras = mediaItem?.mediaMetadata?.extras
         val trackGain = extras?.takeIf { it.containsKey(EXTRA_RG_TRACK_GAIN) }?.getFloat(EXTRA_RG_TRACK_GAIN)
         val albumGain = extras?.takeIf { it.containsKey(EXTRA_RG_ALBUM_GAIN) }?.getFloat(EXTRA_RG_ALBUM_GAIN)
         val trackPeak = extras?.takeIf { it.containsKey(EXTRA_RG_TRACK_PEAK) }?.getFloat(EXTRA_RG_TRACK_PEAK)
@@ -613,9 +655,8 @@ class PlaybackService : MediaLibraryService() {
 
     private fun applyCurrentTrackReplayGain() {
         val activePlayer = player ?: return
-        val baseVolume = computeCurrentBaseVolume()
-        val sleepVolume = SleepTimerEngine.effectiveVolume(baseVolume, sleepTimerBridge.currentFadeMultiplier)
-        activePlayer.volume = (sleepVolume * crossfadeBridge.incomingFadeMultiplier).coerceIn(0f, 1f)
+        val baseVolume = computeBaseVolumeForItem(activePlayer.currentMediaItem)
+        activePlayer.volume = SleepTimerEngine.effectiveVolume(baseVolume, sleepTimerBridge.currentFadeMultiplier)
     }
 
     private fun handleAudioRouteChanged() {
@@ -808,7 +849,10 @@ class PlaybackService : MediaLibraryService() {
         val bluetoothAutoResume: Boolean,
     )
 
-    private class ExoIncomingCrossfadeDeckHandle(val deckPlayer: ExoPlayer) : IncomingCrossfadeDeckHandle {
+    private class ExoIncomingCrossfadeDeckHandle(
+        val deckPlayer: ExoPlayer,
+        val rampController: CrossfadeRampController,
+    ) : IncomingCrossfadeDeckHandle {
         override fun isReady(): Boolean = deckPlayer.playbackState == Player.STATE_READY
 
         override fun release() {
@@ -817,14 +861,18 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private class ExoOutgoingCrossfadeDeckHandle(private val deckPlayer: ExoPlayer) : OutgoingCrossfadeDeckHandle {
-        override fun setVolume(volume: Float) {
-            deckPlayer.volume = volume.coerceIn(0f, 1f)
-        }
-
-        override fun release() {
+    private class ExoOutgoingCrossfadeDeckHandle(
+        private val deckPlayer: ExoPlayer,
+        private val focusLossWatcher: Player.Listener,
+        private val onTransferAudioFocusToActive: () -> Unit,
+    ) : OutgoingCrossfadeDeckHandle {
+        override fun release(abortedEarly: Boolean) {
+            deckPlayer.removeListener(focusLossWatcher)
+            deckPlayer.setAudioAttributes(PlayerFactory.MEDIA_AUDIO_ATTRIBUTES, false)
+            deckPlayer.setHandleAudioBecomingNoisy(false)
             deckPlayer.pause()
             deckPlayer.release()
+            onTransferAudioFocusToActive()
         }
     }
 

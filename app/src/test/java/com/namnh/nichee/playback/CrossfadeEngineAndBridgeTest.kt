@@ -1,5 +1,6 @@
 package com.namnh.nichee.playback
 
+import com.namnh.nichee.core.ui.selectDisplayedIndices
 import com.namnh.nichee.domain.CrossfadeEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -35,24 +36,15 @@ class CrossfadeEngineAndBridgeTest {
     }
 
     @Test
-    fun `equalPowerGains uses smoothstep curve with constant loudness and gentle entry-exit`() {
+    fun `equalPowerGains uses gentle perceptual power curve without midpoint loudness spike`() {
         val (startOut, startIn) = CrossfadeEngine.equalPowerGains(0f)
         assertEquals(1f, startOut, 0.001f)
         assertEquals(0f, startIn, 0.001f)
 
-        // Smoothstep eases gently out of 0 (much softer than linear/raw quarter-sine at 10%)
-        val (earlyOut, earlyIn) = CrossfadeEngine.equalPowerGains(0.1f)
-        assertTrue("Incoming gain at 10% should bloom gently (< 0.06)", earlyIn < 0.06f)
-        assertEquals(1f, earlyOut * earlyOut + earlyIn * earlyIn, 0.001f)
-
         val (midOut, midIn) = CrossfadeEngine.equalPowerGains(0.5f)
-        assertEquals(1f, midOut * midOut + midIn * midIn, 0.001f)
-        assertEquals(0.7071f, midOut, 0.005f)
-        assertEquals(0.7071f, midIn, 0.005f)
-
-        val (lateOut, lateIn) = CrossfadeEngine.equalPowerGains(0.9f)
-        assertTrue("Outgoing gain at 90% should taper gently (< 0.06)", lateOut < 0.06f)
-        assertEquals(1f, lateOut * lateOut + lateIn * lateIn, 0.001f)
+        assertEquals(midOut, midIn, 0.001f)
+        // cos(pi/4)^1.35 = sin(pi/4)^1.35 ~= 0.626 (-4.1 dB each -> zero overlap spike)
+        assertTrue("Expected gentle ~-4.1 dB midpoint gain (0.60..0.65), got $midOut", midOut in 0.60f..0.65f)
 
         val (endOut, endIn) = CrossfadeEngine.equalPowerGains(1f)
         assertEquals(0f, endOut, 0.001f)
@@ -87,17 +79,17 @@ class CrossfadeEngineAndBridgeTest {
     }
 
     @Test
-    fun `bridge pre-rolls next deck, promotes on trigger, ramps smoothly at 50Hz, and releases outgoing deck`() =
+    fun `bridge pre-rolls next deck, promotes with fade duration, waits drain margin, and releases cleanly`() =
         runTest {
             val durationMs = 20_000L
             var trackStartVirtualMs = 0L
             var currentIndex = 0
+            var resetCalls = 0
             val preparedDecks = mutableListOf<FakeIncomingDeck>()
             val outgoingDecks = mutableListOf<FakeOutgoingDeck>()
-            val incomingMultipliers = mutableListOf<Float>()
+            val fadeDurationsPassed = mutableListOf<Long>()
 
-            lateinit var bridge: PlaybackCrossfadeBridge
-            bridge = PlaybackCrossfadeBridge(
+            val bridge = PlaybackCrossfadeBridge(
                 scope = this,
                 nowElapsedMs = { testScheduler.currentTime },
                 isOriginalQualityBypassActive = { false },
@@ -108,18 +100,17 @@ class CrossfadeEngineAndBridgeTest {
                 isRepeatOne = { false },
                 currentPositionMs = { (testScheduler.currentTime - trackStartVirtualMs).coerceAtLeast(0L) },
                 currentDurationMs = { durationMs },
-                currentBaseVolume = { 0.8f },
                 prepareIncomingDeck = { FakeIncomingDeck(ready = true).also { preparedDecks.add(it) } },
-                promoteIncomingDeck = {
+                promoteIncomingDeck = { _, fadeMs ->
+                    fadeDurationsPassed.add(fadeMs)
                     currentIndex = 1
                     trackStartVirtualMs = testScheduler.currentTime
                     FakeOutgoingDeck().also { outgoingDecks.add(it) }
                 },
-                onIncomingMultiplierChanged = { incomingMultipliers.add(bridge.incomingFadeMultiplier) },
+                onResetIncomingRamp = { resetCalls++ },
             )
 
             bridge.updateConfiguredSeconds(4)
-            // Before 15_100ms (20s - 4s - 900ms), no incoming deck should be allocated yet.
             advanceTimeBy(15_000L)
             runCurrent()
             assertTrue(preparedDecks.isEmpty())
@@ -132,23 +123,21 @@ class CrossfadeEngineAndBridgeTest {
             assertEquals(0, currentIndex)
             assertTrue(outgoingDecks.isEmpty())
 
-            // At 18_000ms (midpoint of 4s crossfade), Track B is promoted & both decks are blending!
+            // At 18_000ms (midpoint of 4s blend), Track B is promoted & outgoing deck stays alive for tail
             advanceTimeBy(2_500L)
             runCurrent()
             assertEquals(1, currentIndex)
             assertEquals(1, outgoingDecks.size)
+            assertEquals(4_000L, fadeDurationsPassed.single())
             assertFalse(outgoingDecks.single().released)
-            assertTrue("Midpoint incoming multiplier should be ~0.707", bridge.incomingFadeMultiplier in 0.65f..0.76f)
 
-            // Complete the full 4s crossfade window
+            // Complete the full 4s crossfade + AudioTrack drain margin
             advanceTimeBy(2_500L)
             runCurrent()
             val outgoing = outgoingDecks.single()
             assertTrue(outgoing.released)
-            assertTrue("Expected ~200 smooth 20ms steps", outgoing.volumes.size >= 150)
-            assertEquals(0f, outgoing.volumes.last(), 0.001f)
-            assertEquals(0f, incomingMultipliers.first(), 0.001f)
-            assertEquals(1f, bridge.incomingFadeMultiplier, 0.001f)
+            assertFalse(outgoing.abortedEarly)
+            assertEquals(0, resetCalls)
 
             bridge.release()
         }
@@ -158,6 +147,7 @@ class CrossfadeEngineAndBridgeTest {
         runTest {
             var playWhenReady = true
             var isPlaying = true
+            var resetCalls = 0
             val outgoingDecks = mutableListOf<FakeOutgoingDeck>()
 
             val bridge = PlaybackCrossfadeBridge(
@@ -171,10 +161,9 @@ class CrossfadeEngineAndBridgeTest {
                 isRepeatOne = { false },
                 currentPositionMs = { testScheduler.currentTime },
                 currentDurationMs = { 20_000L },
-                currentBaseVolume = { 1f },
                 prepareIncomingDeck = { FakeIncomingDeck(ready = true) },
-                promoteIncomingDeck = { FakeOutgoingDeck().also { outgoingDecks.add(it) } },
-                onIncomingMultiplierChanged = {},
+                promoteIncomingDeck = { _, _ -> FakeOutgoingDeck().also { outgoingDecks.add(it) } },
+                onResetIncomingRamp = { resetCalls++ },
             )
 
             bridge.updateConfiguredSeconds(4)
@@ -189,12 +178,13 @@ class CrossfadeEngineAndBridgeTest {
             runCurrent()
             assertFalse(outgoingDecks.single().released)
 
-            // Genuine user pause (playWhenReady=false) MUST immediately cancel & release outgoing deck
+            // Genuine user pause (playWhenReady=false) MUST immediately cancel & reset incoming ramp
             playWhenReady = false
             bridge.onPlaybackPaused()
             runCurrent()
             assertTrue(outgoingDecks.single().released)
-            assertEquals(1f, bridge.incomingFadeMultiplier, 0.001f)
+            assertTrue(outgoingDecks.single().abortedEarly)
+            assertTrue(resetCalls >= 1)
 
             bridge.release()
         }
@@ -202,6 +192,7 @@ class CrossfadeEngineAndBridgeTest {
     @Test
     fun `bridge immediately cancels crossfade when USB DAC original quality activates mid-fade`() = runTest {
         var bypassed = false
+        var resetCalls = 0
         val outgoingDecks = mutableListOf<FakeOutgoingDeck>()
 
         val bridge = PlaybackCrossfadeBridge(
@@ -215,10 +206,9 @@ class CrossfadeEngineAndBridgeTest {
             isRepeatOne = { false },
             currentPositionMs = { testScheduler.currentTime },
             currentDurationMs = { 20_000L },
-            currentBaseVolume = { 1f },
             prepareIncomingDeck = { FakeIncomingDeck(ready = true) },
-            promoteIncomingDeck = { FakeOutgoingDeck().also { outgoingDecks.add(it) } },
-            onIncomingMultiplierChanged = {},
+            promoteIncomingDeck = { _, _ -> FakeOutgoingDeck().also { outgoingDecks.add(it) } },
+            onResetIncomingRamp = { resetCalls++ },
         )
 
         bridge.updateConfiguredSeconds(4)
@@ -226,14 +216,14 @@ class CrossfadeEngineAndBridgeTest {
         runCurrent()
         assertEquals(1, outgoingDecks.size)
         assertFalse(outgoingDecks.single().released)
-        assertTrue(bridge.incomingFadeMultiplier < 0.9f)
 
         bypassed = true
         bridge.onOriginalQualityBypassChanged(true)
         runCurrent()
 
         assertTrue(outgoingDecks.single().released)
-        assertEquals(1f, bridge.incomingFadeMultiplier, 0.001f)
+        assertTrue(outgoingDecks.single().abortedEarly)
+        assertTrue(resetCalls >= 1)
         bridge.release()
     }
 
@@ -254,10 +244,9 @@ class CrossfadeEngineAndBridgeTest {
             isRepeatOne = { repeatOne },
             currentPositionMs = { testScheduler.currentTime },
             currentDurationMs = { 20_000L },
-            currentBaseVolume = { 1f },
             prepareIncomingDeck = { FakeIncomingDeck(ready = true).also { preparedDecks.add(it) } },
-            promoteIncomingDeck = { FakeOutgoingDeck() },
-            onIncomingMultiplierChanged = {},
+            promoteIncomingDeck = { _, _ -> FakeOutgoingDeck() },
+            onResetIncomingRamp = {},
         )
 
         bridge.updateConfiguredSeconds(4)
@@ -275,6 +264,19 @@ class CrossfadeEngineAndBridgeTest {
         bridge.release()
     }
 
+    @Test
+    fun `selectDisplayedIndices keeps landscape A-Z scroller bounded with first and last letters`() {
+        val compact = selectDisplayedIndices(totalCount = 27, maxSlots = 12)
+        assertEquals(12, compact.size)
+        assertEquals(0, compact.first())
+        assertEquals(26, compact.last())
+        assertEquals(compact, compact.distinct().sorted())
+
+        val portrait = selectDisplayedIndices(totalCount = 27, maxSlots = 40)
+        assertEquals(27, portrait.size)
+        assertEquals((0..26).toList(), portrait)
+    }
+
     private class FakeIncomingDeck(private val ready: Boolean) : IncomingCrossfadeDeckHandle {
         var released = false
         override fun isReady(): Boolean = ready
@@ -285,12 +287,9 @@ class CrossfadeEngineAndBridgeTest {
 
     private class FakeOutgoingDeck : OutgoingCrossfadeDeckHandle {
         var released = false
-        val volumes = mutableListOf<Float>()
-        override fun setVolume(volume: Float) {
-            volumes.add(volume)
-        }
-
-        override fun release() {
+        var abortedEarly = false
+        override fun release(abortedEarly: Boolean) {
+            this.abortedEarly = abortedEarly
             released = true
         }
     }

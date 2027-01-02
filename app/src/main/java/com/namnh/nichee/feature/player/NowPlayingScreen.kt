@@ -107,6 +107,7 @@ import com.namnh.nichee.core.ui.PlayPauseCircleButton
 import com.namnh.nichee.core.ui.SleepTimerSheet
 import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.core.ui.albumCoverCacheKey
+import com.namnh.nichee.core.ui.peekCachedAlbumAmbientAccentArgb
 import com.namnh.nichee.core.ui.rememberDismissibleOverlaySheetState
 import com.namnh.nichee.core.ui.rememberSleepTimerBadgeLabel
 import com.namnh.nichee.core.ui.resolveAlbumAmbientAccentArgb
@@ -241,17 +242,35 @@ fun NowPlayingScreen(
     val context = LocalContext.current
     val sheetState = rememberDismissibleOverlaySheetState(onDismiss = onDismiss)
     val coverCacheKey = track.albumCoverCacheKey()
-    var extractedAmbientArgb by remember { mutableStateOf<Int?>(null) }
-
-    LaunchedEffect(track.contentUri, coverCacheKey, dynamicAmbientColorEnabled) {
-        extractedAmbientArgb = if (dynamicAmbientColorEnabled) {
-            resolveAlbumAmbientAccentArgb(
-                context = context,
-                trackUri = track.contentUri,
-                cacheKey = coverCacheKey,
-            )
+    val initialCachedAmbient = remember(dynamicAmbientColorEnabled) {
+        if (dynamicAmbientColorEnabled) {
+            peekCachedAlbumAmbientAccentArgb(track.contentUri, coverCacheKey)
         } else {
             null
+        }
+    }
+    var extractedAmbientArgb by remember { mutableStateOf(initialCachedAmbient) }
+    var hasResolvedAmbientOnce by remember(dynamicAmbientColorEnabled) {
+        mutableStateOf(!dynamicAmbientColorEnabled || initialCachedAmbient != null)
+    }
+
+    LaunchedEffect(track.contentUri, coverCacheKey, dynamicAmbientColorEnabled) {
+        if (dynamicAmbientColorEnabled) {
+            val cached = peekCachedAlbumAmbientAccentArgb(track.contentUri, coverCacheKey)
+            if (cached != null) {
+                extractedAmbientArgb = cached
+                hasResolvedAmbientOnce = true
+            } else {
+                extractedAmbientArgb = resolveAlbumAmbientAccentArgb(
+                    context = context,
+                    trackUri = track.contentUri,
+                    cacheKey = coverCacheKey,
+                )
+                hasResolvedAmbientOnce = true
+            }
+        } else {
+            extractedAmbientArgb = null
+            hasResolvedAmbientOnce = true
         }
     }
 
@@ -265,8 +284,18 @@ fun NowPlayingScreen(
             null
         }
     }
-    val targetAmbientGlow = dynamicPalette?.let { Color(it.primaryGlowArgb) } ?: tokens.nowPlayingAmbientGlow
-    val targetSecondaryGlow = dynamicPalette?.let { Color(it.secondaryGlowArgb) } ?: tokens.screenTopGlow
+    // While an uncached album's 36x36 color is resolving on first open, keep glow neutral instead of
+    // flashing the default theme color for a split second before blooming into the album's hue.
+    val targetAmbientGlow = when {
+        dynamicPalette != null -> Color(dynamicPalette.primaryGlowArgb)
+        dynamicAmbientColorEnabled && !hasResolvedAmbientOnce -> Color.Transparent
+        else -> tokens.nowPlayingAmbientGlow
+    }
+    val targetSecondaryGlow = when {
+        dynamicPalette != null -> Color(dynamicPalette.secondaryGlowArgb)
+        dynamicAmbientColorEnabled && !hasResolvedAmbientOnce -> Color.Transparent
+        else -> tokens.screenTopGlow
+    }
     val animatedAmbientGlow by animateColorAsState(
         targetValue = targetAmbientGlow,
         animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),

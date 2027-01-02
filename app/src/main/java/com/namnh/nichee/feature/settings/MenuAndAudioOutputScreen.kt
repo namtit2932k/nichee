@@ -11,8 +11,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -74,19 +72,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -131,7 +126,6 @@ import com.namnh.nichee.playback.AudioRouteType
 import com.namnh.nichee.playback.PlaybackUiState
 import com.namnh.nichee.playback.SupportedMixerFormat
 import com.namnh.nichee.playback.UsbMixerMode
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -474,10 +468,11 @@ fun MenuAndAudioOutputScreen(
                 )
             }
 
-            // Section 3b: Smooth dual-deck Crossfade (toggle + sleek tick slider & stepper)
+            // Section 3b: Smooth dual-deck Crossfade (toggle + always-visible segmented pill stepper)
             val crossfadeBypassed = outputInfo.isOriginalQualityBypassActive(settingsState.bitPerfectEnabled)
             val crossfadeInteractive = !crossfadeBypassed
             val crossfadeEnabled = settingsState.crossfadeSeconds > 0
+            val stepperEnabled = crossfadeInteractive && crossfadeEnabled
             val activeCrossfadeSec = settingsState.crossfadeSeconds
                 .takeIf { it > 0 }
                 ?: CrossfadeEngine.DEFAULT_ENABLED_SECONDS
@@ -498,61 +493,57 @@ fun MenuAndAudioOutputScreen(
                         onCheckedChange = onToggleCrossfade,
                         enabled = crossfadeInteractive,
                     )
-                    AnimatedVisibility(visible = crossfadeEnabled) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                modifier = Modifier.padding(vertical = 2.dp),
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(if (stepperEnabled) 1f else 0.38f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = stringResource(R.string.menu_crossfade_duration_label),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onBackground,
                             )
+                            Text(
+                                text = stringResource(R.string.menu_crossfade_max_hint, CrossfadeEngine.MAX_SECONDS),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val canDecrease = stepperEnabled && activeCrossfadeSec > 1
+                        val canIncrease = stepperEnabled && activeCrossfadeSec < CrossfadeEngine.MAX_SECONDS
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            ),
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.padding(4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.menu_crossfade_duration_label),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.menu_crossfade_seconds, activeCrossfadeSec),
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = crossfadeAccent,
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                val canDecrease = crossfadeInteractive && activeCrossfadeSec > 1
-                                val canIncrease = crossfadeInteractive &&
-                                    activeCrossfadeSec < CrossfadeEngine.MAX_SECONDS
                                 IconButton(
                                     onClick = {
                                         crossfadeHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onSelectCrossfadeSeconds(activeCrossfadeSec - 1)
                                     },
                                     enabled = canDecrease,
-                                    modifier = Modifier.size(38.dp),
+                                    modifier = Modifier.size(34.dp),
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(32.dp)
+                                            .size(30.dp)
                                             .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
@@ -561,17 +552,20 @@ fun MenuAndAudioOutputScreen(
                                             tint = MaterialTheme.colorScheme.onBackground.copy(
                                                 alpha = if (canDecrease) 0.92f else 0.32f,
                                             ),
-                                            modifier = Modifier.size(18.dp),
+                                            modifier = Modifier.size(16.dp),
                                         )
                                     }
                                 }
-                                CrossfadeDurationSlider(
-                                    seconds = activeCrossfadeSec,
-                                    enabled = crossfadeInteractive,
-                                    onSecondsChange = onSelectCrossfadeSeconds,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(38.dp),
+                                Text(
+                                    text = stringResource(R.string.menu_crossfade_seconds_short, activeCrossfadeSec),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (stepperEnabled) {
+                                        crossfadeAccent
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.widthIn(min = 38.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 )
                                 IconButton(
                                     onClick = {
@@ -579,13 +573,13 @@ fun MenuAndAudioOutputScreen(
                                         onSelectCrossfadeSeconds(activeCrossfadeSec + 1)
                                     },
                                     enabled = canIncrease,
-                                    modifier = Modifier.size(38.dp),
+                                    modifier = Modifier.size(34.dp),
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(32.dp)
+                                            .size(30.dp)
                                             .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
@@ -594,30 +588,10 @@ fun MenuAndAudioOutputScreen(
                                             tint = MaterialTheme.colorScheme.onBackground.copy(
                                                 alpha = if (canIncrease) 0.92f else 0.32f,
                                             ),
-                                            modifier = Modifier.size(18.dp),
+                                            modifier = Modifier.size(16.dp),
                                         )
                                     }
                                 }
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 46.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.menu_crossfade_seconds_short, 1),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.menu_crossfade_seconds_short,
-                                        CrossfadeEngine.MAX_SECONDS,
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                )
                             }
                         }
                     }
@@ -1021,7 +995,7 @@ private fun SettingsPickerRow(icon: ImageVector, title: String, summary: String?
                     text = summary,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1614,154 +1588,6 @@ private fun InfoRow(label: String, value: String) {
             text = value,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground,
-        )
-    }
-}
-
-@Composable
-private fun CrossfadeDurationSlider(
-    seconds: Int,
-    enabled: Boolean,
-    onSecondsChange: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val activeColor = LocalNicheeThemeTokens.current.sectionTitleColor
-        ?: MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.outlineVariant
-    val thumbCoreColor = MaterialTheme.colorScheme.onPrimary
-    val haptic = LocalHapticFeedback.current
-    val latestOnChange by rememberUpdatedState(onSecondsChange)
-    val clamped = CrossfadeEngine.clampEnabledSeconds(seconds)
-    val latestSeconds by rememberUpdatedState(clamped)
-
-    Canvas(
-        modifier = modifier.pointerInput(enabled) {
-            if (!enabled) return@pointerInput
-            val minSec = 1
-            val maxSec = CrossfadeEngine.MAX_SECONDS
-            val span = (maxSec - minSec).toFloat()
-            val padPx = 11.dp.toPx()
-
-            fun xToSeconds(x: Float): Int {
-                val usable = (size.width - padPx * 2f).coerceAtLeast(1f)
-                val fraction = ((x - padPx) / usable).coerceIn(0f, 1f)
-                return (minSec + (fraction * span).roundToInt()).coerceIn(minSec, maxSec)
-            }
-
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                val startX = down.position.x
-                val startY = down.position.y
-                val touchSlop = viewConfiguration.touchSlop
-                var lastStep = latestSeconds
-                var dragMode = 0 // 0 = undecided, 1 = horizontal scrub, -1 = vertical scroll
-
-                fun applyAtX(x: Float) {
-                    val next = xToSeconds(x)
-                    if (next != lastStep) {
-                        lastStep = next
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        latestOnChange(next)
-                    }
-                }
-
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) {
-                        // Clean tap without scrolling updates duration; vertical scroll never touches it.
-                        if (dragMode == 0) {
-                            applyAtX(change.position.x)
-                        }
-                        break
-                    }
-                    if (dragMode == 0) {
-                        val dx = abs(change.position.x - startX)
-                        val dy = abs(change.position.y - startY)
-                        if (dy > touchSlop && dy > dx) {
-                            dragMode = -1
-                            break
-                        }
-                        if (dx > touchSlop && dx > dy * 1.25f) {
-                            dragMode = 1
-                            change.consume()
-                            applyAtX(change.position.x)
-                        }
-                    } else if (dragMode == 1) {
-                        change.consume()
-                        applyAtX(change.position.x)
-                    }
-                }
-            }
-        },
-    ) {
-        val minSec = 1
-        val maxSec = CrossfadeEngine.MAX_SECONDS
-        val pad = 11.dp.toPx()
-        val usableWidth = (size.width - pad * 2f).coerceAtLeast(1f)
-        val centerY = size.height / 2f
-        val trackHeight = 5.dp.toPx()
-        val fraction = ((clamped - minSec).toFloat() / (maxSec - minSec).toFloat()).coerceIn(0f, 1f)
-        val thumbX = pad + fraction * usableWidth
-
-        // Inactive rail
-        drawRoundRect(
-            color = trackColor.copy(alpha = 0.7f),
-            topLeft = Offset(pad, centerY - trackHeight / 2f),
-            size = Size(usableWidth, trackHeight),
-            cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f),
-        )
-
-        // Subtle ambient glow under active fill
-        val activeWidth = (thumbX - pad).coerceAtLeast(0f)
-        if (activeWidth > 0f) {
-            drawRoundRect(
-                color = activeColor.copy(alpha = 0.22f),
-                topLeft = Offset(pad, centerY - trackHeight * 1.15f),
-                size = Size(activeWidth, trackHeight * 2.3f),
-                cornerRadius = CornerRadius(trackHeight, trackHeight),
-            )
-            drawRoundRect(
-                color = activeColor,
-                topLeft = Offset(pad, centerY - trackHeight / 2f),
-                size = Size(activeWidth, trackHeight),
-                cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f),
-            )
-        }
-
-        // Crisp discrete tick dots for 1s..8s
-        val dotRadius = 2.dp.toPx()
-        for (step in minSec..maxSec) {
-            val stepFraction = (step - minSec).toFloat() / (maxSec - minSec).toFloat()
-            val dotX = pad + stepFraction * usableWidth
-            if (abs(dotX - thumbX) < 10.dp.toPx()) continue
-            val isCovered = step <= clamped
-            drawCircle(
-                color = if (isCovered) {
-                    thumbCoreColor.copy(alpha = 0.55f)
-                } else {
-                    trackColor.copy(alpha = 0.95f)
-                },
-                radius = dotRadius,
-                center = Offset(dotX, centerY),
-            )
-        }
-
-        // Tactile circular thumb with soft outer halo & crisp inner highlight
-        drawCircle(
-            color = activeColor.copy(alpha = 0.24f),
-            radius = 12.dp.toPx(),
-            center = Offset(thumbX, centerY),
-        )
-        drawCircle(
-            color = activeColor,
-            radius = 8.5.dp.toPx(),
-            center = Offset(thumbX, centerY),
-        )
-        drawCircle(
-            color = thumbCoreColor.copy(alpha = 0.92f),
-            radius = 3.dp.toPx(),
-            center = Offset(thumbX, centerY),
         )
     }
 }

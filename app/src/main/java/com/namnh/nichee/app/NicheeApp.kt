@@ -58,6 +58,8 @@ import com.namnh.nichee.core.ui.NicheeBottomBar
 import com.namnh.nichee.core.ui.NicheeNavigationRail
 import com.namnh.nichee.core.ui.NoOpHapticFeedback
 import com.namnh.nichee.core.ui.OverlaySheetVisibility
+import com.namnh.nichee.core.ui.albumCoverCacheKey
+import com.namnh.nichee.core.ui.resolveAlbumAmbientAccentArgb
 import com.namnh.nichee.data.lyrics.LyricsCandidate
 import com.namnh.nichee.domain.LiveListeningSession
 import com.namnh.nichee.domain.LyricsDocument
@@ -232,6 +234,25 @@ private fun NicheeMainContent(
 
     // Only playbackState lives at the root; each tab collects its own ViewModel state in an isolated scope.
     val playbackState by container.playbackController.state.collectAsStateWithLifecycle()
+    val appContext = LocalContext.current
+    val dynamicAmbientEnabled by container.libraryPreferences.dynamicAmbientColorEnabled
+        .collectAsStateWithLifecycle(initialValue = true)
+    // Pre-warm the tiny 36x36 ambient accent cache while browsing/listening so opening Now Playing
+    // displays the exact album glow immediately on Frame 0 with zero theme-color flash.
+    val currentTrackForAmbient = playbackState.currentTrack
+    LaunchedEffect(
+        currentTrackForAmbient?.contentUri,
+        currentTrackForAmbient?.albumCoverCacheKey(),
+        dynamicAmbientEnabled,
+    ) {
+        if (dynamicAmbientEnabled && currentTrackForAmbient != null) {
+            resolveAlbumAmbientAccentArgb(
+                context = appContext,
+                trackUri = currentTrackForAmbient.contentUri,
+                cacheKey = currentTrackForAmbient.albumCoverCacheKey(),
+            )
+        }
+    }
 
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.LIBRARY) }
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }

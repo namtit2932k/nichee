@@ -617,7 +617,7 @@ fun BrowserScreen(
                                 contentPadding = PaddingValues(
                                     top = 6.dp,
                                     bottom = 24.dp,
-                                    end = if (showFastScroller) 18.dp else 0.dp,
+                                    end = if (showFastScroller) 22.dp else 0.dp,
                                 ),
                             ) {
                                 when (sortedPageState.screenMode) {

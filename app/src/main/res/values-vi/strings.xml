@@ -121,7 +121,7 @@
     <string name="theme_orange_dark">nichee (Cam)</string>
     <string name="theme_midnight_blue">Xanh dương</string>
     <string name="theme_forest_green">Xanh lá</string>
-    <string name="theme_dynamic_color">Material You</string>
+    <string name="theme_dynamic_color">Dynamic</string>
     <string name="theme_dark_oled">Tối</string>
     <string name="theme_light">Sáng</string>
     <string name="theme_system">Theo thiết bị</string>
@@ -194,7 +194,7 @@
     <string name="menu_lyrics_online_title">Tự tìm lời bài hát trên mạng</string>
     <string name="menu_lyrics_online_subtitle">Tự tải lời chạy theo nhạc rồi lưu sẵn vào máy để lần sau nghe không cần mạng. Tắt đi nếu muốn app chạy offline hoàn toàn.</string>
     <string name="menu_lyrics_netease_title">Mở rộng tìm lời chạy từng chữ</string>
-    <string name="menu_lyrics_netease_subtitle">Tăng tỷ lệ có lời sáng từng chữ kiểu karaoke, đặc biệt hữu ích cho nhạc Nhật, Anime và nhạc game.</string>
+    <string name="menu_lyrics_netease_subtitle">Mở rộng nguồn tìm lời sáng từng chữ kiểu karaoke cho nhiều bài hát hơn.</string>
 
     <!-- Playlists -->
     <string name="browse_mode_playlists">Playlist</string>
@@ -266,7 +266,7 @@
 
     <!-- Offline JSON Backup & Restore -->
     <string name="backup_title">Sao lưu &amp; khôi phục</string>
-    <string name="backup_row_subtitle">Xuất hoặc nhập playlist, chỉnh sửa, lịch sử, EQ và cài đặt</string>
+    <string name="backup_row_subtitle">Lưu hoặc khôi phục cài đặt &amp; playlist (.json)</string>
     <string name="backup_privacy_note">Tệp JSON 100% offline. Không bao giờ sửa tệp nhạc gốc và không lưu bất kỳ thông tin thiết bị nào.</string>
     <string name="backup_export_title">Xuất bản sao lưu (.json)</string>
     <string name="backup_export_subtitle">Lưu playlist, tên thư mục đổi, chỉnh sửa bài hát, lịch sử nghe, preset EQ và cài đặt</string>
@@ -315,7 +315,7 @@
     <string name="menu_crossfade_toggle_title">Hòa chuyển giữa các bài</string>
     <string name="menu_crossfade_toggle_subtitle">Hoà mượt phần cuối bài hiện tại sang đầu bài kế tiếp</string>
     <string name="menu_crossfade_duration_label">Thời lượng hòa tiếng</string>
-    <string name="menu_crossfade_seconds">%1$d giây</string>
+    <string name="menu_crossfade_max_hint">Tối đa %1$d giây</string>
     <string name="menu_crossfade_seconds_short">%1$ds</string>
     <string name="menu_crossfade_note">Tự động tạm tắt khi bật chế độ DAC rời để giữ nguyên âm thanh gốc.</string>
     <string name="cd_decrease_crossfade">Giảm thời lượng chuyển bài</string>
@@ -323,7 +323,7 @@
 
     <!-- Local Diagnostics Export -->
     <string name="diagnostics_export_title">Xuất báo cáo chẩn đoán</string>
-    <string name="diagnostics_export_subtitle">Lưu trạng thái âm thanh, EQ &amp; lỗi cục bộ (.txt) — không chứa thông tin thiết bị</string>
+    <string name="diagnostics_export_subtitle">Lưu nhật ký âm thanh &amp; lỗi cục bộ (.txt)</string>
     <string name="diagnostics_export_success_title">Đã lưu báo cáo chẩn đoán</string>
     <string name="diagnostics_export_success_body">Báo cáo offline đã được lưu an toàn, không chứa model máy, số serial hay tên tệp cá nhân.</string>
     <string name="diagnostics_export_failed_title">Không thể xuất báo cáo</string>

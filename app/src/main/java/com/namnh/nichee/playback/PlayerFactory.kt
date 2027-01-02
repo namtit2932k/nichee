@@ -30,6 +30,7 @@ object PlayerFactory {
         context: Context,
         enableFloatOutput: Boolean = true,
         equalizerController: EqualizerSinkController? = null,
+        crossfadeRampController: CrossfadeRampController? = null,
         handleAudioFocus: Boolean = true,
         handleAudioBecomingNoisy: Boolean = true,
         onAudioTrackInitialized: (ActualOutputFormat) -> Unit,
@@ -45,7 +46,11 @@ object PlayerFactory {
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                     .build()
                 return if (equalizerController != null) {
-                    EqualizerAudioSink(delegate = baseSink, controller = equalizerController)
+                    EqualizerAudioSink(
+                        delegate = baseSink,
+                        controller = equalizerController,
+                        crossfadeRampController = crossfadeRampController,
+                    )
                 } else {
                     baseSink
                 }
