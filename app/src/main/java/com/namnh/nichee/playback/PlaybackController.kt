@@ -623,6 +623,7 @@ class PlaybackController internal constructor(
     fun removeFromQueue(index: Int) {
         val c = controller ?: return
         if (index in 0 until c.mediaItemCount) {
+            cachedTimelineCount = -1
             c.removeMediaItem(index)
         }
     }
@@ -630,6 +631,7 @@ class PlaybackController internal constructor(
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
         val c = controller ?: return
         if (fromIndex in 0 until c.mediaItemCount && toIndex in 0 until c.mediaItemCount) {
+            cachedTimelineCount = -1
             c.moveMediaItem(fromIndex, toIndex)
         }
     }
@@ -637,9 +639,25 @@ class PlaybackController internal constructor(
     private fun syncFromController(checkQueueItems: Boolean = true) {
         val c = controller ?: return
         val count = c.mediaItemCount
-        val mustInspect = count != cachedTimelineCount ||
-            cachedCatalogVersion != catalogVersion ||
-            checkQueueItems
+        val activeMediaId = c.currentMediaItem?.mediaId?.toLongOrNull()
+        val rawIdx = c.currentMediaItemIndex
+        val sameCachedQueue = count == cachedTimelineCount &&
+            cachedCatalogVersion == catalogVersion &&
+            count == cachedQueueIds.size &&
+            (
+                count == 0 ||
+                    (
+                        c.getMediaItemAt(0).mediaId.toLongOrNull() == cachedQueueIds.firstOrNull() &&
+                            c.getMediaItemAt(count - 1).mediaId.toLongOrNull() == cachedQueueIds.lastOrNull() &&
+                            (activeMediaId == null || cachedQueueIds.getOrNull(rawIdx) == activeMediaId)
+                        )
+                )
+        val mustInspect = !sameCachedQueue &&
+            (
+                count != cachedTimelineCount ||
+                    cachedCatalogVersion != catalogVersion ||
+                    checkQueueItems
+                )
 
         val queueTracks = if (mustInspect) {
             // Single pass: extract IDs and check against previous cache simultaneously
@@ -671,8 +689,6 @@ class PlaybackController internal constructor(
         }
 
         // Resolve currentTrack by mediaId first so missing catalog items never shift the displayed song
-        val activeMediaId = c.currentMediaItem?.mediaId?.toLongOrNull()
-        val rawIdx = c.currentMediaItemIndex
         val currentIdx = when {
             rawIdx in queueTracks.indices &&
                 (activeMediaId == null || queueTracks[rawIdx].id == activeMediaId) -> rawIdx
@@ -686,9 +702,10 @@ class PlaybackController internal constructor(
         val duration = currentTrack?.durationMs?.takeIf { it > 0L }
             ?: c.duration.takeIf { it > 0L }
             ?: 0L
-        // Keep Play/Pause state steady across transient STATE_BUFFERING frames during Next/Prev
+        // Keep Play/Pause state steady across transient AudioTrack startup & buffering frames during
+        // Next/Prev and dual-deck crossfade promotion so the 120fps waveform never pauses for a frame.
         val effectivelyPlaying = c.isPlaying ||
-            (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)
+            (c.playWhenReady && (c.playbackState == Player.STATE_BUFFERING || c.playbackState == Player.STATE_READY))
         val now = elapsedRealtimeMs()
         val prevState = _state.value
         val trackChanged = currentTrack?.id != prevState.currentTrack?.id

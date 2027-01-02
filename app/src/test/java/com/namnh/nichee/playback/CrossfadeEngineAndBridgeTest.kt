@@ -36,15 +36,21 @@ class CrossfadeEngineAndBridgeTest {
     }
 
     @Test
-    fun `equalPowerGains uses gentle perceptual power curve without midpoint loudness spike`() {
+    fun `equalPowerGains uses asymmetric perceptual curve so incoming track never overpowers outgoing outro`() {
         val (startOut, startIn) = CrossfadeEngine.equalPowerGains(0f)
         assertEquals(1f, startOut, 0.001f)
         assertEquals(0f, startIn, 0.001f)
 
+        // At 25%, incoming track whispers softly (~-20 dB) under outgoing track
+        val (qOut, qIn) = CrossfadeEngine.equalPowerGains(0.25f)
+        assertTrue("Expected soft incoming entry at 25% (<= 0.12), got $qIn", qIn <= 0.12f)
+        assertTrue("Expected outgoing still warm at 25% (>= 0.85), got $qOut", qOut >= 0.85f)
+
+        // At 50%, outgoing (~-4.8 dB) stays slightly above incoming (~-7.2 dB)
         val (midOut, midIn) = CrossfadeEngine.equalPowerGains(0.5f)
-        assertEquals(midOut, midIn, 0.001f)
-        // cos(pi/4)^1.35 = sin(pi/4)^1.35 ~= 0.626 (-4.1 dB each -> zero overlap spike)
-        assertTrue("Expected gentle ~-4.1 dB midpoint gain (0.60..0.65), got $midOut", midOut in 0.60f..0.65f)
+        assertTrue("Expected midOut in 0.54..0.60, got $midOut", midOut in 0.54f..0.60f)
+        assertTrue("Expected midIn in 0.40..0.47, got $midIn", midIn in 0.40f..0.47f)
+        assertTrue("Incoming track must stay gentler than outgoing at midpoint", midIn < midOut)
 
         val (endOut, endIn) = CrossfadeEngine.equalPowerGains(1f)
         assertEquals(0f, endOut, 0.001f)
@@ -61,7 +67,7 @@ class CrossfadeEngineAndBridgeTest {
             ),
         )
         assertEquals(
-            5_100L,
+            4_800L,
             CrossfadeEngine.computeDelayUntilPrepareMs(
                 positionMs = 10_000L,
                 durationMs = 20_000L,
@@ -111,12 +117,12 @@ class CrossfadeEngineAndBridgeTest {
             )
 
             bridge.updateConfiguredSeconds(4)
-            advanceTimeBy(15_000L)
+            advanceTimeBy(14_700L)
             runCurrent()
             assertTrue(preparedDecks.isEmpty())
             assertEquals(0, currentIndex)
 
-            // At 15_500ms, deck is pre-rolled silently waiting for trigger at 16_000ms.
+            // At 15_200ms (past 14_800ms pre-roll), deck is pre-rolled silently waiting for trigger at 16_000ms.
             advanceTimeBy(500L)
             runCurrent()
             assertEquals(1, preparedDecks.size)
@@ -124,7 +130,7 @@ class CrossfadeEngineAndBridgeTest {
             assertTrue(outgoingDecks.isEmpty())
 
             // At 18_000ms (midpoint of 4s blend), Track B is promoted & outgoing deck stays alive for tail
-            advanceTimeBy(2_500L)
+            advanceTimeBy(2_800L)
             runCurrent()
             assertEquals(1, currentIndex)
             assertEquals(1, outgoingDecks.size)

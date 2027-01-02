@@ -75,6 +75,17 @@ class LibraryPreferences(private val context: Context) {
         CrossfadeEngine.clampSeconds(prefs[KEY_CROSSFADE_SECONDS] ?: 0)
     }.distinctUntilChanged()
 
+    val crossfadeLastSeconds: Flow<Int> = dataStore.data.map { prefs ->
+        val active = prefs[KEY_CROSSFADE_SECONDS] ?: 0
+        if (active > 0) {
+            CrossfadeEngine.clampEnabledSeconds(active)
+        } else {
+            CrossfadeEngine.clampEnabledSeconds(
+                prefs[KEY_CROSSFADE_LAST_SECONDS] ?: CrossfadeEngine.DEFAULT_ENABLED_SECONDS,
+            )
+        }
+    }.distinctUntilChanged()
+
     val bitPerfectEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_BIT_PERFECT] ?: false
     }.distinctUntilChanged()

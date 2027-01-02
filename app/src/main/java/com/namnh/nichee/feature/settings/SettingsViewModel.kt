@@ -14,6 +14,7 @@ import com.namnh.nichee.data.library.PlayHistoryRepository
 import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.data.scanner.PathNormalizer
 import com.namnh.nichee.domain.BackupSummary
+import com.namnh.nichee.domain.CrossfadeEngine
 import com.namnh.nichee.domain.FolderExclusionHelper
 import com.namnh.nichee.domain.FolderFilterNode
 import com.namnh.nichee.domain.ListeningStatsSummary
@@ -48,6 +49,7 @@ data class SettingsUiState(
     val scanProgress: ScanProgress = ScanProgress(),
     val replayGainMode: ReplayGainMode = ReplayGainMode.OFF,
     val crossfadeSeconds: Int = 0,
+    val crossfadeLastSeconds: Int = CrossfadeEngine.DEFAULT_ENABLED_SECONDS,
     val bitPerfectEnabled: Boolean = false,
     val bluetoothAutoResumeEnabled: Boolean = false,
     val onlineLyricsEnabled: Boolean = true,
@@ -105,22 +107,31 @@ class SettingsViewModel(
                 libraryRepository.excludedFoldersFlow,
             ) { treePair, excluded -> Triple(treePair.first, treePair.second, excluded) }
 
+            val crossfadePairFlow = combine(
+                libraryPreferences.crossfadeSeconds,
+                libraryPreferences.crossfadeLastSeconds,
+            ) { active, last -> active to last }
+
             val miscPrefsFlow = combine(
                 libraryPreferences.groupSubfoldersAsAlbums,
                 libraryPreferences.hapticFeedbackEnabled,
                 libraryPreferences.dynamicAmbientColorEnabled,
-                libraryPreferences.crossfadeSeconds,
+                crossfadePairFlow,
                 playHistoryRepository?.summaryFlow ?: flowOf(ListeningStatsSummary()),
                 backupStateFlow,
                 diagnosticsFeedbackFlow,
             ) { values ->
+                @Suppress("UNCHECKED_CAST")
+                val crossfadePair = values[3] as Pair<Int, Int>
+
                 @Suppress("UNCHECKED_CAST")
                 val backupPair = values[5] as Pair<Boolean, BackupUiFeedback?>
                 MiscPrefsBundle(
                     groupSubfoldersAsAlbums = values[0] as Boolean,
                     hapticFeedbackEnabled = values[1] as Boolean,
                     dynamicAmbientColorEnabled = values[2] as Boolean,
-                    crossfadeSeconds = values[3] as Int,
+                    crossfadeSeconds = crossfadePair.first,
+                    crossfadeLastSeconds = crossfadePair.second,
                     listeningStats = values[4] as ListeningStatsSummary,
                     backupBusy = backupPair.first,
                     backupFeedback = backupPair.second,
@@ -145,6 +156,7 @@ class SettingsViewModel(
                     themeMode = values[2] as AppThemeMode,
                     dynamicAmbientColorEnabled = misc.dynamicAmbientColorEnabled,
                     crossfadeSeconds = misc.crossfadeSeconds,
+                    crossfadeLastSeconds = misc.crossfadeLastSeconds,
                     bluetoothAutoResume = values[3] as Boolean,
                     groupSubfoldersAsAlbums = misc.groupSubfoldersAsAlbums,
                     hapticFeedbackEnabled = misc.hapticFeedbackEnabled,
@@ -180,6 +192,7 @@ class SettingsViewModel(
                     scanProgress = values[3] as ScanProgress,
                     replayGainMode = values[4] as ReplayGainMode,
                     crossfadeSeconds = uiPrefs.crossfadeSeconds,
+                    crossfadeLastSeconds = uiPrefs.crossfadeLastSeconds,
                     bitPerfectEnabled = values[5] as Boolean,
                     bluetoothAutoResumeEnabled = uiPrefs.bluetoothAutoResume,
                     onlineLyricsEnabled = uiPrefs.onlineLyrics,
@@ -324,6 +337,7 @@ class SettingsViewModel(
         val hapticFeedbackEnabled: Boolean,
         val dynamicAmbientColorEnabled: Boolean,
         val crossfadeSeconds: Int,
+        val crossfadeLastSeconds: Int,
         val listeningStats: ListeningStatsSummary,
         val backupBusy: Boolean,
         val backupFeedback: BackupUiFeedback?,
@@ -336,6 +350,7 @@ class SettingsViewModel(
         val themeMode: AppThemeMode,
         val dynamicAmbientColorEnabled: Boolean,
         val crossfadeSeconds: Int,
+        val crossfadeLastSeconds: Int,
         val bluetoothAutoResume: Boolean,
         val groupSubfoldersAsAlbums: Boolean,
         val hapticFeedbackEnabled: Boolean,

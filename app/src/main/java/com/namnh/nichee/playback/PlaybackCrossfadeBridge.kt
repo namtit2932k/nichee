@@ -49,7 +49,7 @@ internal class PlaybackCrossfadeBridge(
     private val isRepeatOne: () -> Boolean,
     private val currentPositionMs: () -> Long,
     private val currentDurationMs: () -> Long,
-    private val prepareIncomingDeck: () -> IncomingCrossfadeDeckHandle?,
+    private val prepareIncomingDeck: suspend () -> IncomingCrossfadeDeckHandle?,
     private val promoteIncomingDeck: (IncomingCrossfadeDeckHandle, Long) -> OutgoingCrossfadeDeckHandle?,
     private val onResetIncomingRamp: () -> Unit,
 ) {
@@ -291,7 +291,7 @@ internal class PlaybackCrossfadeBridge(
         private const val TAG = "PlaybackCrossfadeBridge"
         private const val MONITOR_POLL_MS = 50L
         private const val PREPARE_POLL_MS = 20L
-        private const val MAX_PREPARE_WAIT_MS = 1_600L
+        private const val MAX_PREPARE_WAIT_MS = 2_000L
         private const val MIN_FADE_MS = 400L
         internal const val AUDIO_TRACK_DRAIN_MARGIN_MS = 320L
     }

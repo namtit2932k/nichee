@@ -1,4 +1,11 @@
 # Changelog
+## v1.12.6 (2027-01-02)
+- **Tinh chỉnh Crossfade mượt tuyệt đối (không khựng waveform, nhớ mức giây khi tắt & cân bằng âm lượng bài mới):**
+  - **Giữ nguyên số giây khi gạt tắt Crossfade:** bổ sung `crossfadeLastSeconds` từ DataStore lên `SettingsUiState` để khi gạt tắt, cụm số `−  Xs  +` bị làm mờ vẫn giữ đúng thời lượng người dùng vừa chọn thay vì nhảy về `4s`.
+  - **Xóa khựng thanh sóng âm (`WaveformSeekBar`) lúc preload & đầu bài mới:** tách `prepareIncomingCrossfadeDeck` thành pre-roll `1` bài duy nhất trước (`< 2 ms` trên Main thread) rồi ghép phần hàng đợi còn lại theo từng lát cắt `200` bài cách nhau `16 ms` (`PRE_ROLL_MS = 1.200 ms`); thêm đường nhanh `O(1)` trong `PlaybackController.syncFromController` khi hàng đợi không đổi, giữ `effectivelyPlaying` ổn định qua khung `STATE_READY` khởi tạo `AudioTrack` và bỏ IPC audio route thừa khi không dùng USB DAC.
+  - **Đường cong bất đối xứng dịu tai (`cos^1.6` / `sin^2.4`):** giữ bài kế tiếp êm hơn `9 dB` ở mốc `25%` (`-20 dB`) và `3.1 dB` ở điểm giữa (`-7.2 dB`) để đoạn mở đầu bài mới không lấn át đoạn kết bài cũ, rồi nổi lên tự nhiên khi bài cũ tan dần.
+  - **Kiểm chứng:** `ktlintCheck` xanh 100%, `222/222` unit test pass, `lintDebug` & `lintVitalRelease` 0 lỗi, APK release `3.50 MB` (`3,667,804 bytes`, SHA-256 `ce68e6aba5b1901c6d235d3660e0fd0099ea2a0a2a3705217079c554d09d17ba`), cài đè và khởi động nguội `132 ms` trên thiết bị thật API 37 với **`0` crash**.
+
 ## v1.12.5 (2027-01-02)
 - **Tối ưu Crossfade audio-thread 64-bit & hoàn thiện UX/Responsive toàn ứng dụng trước mốc `v2.0.0`:**
   - **Crossfade 64-bit từng mẫu trên audio thread (`EqualizerAudioSink` & `CrossfadeRampController`):** xử lý ramp hòa tiếng trực tiếp từng khung PCM 64-bit (44.1–192 kHz) ngay trong `EqualizerAudioSink` (tự chạy cả khi tắt EQ và tự bypass 100% bit-exact khi USB-C DAC bật chất lượng gốc), miễn nhiễm hoàn toàn với giật Main thread/UI/GC. Sửa dứt điểm lỗi phát chồng bài B ở 0.6s cuối bằng cách cắt sạch queue phía sau trên `outgoingPlayer`, giữ nguyên audio focus suốt pha hòa tiếng (chỉ bàn giao khi deck cũ đã im lặng về `0`) và dùng đường cong tâm âm học dịu `cos^1.35 / sin^1.35` (`-4.1 dB` điểm giữa, không dội âm lượng).

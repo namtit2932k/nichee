@@ -6,7 +6,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Pure-Kotlin timing and perceptual power-curve gain calculations for track-to-track Crossfade (0-8s).
+ * Pure-Kotlin timing and asymmetric perceptual gain curves for track-to-track Crossfade (0-8s).
  */
 object CrossfadeEngine {
 
@@ -14,14 +14,17 @@ object CrossfadeEngine {
     const val MAX_SECONDS: Int = 8
     const val DEFAULT_ENABLED_SECONDS: Int = 4
     const val MIN_TRACK_DURATION_MS: Long = 6_000L
-    const val PRE_ROLL_MS: Long = 900L
+    const val PRE_ROLL_MS: Long = 1_200L
 
     /**
-     * Exponent `1.35` yields ~`-4.1 dB` at midpoint (`0.625` each) instead of `-3.0 dB`, preventing
-     * loudness spikes or muddiness when two dense mastered FLAC tracks overlap while keeping a
-     * gentle, musical fade slope from start to finish.
+     * Asymmetric perceptual exponents tailored for real mastered music:
+     * - Outgoing (`cos^1.6`): warm, steady fade-out (`-4.8 dB` at 50%, `-13.5 dB` at 75%).
+     * - Incoming (`sin^2.4`): held back gently in the first half (`-20 dB` at 25%, `-7.2 dB` at 50%)
+     *   so a loud new intro never overpowers the quieter outro of the outgoing track, then blooms
+     *   cleanly into lead as the outgoing track dissolves.
      */
-    const val BLEND_CURVE_EXPONENT: Double = 1.35
+    const val FADE_OUT_EXPONENT: Double = 1.6
+    const val FADE_IN_EXPONENT: Double = 2.4
 
     fun clampSeconds(seconds: Int): Int = seconds.coerceIn(MIN_SECONDS, MAX_SECONDS)
 
@@ -39,7 +42,8 @@ object CrossfadeEngine {
     }
 
     /**
-     * Smooth perceptual crossfade curve `(outgoingGain, incomingGain)` for normalized [progress] in `0f..1f`.
+     * Smooth asymmetric perceptual crossfade curve `(outgoingGain, incomingGain)` for normalized
+     * [progress] in `0f..1f`.
      */
     fun equalPowerGains(progress: Float): Pair<Float, Float> {
         val p = progress.coerceIn(0f, 1f).toDouble()
@@ -48,12 +52,12 @@ object CrossfadeEngine {
 
     fun fadeOutGain(progress: Double): Double {
         val p = progress.coerceIn(0.0, 1.0)
-        return cos(p * (PI / 2.0)).coerceAtLeast(0.0).pow(BLEND_CURVE_EXPONENT)
+        return cos(p * (PI / 2.0)).coerceAtLeast(0.0).pow(FADE_OUT_EXPONENT)
     }
 
     fun fadeInGain(progress: Double): Double {
         val p = progress.coerceIn(0.0, 1.0)
-        return sin(p * (PI / 2.0)).coerceAtLeast(0.0).pow(BLEND_CURVE_EXPONENT)
+        return sin(p * (PI / 2.0)).coerceAtLeast(0.0).pow(FADE_IN_EXPONENT)
     }
 
     /**

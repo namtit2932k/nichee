@@ -473,9 +473,11 @@ fun MenuAndAudioOutputScreen(
             val crossfadeInteractive = !crossfadeBypassed
             val crossfadeEnabled = settingsState.crossfadeSeconds > 0
             val stepperEnabled = crossfadeInteractive && crossfadeEnabled
-            val activeCrossfadeSec = settingsState.crossfadeSeconds
-                .takeIf { it > 0 }
-                ?: CrossfadeEngine.DEFAULT_ENABLED_SECONDS
+            val activeCrossfadeSec = if (crossfadeEnabled) {
+                settingsState.crossfadeSeconds
+            } else {
+                settingsState.crossfadeLastSeconds
+            }
             val crossfadeAccent = LocalNicheeThemeTokens.current.sectionTitleColor
                 ?: MaterialTheme.colorScheme.primary
             val crossfadeHaptic = LocalHapticFeedback.current
