@@ -121,17 +121,17 @@ class EmbeddedCoverArtFetcher(
             }
         }
 
-        // 2. Skip tracks already known to have neither embedded nor folder artwork.
-        if (hasKnownMiss(data.trackUri)) return@withContext null
+        // 2. Skip albums/tracks already known to have neither embedded nor folder artwork.
+        if (hasKnownMiss(diskKey)) return@withContext null
 
         try {
             val uri = Uri.parse(data.trackUri)
-            val bytes = extractEmbeddedPicture(uri)
+            val bytes = extractEmbeddedPicture(uri)?.let(::downsampleEmbeddedBytesIfNeeded)
                 ?: loadSystemThumbnailBytes(uri)
                 ?: loadFolderCoverBytes(uri)
 
             if (bytes == null || bytes.isEmpty()) {
-                recordMiss(data.trackUri)
+                recordMiss(diskKey)
                 return@withContext null
             }
 
@@ -143,6 +143,45 @@ class EmbeddedCoverArtFetcher(
             Log.d(TAG, "No artwork for ${data.trackUri}: ${e.message}")
             null
         }
+    }
+
+    private fun downsampleEmbeddedBytesIfNeeded(rawBytes: ByteArray): ByteArray {
+        if (rawBytes.size <= MAX_EMBEDDED_DISK_BYTES) return rawBytes
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+            val srcW = bounds.outWidth
+            val srcH = bounds.outHeight
+            if (srcW <= 0 || srcH <= 0) return rawBytes
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = WidgetArtworkPolicy.computeInSampleSize(srcW, srcH, EMBEDDED_ART_MAX_PX)
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val sampled = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+                ?: return rawBytes
+            val (targetW, targetH) = WidgetArtworkPolicy.computeTargetDimensions(
+                srcWidth = sampled.width,
+                srcHeight = sampled.height,
+                maxDimensionPx = EMBEDDED_ART_MAX_PX,
+            )
+            val scaled = if (sampled.width != targetW || sampled.height != targetH) {
+                Bitmap.createScaledBitmap(sampled, targetW, targetH, true).also { sampled.recycle() }
+            } else {
+                sampled
+            }
+            try {
+                val out = ByteArrayOutputStream(minOf(rawBytes.size / 2, 256 * 1024))
+                if (!scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
+                    rawBytes
+                } else {
+                    val compressed = out.toByteArray()
+                    if (compressed.isNotEmpty() && compressed.size < rawBytes.size) compressed else rawBytes
+                }
+            } finally {
+                scaled.recycle()
+            }
+        }.getOrDefault(rawBytes)
     }
 
     private fun extractEmbeddedPicture(uri: Uri): ByteArray? {
@@ -402,10 +441,12 @@ class EmbeddedCoverArtFetcher(
 
     companion object {
         private const val TAG = "EmbeddedCoverArtFetcher"
-        private const val MAX_MISS_CACHE_SIZE = 1024
+        private const val MAX_MISS_CACHE_SIZE = 4096
         private const val MAX_FOLDER_CACHE_SIZE = 512
         private const val FOLDER_ART_TARGET_PX = 640
         private const val FOLDER_ART_MAX_PX = 768
+        private const val EMBEDDED_ART_MAX_PX = 1024
+        private const val MAX_EMBEDDED_DISK_BYTES = 256 * 1024
         private const val JPEG_QUALITY = 90
 
         @OptIn(ExperimentalCoroutinesApi::class)
@@ -464,7 +505,7 @@ fun TrackArtwork(
     val decodePx = decodePxOverride ?: when {
         size == null -> 900
         size <= 80.dp -> 256
-        else -> with(density) { size.toPx().roundToInt().coerceIn(96, 360) }
+        else -> with(density) { size.toPx().roundToInt().coerceIn(96, 1024) }
     }
 
     Box(

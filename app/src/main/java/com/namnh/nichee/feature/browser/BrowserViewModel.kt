@@ -65,6 +65,7 @@ class BrowserViewModel(
 
     private val labelsFlow = MutableStateFlow(initialLabels)
     private val navStateFlow = MutableStateFlow(BrowserNavState())
+    private val optimisticSortModesFlow = MutableStateFlow<Map<LibrarySortScope, LibrarySortMode>>(emptyMap())
     private val selectionState = MutableStateFlow(SelectionState())
     private val lastM3uImportOutcomeFlow = MutableStateFlow<M3uImportOutcome?>(null)
 
@@ -79,12 +80,34 @@ class BrowserViewModel(
 
     init {
         viewModelScope.launch {
+            // Resolve effective sortMode upstream with distinctUntilChanged so clearing an optimistic
+            // override after DataStore catches up NEVER triggers a redundant 2nd/3rd 20k-track re-sort.
+            val navAndSortFlow = combine(
+                navStateFlow,
+                libraryRepository.sortModesByScopeFlow,
+                optimisticSortModesFlow,
+            ) { nav, persistedModes, optimisticModes ->
+                latestPersistedSortModes = persistedModes
+                if (optimisticModes.isNotEmpty()) {
+                    val remaining = optimisticModes.filter { (scope, optMode) ->
+                        (persistedModes[scope] ?: LibrarySortMode.DEFAULT) != optMode
+                    }
+                    if (remaining.size != optimisticModes.size) {
+                        optimisticSortModesFlow.compareAndSet(optimisticModes, remaining)
+                    }
+                }
+                val sortScope = nav.activeSortScope()
+                val effectiveSortMode = optimisticModes[sortScope]
+                    ?: persistedModes[sortScope]
+                    ?: LibrarySortMode.DEFAULT
+                nav to effectiveSortMode
+            }.distinctUntilChanged()
+
             val overridesFlow = combine(
                 libraryRepository.folderAliasesFlow,
                 libraryRepository.overriddenTrackIdsFlow,
-                libraryRepository.sortModesByScopeFlow,
-            ) { aliases, overriddenIds, sortModes ->
-                Triple(aliases, overriddenIds, sortModes)
+            ) { aliases, overriddenIds ->
+                aliases to overriddenIds
             }
 
             val playlistsFlow = playlistRepository?.playlistsFlow ?: flowOf(emptyList())
@@ -123,7 +146,7 @@ class BrowserViewModel(
                 libraryRepository.libraryTracksFlow,
                 libraryRepository.rootFolderFlow,
                 libraryRepository.groupSubfoldersAsAlbumsFlow,
-                navStateFlow,
+                navAndSortFlow,
                 labelsFlow,
                 overridesFlow,
                 scopedAuxFlow,
@@ -132,15 +155,15 @@ class BrowserViewModel(
                 val tracks = values[0] as List<Track>
                 val rootFolder = values[1] as String
                 val groupSubfoldersAsAlbums = values[2] as Boolean
-                val rawNav = values[3] as BrowserNavState
+
+                @Suppress("UNCHECKED_CAST")
+                val navAndSort = values[3] as Pair<BrowserNavState, LibrarySortMode>
+                val rawNav = navAndSort.first
+                val effectiveSortMode = navAndSort.second
                 val labels = values[4] as BrowserLocalizedLabels
 
                 @Suppress("UNCHECKED_CAST")
-                val overrides = values[5] as Triple<
-                    Map<String, String>,
-                    Set<Long>,
-                    Map<LibrarySortScope, LibrarySortMode>,
-                    >
+                val overrides = values[5] as Pair<Map<String, String>, Set<Long>>
 
                 @Suppress("UNCHECKED_CAST")
                 val aux = values[6] as Triple<
@@ -153,7 +176,6 @@ class BrowserViewModel(
                 val favoriteRows = aux.third
 
                 cachedTracks = tracks
-                latestPersistedSortModes = overrides.third
 
                 val nav = if (!rawNav.rootFolder.equals(rootFolder, ignoreCase = true)) {
                     val resetNav = rawNav.resetForRoot(rootFolder)
@@ -162,27 +184,6 @@ class BrowserViewModel(
                 } else {
                     rawNav
                 }
-
-                // Clear optimistic sort overrides once DataStore matches so restored backups are never shadowed.
-                if (nav.optimisticSortModes.isNotEmpty()) {
-                    val remaining = nav.optimisticSortModes.filter { (scope, optMode) ->
-                        (overrides.third[scope] ?: LibrarySortMode.DEFAULT) != optMode
-                    }
-                    if (remaining.size != nav.optimisticSortModes.size) {
-                        navStateFlow.update { current ->
-                            if (current.optimisticSortModes == nav.optimisticSortModes) {
-                                current.copy(optimisticSortModes = remaining)
-                            } else {
-                                current
-                            }
-                        }
-                    }
-                }
-
-                val sortScope = nav.activeSortScope()
-                val effectiveSortMode = nav.optimisticSortModes[sortScope]
-                    ?: overrides.third[sortScope]
-                    ?: LibrarySortMode.DEFAULT
 
                 BrowserContentAssembler.computeContentState(
                     tracks = tracks,
@@ -243,15 +244,13 @@ class BrowserViewModel(
     fun selectSortMode(mode: LibrarySortMode) {
         val nav = navStateFlow.value
         val activeScope = nav.activeSortScope()
-        val currentEffective = nav.optimisticSortModes[activeScope]
+        val currentEffective = optimisticSortModesFlow.value[activeScope]
             ?: latestPersistedSortModes[activeScope]
             ?: LibrarySortMode.DEFAULT
         if (currentEffective == mode) return
+        optimisticSortModesFlow.update { it + (activeScope to mode) }
         navStateFlow.update { current ->
-            current.copy(
-                sortGeneration = current.sortGeneration + 1,
-                optimisticSortModes = current.optimisticSortModes + (activeScope to mode),
-            )
+            current.copy(sortGeneration = current.sortGeneration + 1)
         }
         viewModelScope.launch {
             libraryRepository.setSortMode(activeScope, mode)
@@ -651,6 +650,80 @@ class BrowserViewModel(
         looseTracksLabel = labelsFlow.value.looseTracks,
         overriddenTrackIds = _uiState.value.overriddenTrackIds,
     )
+
+    fun resolveFolderTracksAsync(folderPath: String, onResolved: (List<Track>) -> Unit) {
+        val tracksSnapshot = cachedTracks
+        val looseLabel = labelsFlow.value.looseTracks
+        val overriddenIds = _uiState.value.overriddenTrackIds
+        viewModelScope.launch {
+            val resolved = withContext(defaultDispatcher) {
+                BrowserContentAssembler.resolveFolderTracksFast(
+                    folderPaths = listOf(folderPath),
+                    allTracks = tracksSnapshot,
+                    looseTracksLabel = looseLabel,
+                    overriddenTrackIds = overriddenIds,
+                )
+            }
+            onResolved(resolved)
+        }
+    }
+
+    fun resolveTracksForCurrentScopeAsync(onResolved: (List<Track>, Long?) -> Unit) {
+        val state = _uiState.value
+        val playlistId = activePlaylistIdIfInDetail()
+        if (state.screenMode != BrowserScreenMode.TREE) {
+            onResolved(resolveTracksForCurrentScope(), playlistId)
+            return
+        }
+        val tracksSnapshot = cachedTracks
+        val looseLabel = labelsFlow.value.looseTracks
+        viewModelScope.launch {
+            val resolved = withContext(defaultDispatcher) {
+                BrowserContentAssembler.resolveFolderTracksFast(
+                    folderPaths = listOf(state.currentFolderPath),
+                    allTracks = tracksSnapshot,
+                    looseTracksLabel = looseLabel,
+                    overriddenTrackIds = state.overriddenTrackIds,
+                )
+            }
+            onResolved(resolved, playlistId)
+        }
+    }
+
+    fun resolveSelectedTracksAsync(onResolved: (List<Track>) -> Unit) {
+        val state = _uiState.value
+        if (state.selectedKeys.isEmpty()) {
+            onResolved(emptyList())
+            return
+        }
+        if (state.screenMode != BrowserScreenMode.TREE) {
+            onResolved(resolveSelectedTracks())
+            return
+        }
+        val tracksSnapshot = cachedTracks
+        val looseLabel = labelsFlow.value.looseTracks
+        val keys = state.selectedKeys
+        viewModelScope.launch {
+            val resolved = withContext(defaultDispatcher) {
+                val selectedFolders = state.treeContent?.subfolders.orEmpty()
+                    .filter { "folder:${it.path}" in keys }
+                    .map { it.path }
+                val tracks = ArrayList<Track>(
+                    BrowserContentAssembler.resolveFolderTracksFast(
+                        folderPaths = selectedFolders,
+                        allTracks = tracksSnapshot,
+                        looseTracksLabel = looseLabel,
+                        overriddenTrackIds = state.overriddenTrackIds,
+                    ),
+                )
+                state.treeContent?.directTracks.orEmpty()
+                    .filter { "track:${it.id}" in keys }
+                    .let { tracks.addAll(it) }
+                tracks
+            }
+            onResolved(resolved)
+        }
+    }
 
     fun resolveTracksForCurrentScope(): List<Track> {
         val state = _uiState.value

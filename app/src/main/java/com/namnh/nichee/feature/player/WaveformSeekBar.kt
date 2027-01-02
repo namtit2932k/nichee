@@ -48,24 +48,37 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.namnh.nichee.R
 import com.namnh.nichee.core.ui.LocalHapticFeedbackEnabled
 import com.namnh.nichee.core.ui.performNicheeHapticClick
 import com.namnh.nichee.domain.AudioTextFormatter
+import com.namnh.nichee.domain.SleepTimerState
 import com.namnh.nichee.playback.PlaybackPositionState
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+internal val EmptyPositionStateFlow: StateFlow<PlaybackPositionState> = MutableStateFlow(PlaybackPositionState())
+internal val EmptySleepTimerStateFlow: StateFlow<SleepTimerState> = MutableStateFlow(SleepTimerState())
 
 /**
  * Advances the visual playback clock using vsync frame delta (`dtMs`) while gently phase-locking
@@ -384,12 +397,32 @@ fun ScrollingWaveformSeekBar(
 
     val playheadColor = MaterialTheme.colorScheme.background.copy(alpha = 0.72f)
     val playheadGlow = timeColor.copy(alpha = 0.24f)
+    val seekBarDescription = stringResource(R.string.cd_playback_seekbar)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(barHeight)
+                .semantics {
+                    val curMs = if (isScrubbing) {
+                        (scrubFractionState.floatValue * latestDuration).toLong().coerceIn(0L, latestDuration)
+                    } else {
+                        smoothPosState.doubleValue.toLong().coerceIn(0L, latestDuration)
+                    }
+                    val curFrac = (curMs.toFloat() / latestDuration.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                    val curText = AudioTextFormatter.formatDuration(curMs)
+                    val totalText = AudioTextFormatter.formatDuration(latestDuration)
+                    contentDescription = seekBarDescription
+                    stateDescription = "$curText / $totalText"
+                    progressBarRangeInfo = ProgressBarRangeInfo(curFrac, 0f..1f)
+                    setProgress { targetFrac ->
+                        val targetMs = (targetFrac.coerceIn(0f, 1f) * latestDuration).toLong()
+                        clock.commitSeek(targetMs)
+                        latestOnSeekTo(targetMs)
+                        true
+                    }
+                }
                 .pointerInput(trackId, totalWaveWidthPx) {
                     detectHorizontalDragGestures(
                         onDragStart = {

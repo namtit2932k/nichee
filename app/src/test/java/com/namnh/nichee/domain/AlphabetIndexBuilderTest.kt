@@ -51,8 +51,9 @@ class AlphabetIndexBuilderTest {
         assertEquals('D', singleCol.letterForRow(6))
         assertEquals('Z', singleCol.letterForRow(99))
 
-        // 4-column tablet grid: indices 0..3 -> row 0, indices 4..7 -> row 1
+        // 4-column tablet grid via direct build AND via O(27) forColumns() remapping match identically
         val grid = AlphabetIndexBuilder.build(titles, columns = 4)
+        assertEquals(grid, singleCol.forColumns(4))
         assertEquals(0, grid.sections.first { it.letter == 'A' }.rowIndex)
         assertEquals(1, grid.sections.first { it.letter == 'B' }.rowIndex)
         assertEquals(1, grid.sections.first { it.letter == 'Z' }.rowIndex)

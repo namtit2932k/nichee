@@ -5,6 +5,7 @@ import com.namnh.nichee.core.model.FolderTreeContent
 import com.namnh.nichee.core.model.ScanProgress
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.library.M3uImportOutcome
+import com.namnh.nichee.domain.AlphabetIndex
 import com.namnh.nichee.domain.HistoryTab
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryGroup
@@ -59,4 +60,5 @@ data class BrowserUiState(
     val favoriteStableKeys: Set<String> = emptySet(),
     val sortMode: LibrarySortMode = LibrarySortMode.DEFAULT,
     val sortGeneration: Int = 0,
+    val baseAlphabetIndex: AlphabetIndex = AlphabetIndex(emptyList()),
 )

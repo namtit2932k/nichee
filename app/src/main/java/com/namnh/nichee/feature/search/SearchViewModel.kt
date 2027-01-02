@@ -16,7 +16,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 
@@ -55,8 +58,19 @@ class SearchViewModel(
                 .debounce { q -> if (q.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
                 .distinctUntilChanged()
 
-            combine(debouncedQuery, searchIndexFlow) { q, index -> q to index }
-                .mapLatest { (q, index) -> LibrarySearchEngine.searchIndex(query = q, index = index) }
+            // Defer building the 20k-track search index until the user actually types a query
+            // so cold start and normal Library browsing allocate zero search index memory.
+            debouncedQuery
+                .map { it.isNotBlank() }
+                .distinctUntilChanged()
+                .flatMapLatest { hasQuery ->
+                    if (!hasQuery) {
+                        flowOf(LibrarySearchResult())
+                    } else {
+                        combine(debouncedQuery, searchIndexFlow) { q, index -> q to index }
+                            .mapLatest { (q, index) -> LibrarySearchEngine.searchIndex(query = q, index = index) }
+                    }
+                }
                 .flowOn(defaultDispatcher)
                 .collect { result ->
                     _uiState.value = result

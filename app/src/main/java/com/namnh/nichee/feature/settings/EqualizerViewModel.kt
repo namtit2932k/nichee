@@ -40,6 +40,9 @@ class EqualizerViewModel(
     private val pendingWriteCount = AtomicInteger(0)
     private var dragPersistJob: Job? = null
 
+    @Volatile
+    private var latestSuppressedDataStorePair: Pair<EqualizerConfig, List<EqualizerPreset>>? = null
+
     init {
         viewModelScope.launch {
             combine(
@@ -47,14 +50,35 @@ class EqualizerViewModel(
                 libraryPreferences.customEqualizerPresets,
             ) { config, customPresets ->
                 config to customPresets
-            }.collect { (persistedConfig, persistedPresets) ->
-                if (pendingWriteCount.get() > 0) return@collect
-                sinkController.updateConfig(persistedConfig)
-                _uiState.value = EqualizerUiState(
-                    config = persistedConfig,
-                    builtInPresets = EqualizerPresets.builtIn,
-                    customPresets = persistedPresets,
-                )
+            }.collect { pair ->
+                if (pendingWriteCount.get() > 0) {
+                    latestSuppressedDataStorePair = pair
+                    return@collect
+                }
+                latestSuppressedDataStorePair = null
+                applyPersistedPair(pair)
+            }
+        }
+    }
+
+    private fun applyPersistedPair(pair: Pair<EqualizerConfig, List<EqualizerPreset>>) {
+        val (persistedConfig, persistedPresets) = pair
+        sinkController.updateConfig(persistedConfig)
+        _uiState.value = EqualizerUiState(
+            config = persistedConfig,
+            builtInPresets = EqualizerPresets.builtIn,
+            customPresets = persistedPresets,
+        )
+    }
+
+    private fun finishPendingWrite() {
+        if (pendingWriteCount.decrementAndGet() == 0) {
+            val suppressed = latestSuppressedDataStorePair
+            latestSuppressedDataStorePair = null
+            if (suppressed != null &&
+                (suppressed.first != _uiState.value.config || suppressed.second != _uiState.value.customPresets)
+            ) {
+                applyPersistedPair(suppressed)
             }
         }
     }
@@ -233,8 +257,8 @@ class EqualizerViewModel(
 
     private fun scheduleDebouncedConfigPersist(config: EqualizerConfig) {
         dragPersistJob?.cancel()
-        pendingWriteCount.incrementAndGet()
         dragPersistJob = viewModelScope.launch {
+            pendingWriteCount.incrementAndGet()
             try {
                 delay(DRAG_PERSIST_DEBOUNCE_MS)
                 persistMutex.withLock {
@@ -242,21 +266,21 @@ class EqualizerViewModel(
                 }
                 delay(60L)
             } finally {
-                pendingWriteCount.decrementAndGet()
+                finishPendingWrite()
             }
         }
     }
 
     private fun enqueueCriticalPersist(block: suspend () -> Unit) {
-        pendingWriteCount.incrementAndGet()
         viewModelScope.launch {
+            pendingWriteCount.incrementAndGet()
             try {
                 persistMutex.withLock {
                     block()
                 }
                 delay(60L)
             } finally {
-                pendingWriteCount.decrementAndGet()
+                finishPendingWrite()
             }
         }
     }

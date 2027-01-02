@@ -77,7 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -123,7 +123,6 @@ import com.namnh.nichee.playback.PlaybackPositionState
 import com.namnh.nichee.playback.PlaybackUiState
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -178,7 +177,7 @@ internal fun computeNowPlayingLayoutMetrics(contentWidthDp: Float, contentHeight
 @Composable
 fun NowPlayingScreen(
     playbackState: PlaybackUiState,
-    positionStateFlow: StateFlow<PlaybackPositionState> = MutableStateFlow(playbackState.toPositionState()),
+    positionStateFlow: StateFlow<PlaybackPositionState> = EmptyPositionStateFlow,
     onDismiss: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -194,7 +193,7 @@ fun NowPlayingScreen(
     onLoadLyrics: suspend (Track, Boolean) -> LyricsDocument? = { _, _ -> null },
     onSearchLyrics: suspend (String) -> List<LyricsCandidate> = { emptyList() },
     onSelectLyricsCandidate: suspend (Track, LyricsCandidate) -> LyricsDocument? = { _, _ -> null },
-    sleepTimerStateFlow: StateFlow<SleepTimerState> = MutableStateFlow(SleepTimerState()),
+    sleepTimerStateFlow: StateFlow<SleepTimerState> = EmptySleepTimerStateFlow,
     sleepTimerRemainingMsProvider: () -> Long = { 0L },
     onSelectSleepTimerMinutes: (Int) -> Unit = {},
     onSelectSleepTimerSeconds: (Int) -> Unit = {},
@@ -296,12 +295,14 @@ fun NowPlayingScreen(
         dynamicAmbientColorEnabled && !hasResolvedAmbientOnce -> Color.Transparent
         else -> tokens.screenTopGlow
     }
-    val animatedAmbientGlow by animateColorAsState(
+    // Keep animated colors as State<Color> and read .value strictly in drawBehind so the 520ms
+    // track-skip ambient glow transition causes ZERO recompositions at 120-185 Hz.
+    val animatedAmbientGlowState = animateColorAsState(
         targetValue = targetAmbientGlow,
         animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
         label = "now_playing_dynamic_ambient",
     )
-    val animatedSecondaryGlow by animateColorAsState(
+    val animatedSecondaryGlowState = animateColorAsState(
         targetValue = targetSecondaryGlow,
         animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
         label = "now_playing_dynamic_secondary",
@@ -348,33 +349,30 @@ fun NowPlayingScreen(
                 onSwipeUpTriggered = { showLyrics = true },
             ),
         ) {
-            val ambientGlow = animatedAmbientGlow
-            val topGlow = animatedSecondaryGlow
             BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithCache {
-                        val radialBrush = if (ambientGlow != Color.Transparent) {
-                            Brush.radialGradient(
-                                colorStops = arrayOf(
-                                    0.0f to ambientGlow.copy(alpha = if (isDarkSurface) 0.90f else 0.76f),
-                                    0.46f to topGlow.copy(alpha = if (isDarkSurface) 0.52f else 0.40f),
-                                    0.78f to topGlow.copy(alpha = if (isDarkSurface) 0.18f else 0.12f),
-                                    1.0f to Color.Transparent,
-                                ),
-                                center = Offset(size.width * 0.5f, size.height * 0.32f),
-                                radius = size.maxDimension * 0.80f,
-                            )
-                        } else {
-                            null
-                        }
-                        onDrawBehind {
-                            if (radialBrush != null) {
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawBehind {
+                            val ambientGlow = animatedAmbientGlowState.value
+                            if (ambientGlow != Color.Transparent) {
+                                val topGlow = animatedSecondaryGlowState.value
+                                val radialBrush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to ambientGlow.copy(alpha = if (isDarkSurface) 0.90f else 0.76f),
+                                        0.46f to topGlow.copy(alpha = if (isDarkSurface) 0.52f else 0.40f),
+                                        0.78f to topGlow.copy(alpha = if (isDarkSurface) 0.18f else 0.12f),
+                                        1.0f to Color.Transparent,
+                                    ),
+                                    center = Offset(size.width * 0.5f, size.height * 0.32f),
+                                    radius = size.maxDimension * 0.80f,
+                                )
                                 drawRect(brush = radialBrush)
                             }
-                        }
-                    },
-            ) {
+                        },
+                )
                 val isCompactHeight = maxHeight < 500.dp
                 val isWideCompact = isCompactHeight && maxWidth >= 600.dp && maxWidth > maxHeight
                 val topBarMaxWidth = when {
@@ -671,8 +669,12 @@ fun NowPlayingScreen(
                         lyricsLoading = false
                     }
                 },
-                ambientPrimaryGlow = if (dynamicPalette != null) animatedAmbientGlow else Color.Transparent,
-                ambientSecondaryGlow = if (dynamicPalette != null) animatedSecondaryGlow else Color.Transparent,
+                ambientPrimaryGlowProvider = {
+                    if (dynamicPalette != null) animatedAmbientGlowState.value else Color.Transparent
+                },
+                ambientSecondaryGlowProvider = {
+                    if (dynamicPalette != null) animatedSecondaryGlowState.value else Color.Transparent
+                },
             )
         }
     }
@@ -905,10 +907,16 @@ private fun CoverArtCarousel(
 
     // Sync external track changes (Next/Prev buttons or auto-advance) with a calm decelerating glide.
     // Jump immediately when skipping > 1 page (Shuffle/Queue jump) or when track stayed identical,
-    // and never interrupt an active user drag.
-    LaunchedEffect(safeIndex, pages.size, fallbackTrack.id) {
+    // and defer until an active finger drag releases so releasing never snaps back to the old track.
+    LaunchedEffect(safeIndex, pages.size, fallbackTrack.id, isDragging) {
         val trackChanged = fallbackTrack.id != lastSyncedTrackId
-        lastSyncedTrackId = fallbackTrack.id
+        if (trackChanged) {
+            lastSyncedTrackId = fallbackTrack.id
+            if (isDragging) {
+                userInitiatedSwipe = false
+                return@LaunchedEffect
+            }
+        }
         if (isDragging) return@LaunchedEffect
         userInitiatedSwipe = false
         val alreadyGlidingToTarget = pagerState.isScrollInProgress && pagerState.targetPage == safeIndex

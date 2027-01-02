@@ -76,6 +76,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -809,8 +815,8 @@ private fun SavedPresetChip(
         )
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(24.dp))
                 .clickable(enabled = enabled, onClick = onDelete),
             contentAlignment = Alignment.Center,
         ) {
@@ -946,12 +952,25 @@ private fun HorizontalGainSlider(
     val thumbInner = MaterialTheme.colorScheme.onPrimary
     val latestValueDb by rememberUpdatedState(valueDb)
     val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val preampDesc = stringResource(R.string.eq_preamp_label)
     val minStep = (minDb * 10f).roundToInt()
     val maxStep = (maxDb * 10f).roundToInt()
     val totalRange = (maxDb - minDb).coerceAtLeast(1f)
 
     Box(
         modifier = modifier
+            .semantics {
+                contentDescription = preampDesc
+                stateDescription = formatDb(latestValueDb)
+                progressBarRangeInfo = ProgressBarRangeInfo(latestValueDb, minDb..maxDb)
+                if (enabled) {
+                    setProgress { target ->
+                        val step = (target.coerceIn(minDb, maxDb) * 10f).roundToInt().coerceIn(minStep, maxStep)
+                        latestOnValueChange(step / 10f)
+                        true
+                    }
+                }
+            }
             .pointerInput(enabled, minDb, maxDb) {
                 if (!enabled) return@pointerInput
                 val padPx = 12.dp.toPx()
@@ -1081,10 +1100,33 @@ internal fun HorizontalBalanceSlider(
     val trackColor = MaterialTheme.colorScheme.outlineVariant
     val zeroTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
     val thumbInner = MaterialTheme.colorScheme.onPrimary
+    val latestBalance by rememberUpdatedState(balance)
     val latestOnChange by rememberUpdatedState(onBalanceChange)
+    val balanceDesc = stringResource(R.string.eq_balance_label)
+    val balanceStateDesc = run {
+        val pct = (balance.coerceIn(-1f, 1f) * 100f).roundToInt()
+        when {
+            pct < 0 -> stringResource(R.string.eq_balance_left, -pct)
+            pct > 0 -> stringResource(R.string.eq_balance_right, pct)
+            else -> stringResource(R.string.eq_balance_center)
+        }
+    }
 
     Box(
         modifier = modifier
+            .semantics {
+                contentDescription = balanceDesc
+                stateDescription = balanceStateDesc
+                progressBarRangeInfo = ProgressBarRangeInfo(latestBalance.coerceIn(-1f, 1f), -1f..1f)
+                if (enabled) {
+                    setProgress { target ->
+                        val clamped = target.coerceIn(-1f, 1f)
+                        val step = if (abs(clamped) < 0.03f) 0 else (clamped * 20f).roundToInt().coerceIn(-20, 20)
+                        latestOnChange(step / 20f)
+                        true
+                    }
+                }
+            }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 val padPx = 14.dp.toPx()
@@ -1095,7 +1137,7 @@ internal fun HorizontalBalanceSlider(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val downPos = down.position
                     val usable = (size.width - padPx * 2f).coerceAtLeast(1f)
-                    var lastStep = (balance.coerceIn(-1f, 1f) * 20f).roundToInt()
+                    var lastStep = (latestBalance.coerceIn(-1f, 1f) * 20f).roundToInt()
                     var lastHapticMs = 0L
                     var lockedHorizontal = false
 
@@ -1225,6 +1267,25 @@ private fun VerticalBandSlider(
             modifier = Modifier
                 .width(34.dp)
                 .height(trackHeight)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = formatDb(latestGainDb)
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        latestGainDb,
+                        EqualizerDefaults.MIN_GAIN_DB..EqualizerDefaults.MAX_GAIN_DB,
+                    )
+                    if (enabled) {
+                        setProgress { target ->
+                            val clamped = target.coerceIn(
+                                EqualizerDefaults.MIN_GAIN_DB,
+                                EqualizerDefaults.MAX_GAIN_DB,
+                            )
+                            val step = (clamped * 10f).roundToInt().coerceIn(-120, 120)
+                            latestOnGainChange(step / 10f)
+                            true
+                        }
+                    }
+                }
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     val padPx = 12.dp.toPx()

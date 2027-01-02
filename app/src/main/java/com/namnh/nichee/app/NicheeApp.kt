@@ -361,7 +361,6 @@ private fun NicheeMainContent(
         // Side NavigationRail for landscape phones & landscape tablets; full-bleed BottomBar for portrait phones & portrait tablets
         val useNavigationRail = maxWidth >= 600.dp && maxWidth > maxHeight
         val isCompactHeight = maxHeight < 500.dp
-        val isCompactLandscape = useNavigationRail && isCompactHeight
         val isTabletViewport = maxWidth >= 720.dp && !isCompactHeight
         val foregroundListPlaying = playbackState.isPlaying && !isNowPlayingOpen
 
@@ -372,7 +371,7 @@ private fun NicheeMainContent(
                         browserViewModel = browserViewModel,
                         activeTrackId = playbackState.currentTrack?.id,
                         isPlaying = foregroundListPlaying,
-                        isCompactLandscape = isCompactLandscape,
+                        isCompactHeight = isCompactHeight,
                         libraryResetNonce = libraryResetNonce,
                         liveListeningSessionFlow = container.playHistoryRepository.liveSessionFlow,
                         inFlightListeningDeltaFlow = container.playHistoryRepository.inFlightDeltaMsFlow,
@@ -385,35 +384,38 @@ private fun NicheeMainContent(
                             container.playbackController.appendTracksIfPlayingPlaylist(playlistId, tracks)
                         },
                         onShuffleAll = {
-                            val tracks = browserViewModel.resolveTracksForCurrentScope()
-                            container.playbackController.playQueue(
-                                tracks = tracks,
-                                startIndex = 0,
-                                shuffle = true,
-                                sourcePlaylistId = browserViewModel.activePlaylistIdIfInDetail(),
-                            )
+                            browserViewModel.resolveTracksForCurrentScopeAsync { tracks, playlistId ->
+                                container.playbackController.playQueue(
+                                    tracks = tracks,
+                                    startIndex = 0,
+                                    shuffle = true,
+                                    sourcePlaylistId = playlistId,
+                                )
+                            }
                         },
                         onPlayAll = {
-                            val tracks = browserViewModel.resolveTracksForCurrentScope()
-                            container.playbackController.playQueue(
-                                tracks = tracks,
-                                startIndex = 0,
-                                shuffle = false,
-                                sourcePlaylistId = browserViewModel.activePlaylistIdIfInDetail(),
-                            )
+                            browserViewModel.resolveTracksForCurrentScopeAsync { tracks, playlistId ->
+                                container.playbackController.playQueue(
+                                    tracks = tracks,
+                                    startIndex = 0,
+                                    shuffle = false,
+                                    sourcePlaylistId = playlistId,
+                                )
+                            }
                         },
                         onPlaySelected = {
-                            val selected = browserViewModel.resolveSelectedTracks()
-                            if (selected.isNotEmpty()) {
-                                container.playbackController.playQueue(selected, startIndex = 0, shuffle = false)
-                                browserViewModel.clearSelection()
+                            browserViewModel.resolveSelectedTracksAsync { selected ->
+                                if (selected.isNotEmpty()) {
+                                    container.playbackController.playQueue(selected, startIndex = 0, shuffle = false)
+                                    browserViewModel.clearSelection()
+                                }
                             }
                         },
                     )
 
                     MainTab.EQUALIZER -> EqualizerTabHost(
                         equalizerViewModel = equalizerViewModel,
-                        settingsViewModel = settingsViewModel,
+                        bitPerfectEnabledFlow = container.libraryPreferences.bitPerfectEnabled,
                         audioOutputInfo = playbackState.audioOutputInfo,
                         isCompactHeight = isCompactHeight,
                     )
@@ -496,7 +498,7 @@ private fun NicheeMainContent(
                                 onTogglePlayPause = container.playbackController::togglePlayPause,
                                 onSkipNext = container.playbackController::skipNext,
                                 onSkipPrevious = container.playbackController::skipPrevious,
-                                compact = false,
+                                compact = isCompactHeight,
                                 tabletFloating = isTabletViewport,
                                 active = !isNowPlayingOpen,
                             )
@@ -522,8 +524,6 @@ private fun NicheeMainContent(
         ) {
             val favoriteKeys by container.favoritesRepository.favoriteKeysFlow
                 .collectAsStateWithLifecycle(initialValue = emptySet())
-            val dynamicAmbientEnabled by container.libraryPreferences.dynamicAmbientColorEnabled
-                .collectAsStateWithLifecycle(initialValue = true)
             val currentTrackKey = playbackState.currentTrack?.stableKey.orEmpty()
             NowPlayingScreen(
                 playbackState = playbackState,
@@ -572,7 +572,7 @@ private fun LibraryTabHost(
     browserViewModel: BrowserViewModel,
     activeTrackId: Long?,
     isPlaying: Boolean,
-    isCompactLandscape: Boolean,
+    isCompactHeight: Boolean,
     libraryResetNonce: Int,
     liveListeningSessionFlow: StateFlow<LiveListeningSession>,
     inFlightListeningDeltaFlow: StateFlow<Long>,
@@ -592,7 +592,7 @@ private fun LibraryTabHost(
         state = browserState,
         activeTrackId = activeTrackId,
         isPlaying = isPlaying,
-        isCompactHeight = isCompactLandscape,
+        isCompactHeight = isCompactHeight,
         onOpenFolder = browserViewModel::openFolder,
         onOpenAlbum = browserViewModel::openAlbum,
         onNavigateUp = { anchor -> browserViewModel.navigateUp(anchor) },
@@ -601,6 +601,7 @@ private fun LibraryTabHost(
         onAddToQueue = onAddToQueue,
         onToggleFavorite = browserViewModel::toggleFavorite,
         onResolveFolderTracks = browserViewModel::resolveFolderTracks,
+        onResolveFolderTracksAsync = browserViewModel::resolveFolderTracksAsync,
         onShuffleAll = onShuffleAll,
         onPlayAll = onPlayAll,
         onToggleSelectMode = browserViewModel::toggleSelectionMode,
@@ -626,6 +627,7 @@ private fun LibraryTabHost(
         onRemovePlaylistTrack = browserViewModel::removePlaylistTrack,
         onRemoveSelectedPlaylistEntries = browserViewModel::removeSelectedPlaylistEntries,
         onResolveSelectedTracks = browserViewModel::resolveSelectedTracks,
+        onResolveSelectedTracksAsync = browserViewModel::resolveSelectedTracksAsync,
         onImportM3u = browserViewModel::importM3u,
         onDismissM3uImportOutcome = browserViewModel::dismissM3uImportOutcome,
         onSelectHistoryTab = browserViewModel::selectHistoryTab,
@@ -639,16 +641,16 @@ private fun LibraryTabHost(
 @Composable
 private fun EqualizerTabHost(
     equalizerViewModel: EqualizerViewModel,
-    settingsViewModel: SettingsViewModel,
+    bitPerfectEnabledFlow: kotlinx.coroutines.flow.Flow<Boolean>,
     audioOutputInfo: AudioOutputInfo,
     isCompactHeight: Boolean,
 ) {
     val equalizerState by equalizerViewModel.uiState.collectAsStateWithLifecycle()
-    val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val bitPerfectEnabled by bitPerfectEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     EqualizerScreen(
         uiState = equalizerState,
         audioOutputInfo = audioOutputInfo,
-        bitPerfectSettingEnabled = settingsState.bitPerfectEnabled,
+        bitPerfectSettingEnabled = bitPerfectEnabled,
         isCompactHeight = isCompactHeight,
         onToggleEnabled = equalizerViewModel::setEnabled,
         onSelectMode = equalizerViewModel::setMode,
@@ -720,6 +722,7 @@ private fun MenuTabHost(
         monoAudioEnabled = equalizerState.config.monoEnabled,
         onChangeChannelBalance = equalizerViewModel::setBalance,
         onToggleMonoAudio = equalizerViewModel::setMonoEnabled,
+        onFolderPickerOpenChanged = settingsViewModel::setFolderPickerOpen,
         onPreviewRootFolder = settingsViewModel::setPreviewRootFolder,
         onSaveFolderSelection = settingsViewModel::saveFolderSelection,
         currentLanguage = currentLanguage,

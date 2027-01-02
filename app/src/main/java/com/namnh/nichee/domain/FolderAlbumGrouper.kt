@@ -284,13 +284,18 @@ object FolderAlbumGrouper {
         val subfolders = childTrackBuckets.entries.map { (key, bucket) ->
             val name = childDisplayName[key] ?: key
             val childPath = (currentSegments + name).joinToString("/")
+            val coverTrack = bucket.firstOrNull()
+            val coverKey = coverTrack?.takeIf { it.album.isNotBlank() }?.let {
+                "${it.relativeFolderPath.lowercase(java.util.Locale.ROOT)}|${it.album.lowercase(java.util.Locale.ROOT)}"
+            }
             FolderNode(
                 path = childPath,
                 name = name,
                 trackCount = bucket.size,
                 albumCount = childAlbumFolders[key]?.size ?: 0,
                 totalDurationMs = childDurations[key] ?: 0L,
-                coverTrackUri = bucket.firstOrNull()?.contentUri,
+                coverTrackUri = coverTrack?.contentUri,
+                coverCacheKey = coverKey,
             )
         }.sortedWith { a, b -> NaturalSort.compare(a.name, b.name) }
 

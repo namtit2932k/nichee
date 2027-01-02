@@ -20,11 +20,12 @@ import com.namnh.nichee.domain.FolderFilterNode
 import com.namnh.nichee.domain.ListeningStatsSummary
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
@@ -67,6 +68,7 @@ data class SettingsUiState(
     val diagnosticsFeedback: DiagnosticsExportFeedback? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModel(
     private val libraryRepository: LibraryRepository,
     private val libraryPreferences: LibraryPreferences,
@@ -78,6 +80,7 @@ class SettingsViewModel(
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+    private val folderPickerOpenFlow = MutableStateFlow(false)
     private val previewRootFolderFlow = MutableStateFlow<String?>(null)
     private val backupStateFlow = MutableStateFlow<Pair<Boolean, BackupUiFeedback?>>(false to null)
     private val diagnosticsFeedbackFlow = MutableStateFlow<DiagnosticsExportFeedback?>(null)
@@ -85,21 +88,28 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
-            val folderTreeFlow = combine(
-                libraryRepository.allTracksFlow,
-                libraryRepository.rootFolderFlow,
-                previewRootFolderFlow,
-            ) { allTracks, persistedRoot, previewRoot ->
-                val effectiveRoot = previewRoot ?: persistedRoot
-                val normRoot = PathNormalizer.normalizeRelativePath(effectiveRoot)
-                val nodes = FolderExclusionHelper.buildFolderTreeNodes(
-                    tracksInRoot = allTracks,
-                    rootFolder = effectiveRoot,
-                )
-                val directInRoot = allTracks.count {
-                    PathNormalizer.normalizeRelativePath(it.relativeFolderPath) == normRoot
+            // Defer building the 20k-track folder exclusion tree until the user opens the picker sheet.
+            val folderTreeFlow = folderPickerOpenFlow.flatMapLatest { open ->
+                if (!open) {
+                    flowOf(emptyList<FolderFilterNode>() to 0)
+                } else {
+                    combine(
+                        libraryRepository.allTracksFlow,
+                        libraryRepository.rootFolderFlow,
+                        previewRootFolderFlow,
+                    ) { allTracks, persistedRoot, previewRoot ->
+                        val effectiveRoot = previewRoot ?: persistedRoot
+                        val normRoot = PathNormalizer.normalizeRelativePath(effectiveRoot)
+                        val nodes = FolderExclusionHelper.buildFolderTreeNodes(
+                            tracksInRoot = allTracks,
+                            rootFolder = effectiveRoot,
+                        )
+                        val directInRoot = allTracks.count {
+                            PathNormalizer.normalizeRelativePath(it.relativeFolderPath) == normRoot
+                        }
+                        nodes to directInRoot
+                    }
                 }
-                nodes to directInRoot
             }
 
             val folderFilterFlow = combine(
@@ -316,6 +326,10 @@ class SettingsViewModel(
 
     fun dismissDiagnosticsFeedback() {
         diagnosticsFeedbackFlow.value = null
+    }
+
+    fun setFolderPickerOpen(open: Boolean) {
+        folderPickerOpenFlow.value = open
     }
 
     fun setPreviewRootFolder(folder: String?) {

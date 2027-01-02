@@ -42,6 +42,7 @@ fun FolderRow(
             if (folder.coverTrackUri != null) {
                 MediaRowArtwork(
                     trackUri = folder.coverTrackUri,
+                    cacheKey = folder.coverCacheKey,
                     contentDescription = folder.name,
                 )
             } else {

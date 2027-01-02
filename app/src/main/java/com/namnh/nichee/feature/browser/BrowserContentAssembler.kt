@@ -6,6 +6,8 @@ import com.namnh.nichee.data.db.FavoriteTrackEntity
 import com.namnh.nichee.data.db.PlayHistoryEntity
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.scanner.PathNormalizer
+import com.namnh.nichee.domain.AlphabetIndex
+import com.namnh.nichee.domain.AlphabetIndexBuilder
 import com.namnh.nichee.domain.BrowserDestination
 import com.namnh.nichee.domain.FolderAlbumGrouper
 import com.namnh.nichee.domain.HistoryTab
@@ -31,7 +33,6 @@ internal data class BrowserNavState(
     val activeHistoryTab: HistoryTab = HistoryTab.RECENTLY_PLAYED,
     val categoryScrollAnchors: Map<String, ScrollAnchor> = emptyMap(),
     val sortGeneration: Int = 0,
-    val optimisticSortModes: Map<LibrarySortScope, LibrarySortMode> = emptyMap(),
 ) {
     val currentDestination: BrowserDestination
         get() = backStack.last()
@@ -155,10 +156,11 @@ internal object BrowserContentAssembler {
                         subfolders = LibrarySorter.sortFolders(renamedSubfolders, sortMode),
                         directTracks = LibrarySorter.sortTracks(rawTree.directTracks, sortMode),
                     )
-                    val cover = tree.subfolders.firstOrNull { it.coverTrackUri != null }?.coverTrackUri
+                    val coverFolder = tree.subfolders.firstOrNull { it.coverTrackUri != null }
+                    val cover = coverFolder?.coverTrackUri
                         ?: tree.directTracks.firstOrNull()?.contentUri
-                    val coverKey = if (tree.subfolders.any { it.coverTrackUri != null }) {
-                        null
+                    val coverKey = if (coverFolder != null) {
+                        coverFolder.coverCacheKey
                     } else {
                         tree.directTracks.firstOrNull()?.albumCoverCacheKey()
                     }
@@ -542,6 +544,9 @@ internal object BrowserContentAssembler {
             )
         }
 
+        val isAlphaSortableMode = sortMode == LibrarySortMode.DEFAULT ||
+            sortMode == LibrarySortMode.NAME_ASC ||
+            sortMode == LibrarySortMode.NAME_DESC
         val rootAnchor = nav.categoryScrollAnchors["cat:${browseMode.name}"] ?: ScrollAnchor()
         return when (browseMode) {
             LibraryBrowseMode.ALL_TRACKS -> {
@@ -551,6 +556,13 @@ internal object BrowserContentAssembler {
                     LibrarySorter.sortTracks(tracks, sortMode)
                 }
                 val firstTrack = sorted.firstOrNull()
+                val baseIndex = if (isAlphaSortableMode &&
+                    sorted.size >= AlphabetIndexBuilder.MIN_ROWS_FOR_FAST_SCROLLER
+                ) {
+                    AlphabetIndexBuilder.build(sorted, columns = 1) { it.title }
+                } else {
+                    AlphabetIndex(emptyList())
+                }
                 BrowserUiState(
                     destinationKey = "cat:ALL_TRACKS",
                     browseMode = browseMode,
@@ -569,6 +581,7 @@ internal object BrowserContentAssembler {
                     overriddenTrackIds = overriddenTrackIds,
                     sortMode = sortMode,
                     sortGeneration = nav.sortGeneration,
+                    baseAlphabetIndex = baseIndex,
                 )
             }
 
@@ -584,6 +597,13 @@ internal object BrowserContentAssembler {
                     sortMode,
                 )
                 val firstAlbum = albums.firstOrNull()
+                val baseIndex = if (isAlphaSortableMode &&
+                    albums.size >= AlphabetIndexBuilder.MIN_ROWS_FOR_FAST_SCROLLER
+                ) {
+                    AlphabetIndexBuilder.build(albums, columns = 1) { it.title }
+                } else {
+                    AlphabetIndex(emptyList())
+                }
                 BrowserUiState(
                     destinationKey = "cat:ALBUMS",
                     browseMode = browseMode,
@@ -602,6 +622,7 @@ internal object BrowserContentAssembler {
                     overriddenTrackIds = overriddenTrackIds,
                     sortMode = sortMode,
                     sortGeneration = nav.sortGeneration,
+                    baseAlphabetIndex = baseIndex,
                 )
             }
 
@@ -614,6 +635,15 @@ internal object BrowserContentAssembler {
                     sortMode,
                 )
                 val coverGroup = groups.firstOrNull { it.coverTrackUri != null }
+                val baseIndex = if (
+                    browseMode == LibraryBrowseMode.ARTISTS &&
+                    isAlphaSortableMode &&
+                    groups.size >= AlphabetIndexBuilder.MIN_ROWS_FOR_FAST_SCROLLER
+                ) {
+                    AlphabetIndexBuilder.build(groups, columns = 1) { it.title }
+                } else {
+                    AlphabetIndex(emptyList())
+                }
                 BrowserUiState(
                     destinationKey = "cat:${browseMode.name}",
                     browseMode = browseMode,
@@ -632,6 +662,7 @@ internal object BrowserContentAssembler {
                     overriddenTrackIds = overriddenTrackIds,
                     sortMode = sortMode,
                     sortGeneration = nav.sortGeneration,
+                    baseAlphabetIndex = baseIndex,
                 )
             }
 

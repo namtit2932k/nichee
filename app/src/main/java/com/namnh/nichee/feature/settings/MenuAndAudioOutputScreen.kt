@@ -69,6 +69,7 @@ import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -149,6 +150,7 @@ fun MenuAndAudioOutputScreen(
     monoAudioEnabled: Boolean = false,
     onChangeChannelBalance: (Float) -> Unit = {},
     onToggleMonoAudio: (Boolean) -> Unit = {},
+    onFolderPickerOpenChanged: (Boolean) -> Unit = {},
     onPreviewRootFolder: (String?) -> Unit = {},
     onSaveFolderSelection: (String, Set<String>) -> Unit = { _, _ -> },
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
@@ -170,6 +172,9 @@ fun MenuAndAudioOutputScreen(
     val outputInfo = playbackState.audioOutputInfo
     val currentTrack = playbackState.currentTrack
     var showFolderPicker by remember { mutableStateOf(false) }
+    LaunchedEffect(showFolderPicker) {
+        onFolderPickerOpenChanged(showFolderPicker)
+    }
     var showThemePicker by remember { mutableStateOf(false) }
     var showLanguagePicker by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
@@ -539,7 +544,7 @@ fun MenuAndAudioOutputScreen(
                                         onSelectCrossfadeSeconds(activeCrossfadeSec - 1)
                                     },
                                     enabled = canDecrease,
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier.size(44.dp),
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -575,7 +580,7 @@ fun MenuAndAudioOutputScreen(
                                         onSelectCrossfadeSeconds(activeCrossfadeSec + 1)
                                     },
                                     enabled = canIncrease,
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier.size(44.dp),
                                 ) {
                                     Box(
                                         modifier = Modifier

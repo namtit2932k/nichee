@@ -129,6 +129,11 @@ class NicheeMusicWidgetProvider : AppWidgetProvider() {
                         ACTION_NEXT -> {
                             if (c.mediaItemCount > 0 && c.hasNextMediaItem()) {
                                 c.seekToNextMediaItem()
+                            } else if (c.mediaItemCount == 0) {
+                                c.sendCustomCommand(
+                                    SessionCommand(PlaybackService.COMMAND_WIDGET_RESUME_LAST, Bundle.EMPTY),
+                                    Bundle.EMPTY,
+                                ).await()
                             }
                         }
 
@@ -141,6 +146,11 @@ class NicheeMusicWidgetProvider : AppWidgetProvider() {
                                 } else {
                                     c.seekTo(0L)
                                 }
+                            } else {
+                                c.sendCustomCommand(
+                                    SessionCommand(PlaybackService.COMMAND_WIDGET_RESUME_LAST, Bundle.EMPTY),
+                                    Bundle.EMPTY,
+                                ).await()
                             }
                         }
                     }

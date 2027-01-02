@@ -61,7 +61,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -71,12 +71,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -100,7 +107,7 @@ import com.namnh.nichee.domain.LyricsParser
 import com.namnh.nichee.domain.LyricsSyncTier
 import com.namnh.nichee.playback.PlaybackPositionState
 import com.namnh.nichee.playback.PlaybackUiState
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
@@ -117,7 +124,7 @@ import kotlinx.coroutines.launch
 fun LyricsPanel(
     track: Track,
     playbackState: PlaybackUiState,
-    positionStateFlow: StateFlow<PlaybackPositionState> = MutableStateFlow(playbackState.toPositionState()),
+    positionStateFlow: StateFlow<PlaybackPositionState> = EmptyPositionStateFlow,
     document: LyricsDocument?,
     isLoading: Boolean,
     onDismiss: () -> Unit,
@@ -126,8 +133,8 @@ fun LyricsPanel(
     onRefresh: () -> Unit,
     onManualSearch: suspend (String) -> List<LyricsCandidate>,
     onSelectCandidate: (LyricsCandidate) -> Unit,
-    ambientPrimaryGlow: Color = Color.Transparent,
-    ambientSecondaryGlow: Color = Color.Transparent,
+    ambientPrimaryGlowProvider: () -> Color = { Color.Transparent },
+    ambientSecondaryGlowProvider: () -> Color = { Color.Transparent },
     modifier: Modifier = Modifier,
 ) {
     var showManualDialog by remember { mutableStateOf(false) }
@@ -197,282 +204,178 @@ fun LyricsPanel(
         enableNestedScrollDismiss = true,
         enableLeftEdgeDismiss = true,
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (ambientPrimaryGlow != Color.Transparent) {
-                        Modifier.drawWithCache {
+                .nicheeAmbientBackdrop(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        val primary = ambientPrimaryGlowProvider()
+                        if (primary != Color.Transparent) {
                             val topAlpha = if (isDarkLyricsSurface) 0.74f else 0.62f
                             val midAlpha = if (isDarkLyricsSurface) 0.38f else 0.28f
                             val tailAlpha = if (isDarkLyricsSurface) 0.12f else 0.08f
-                            val secondary = if (ambientSecondaryGlow != Color.Transparent) {
-                                ambientSecondaryGlow
-                            } else {
-                                ambientPrimaryGlow
-                            }
+                            val secondaryRaw = ambientSecondaryGlowProvider()
+                            val secondary = if (secondaryRaw != Color.Transparent) secondaryRaw else primary
                             val backdrop = Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to ambientPrimaryGlow.copy(alpha = topAlpha),
+                                    0.0f to primary.copy(alpha = topAlpha),
                                     0.42f to secondary.copy(alpha = midAlpha),
                                     0.78f to secondary.copy(alpha = tailAlpha),
                                     1.0f to Color.Transparent,
                                 ),
                             )
-                            onDrawBehind { drawRect(brush = backdrop) }
+                            drawRect(brush = backdrop)
                         }
-                    } else {
-                        Modifier.nicheeAmbientBackdrop()
                     },
-                )
-                .safeDrawingPadding(),
-        ) {
-            val isCompactHeight = maxHeight < 500.dp
-            val useSplitLyrics = maxWidth >= 900.dp && maxWidth > maxHeight && !isCompactHeight
-            val isTabletPortrait = maxWidth >= 600.dp && !useSplitLyrics
+            )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding(),
+            ) {
+                val isCompactHeight = maxHeight < 500.dp
+                val useSplitLyrics = maxWidth >= 900.dp && maxWidth > maxHeight && !isCompactHeight
+                val isTabletPortrait = maxWidth >= 600.dp && !useSplitLyrics
 
-            val lyricsStageContent: @Composable (Modifier) -> Unit = { stageModifier ->
-                Box(modifier = stageModifier) {
-                    when {
-                        isLoading -> {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(
-                                        color = activeInk,
-                                        modifier = Modifier.size(34.dp),
-                                    )
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    Text(
-                                        text = stringResource(R.string.lyrics_loading),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = activeInk.copy(alpha = 0.7f),
-                                    )
+                val lyricsStageContent: @Composable (Modifier) -> Unit = { stageModifier ->
+                    Box(modifier = stageModifier) {
+                        when {
+                            isLoading -> {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        CircularProgressIndicator(
+                                            color = activeInk,
+                                            modifier = Modifier.size(34.dp),
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Text(
+                                            text = stringResource(R.string.lyrics_loading),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = activeInk.copy(alpha = 0.7f),
+                                        )
+                                    }
                                 }
                             }
-                        }
 
-                        document == null || document.lines.isEmpty() -> {
-                            EmptyStateMessage(
-                                text = stringResource(R.string.lyrics_not_found),
-                                modifier = Modifier.sheetVerticalDismissDrag(state = sheetState),
-                                action = {
-                                    NicheePillButton(
-                                        onClick = { showManualDialog = true },
-                                        containerColor = activeInk.copy(alpha = 0.14f),
-                                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.lyrics_manual_search),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = activeInk,
+                            document == null || document.lines.isEmpty() -> {
+                                EmptyStateMessage(
+                                    text = stringResource(R.string.lyrics_not_found),
+                                    modifier = Modifier.sheetVerticalDismissDrag(state = sheetState),
+                                    action = {
+                                        NicheePillButton(
+                                            onClick = { showManualDialog = true },
+                                            containerColor = activeInk.copy(alpha = 0.14f),
+                                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.lyrics_manual_search),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = activeInk,
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+
+                            else -> {
+                                val syncedFontSize = if (useSplitLyrics || isTabletPortrait) 27.sp else 25.sp
+                                val syncedLineHeight = if (useSplitLyrics || isTabletPortrait) 37.sp else 34.sp
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        start = 24.dp,
+                                        end = 24.dp,
+                                        top = if (isCompactHeight) 10.dp else 28.dp,
+                                        bottom = if (isCompactHeight) 36.dp else 96.dp,
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 12.dp else 20.dp),
+                                ) {
+                                    itemsIndexed(
+                                        items = document.lines,
+                                        key = { idx, line -> "${idx}_${line.startMs}" },
+                                        contentType = { _, _ -> "lyric_line" },
+                                    ) { index, line ->
+                                        val isSynced = document.tier != LyricsSyncTier.PLAIN
+                                        val isActive = isSynced && index == activeLineIndex
+                                        val isPast = isSynced && activeLineIndex > index
+
+                                        val targetAlpha = when {
+                                            !isSynced -> 0.92f
+                                            isActive -> 1f
+                                            isPast -> 0.46f
+                                            else -> 0.34f
+                                        }
+                                        val animatedAlphaState = animateFloatAsState(
+                                            targetValue = targetAlpha,
+                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                            label = "lyric_line_alpha",
                                         )
-                                    }
-                                },
-                            )
-                        }
 
-                        else -> {
-                            val syncedFontSize = if (useSplitLyrics || isTabletPortrait) 27.sp else 25.sp
-                            val syncedLineHeight = if (useSplitLyrics || isTabletPortrait) 37.sp else 34.sp
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(
-                                    start = 24.dp,
-                                    end = 24.dp,
-                                    top = if (isCompactHeight) 10.dp else 28.dp,
-                                    bottom = if (isCompactHeight) 36.dp else 96.dp,
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 12.dp else 20.dp),
-                            ) {
-                                itemsIndexed(
-                                    items = document.lines,
-                                    key = { idx, line -> "${idx}_${line.startMs}" },
-                                    contentType = { _, _ -> "lyric_line" },
-                                ) { index, line ->
-                                    val isSynced = document.tier != LyricsSyncTier.PLAIN
-                                    val isActive = isSynced && index == activeLineIndex
-                                    val isPast = isSynced && activeLineIndex > index
+                                        val rowModifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .then(
+                                                if (isSynced) {
+                                                    Modifier.clickable { onSeekTo(line.startMs) }
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .padding(vertical = 2.dp)
 
-                                    val targetAlpha = when {
-                                        !isSynced -> 0.92f
-                                        isActive -> 1f
-                                        isPast -> 0.46f
-                                        else -> 0.34f
-                                    }
-                                    val animatedAlphaState = animateFloatAsState(
-                                        targetValue = targetAlpha,
-                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                        label = "lyric_line_alpha",
-                                    )
-
-                                    val rowModifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .then(
-                                            if (isSynced) {
-                                                Modifier.clickable { onSeekTo(line.startMs) }
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .padding(vertical = 2.dp)
-
-                                    if (isActive &&
-                                        document.tier == LyricsSyncTier.WORD_SYNCED &&
-                                        line.words.isNotEmpty()
-                                    ) {
-                                        WordSyncedLyricLine(
-                                            document = document,
-                                            lineIndex = index,
-                                            line = line,
-                                            positionStateFlow = positionStateFlow,
-                                            activeInk = activeInk,
-                                            modifier = rowModifier,
-                                        )
-                                    } else {
-                                        Text(
-                                            text = line.text,
-                                            style = MaterialTheme.typography.headlineMedium.copy(
-                                                fontSize = if (isSynced) syncedFontSize else 22.sp,
-                                                lineHeight = if (isSynced) syncedLineHeight else 32.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            ),
-                                            color = activeInk,
-                                            textAlign = TextAlign.Start,
-                                            modifier = rowModifier.graphicsLayer {
-                                                alpha = animatedAlphaState.value
-                                            },
-                                        )
+                                        if (isActive &&
+                                            document.tier == LyricsSyncTier.WORD_SYNCED &&
+                                            line.words.isNotEmpty()
+                                        ) {
+                                            WordSyncedLyricLine(
+                                                document = document,
+                                                lineIndex = index,
+                                                line = line,
+                                                positionStateFlow = positionStateFlow,
+                                                activeInk = activeInk,
+                                                fontSize = syncedFontSize,
+                                                lineHeight = syncedLineHeight,
+                                                modifier = rowModifier,
+                                            )
+                                        } else {
+                                            Text(
+                                                text = line.text,
+                                                style = MaterialTheme.typography.headlineMedium.copy(
+                                                    fontSize = if (isSynced) syncedFontSize else 22.sp,
+                                                    lineHeight = if (isSynced) syncedLineHeight else 32.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                ),
+                                                color = activeInk,
+                                                textAlign = TextAlign.Start,
+                                                modifier = rowModifier.graphicsLayer {
+                                                    alpha = animatedAlphaState.value
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            if (useSplitLyrics) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .widthIn(max = 1160.dp)
-                        .fillMaxSize(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .sheetVerticalDismissDrag(state = sheetState)
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.player_collapse),
-                                tint = activeInk,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        IconButton(onClick = { showManualDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = stringResource(R.string.lyrics_manual_search),
-                                tint = activeInk.copy(alpha = 0.85f),
-                            )
-                        }
-                        IconButton(onClick = onRefresh) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = stringResource(R.string.lyrics_reload),
-                                tint = activeInk.copy(alpha = 0.72f),
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(40.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .width(360.dp)
-                                .fillMaxHeight()
-                                .sheetVerticalDismissDrag(state = sheetState),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            TrackArtwork(
-                                trackUri = track.contentUri,
-                                cacheKey = track.albumCoverCacheKey(),
-                                contentDescription = track.title,
-                                size = 280.dp,
-                                shape = RoundedCornerShape(20.dp),
-                                iconSize = 84.dp,
-                            )
-                            Spacer(modifier = Modifier.height(20.dp))
-                            Text(
-                                text = track.title,
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = activeInk,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = track.effectiveArtist.ifBlank { stringResource(R.string.unknown_artist) },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = activeInk.copy(alpha = 0.72f),
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(modifier = Modifier.height(20.dp))
-                            LyricsPlaybackBar(
-                                playbackState = playbackState,
-                                positionStateFlow = positionStateFlow,
-                                accentColor = MaterialTheme.colorScheme.primary,
-                                onAccentColor = MaterialTheme.colorScheme.onPrimary,
-                                compact = false,
-                                onTogglePlayPause = onTogglePlayPause,
-                                onSeekTo = onSeekTo,
-                            )
-                        }
-                        lyricsStageContent(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .widthIn(max = 700.dp)
-                        .fillMaxSize(),
-                ) {
-                    // Draggable top header (shares dismiss physics with NowPlayingScreen)
+                if (useSplitLyrics) {
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .sheetVerticalDismissDrag(state = sheetState)
-                            .padding(
-                                horizontal = if (isCompactHeight) 14.dp else 20.dp,
-                                vertical = if (isCompactHeight) 2.dp else 8.dp,
-                            ),
+                            .align(Alignment.TopCenter)
+                            .widthIn(max = 1160.dp)
+                            .fillMaxSize(),
                     ) {
-                        if (!isCompactHeight) {
-                            SheetDragHandle(topPadding = 0.dp, bottomPadding = 8.dp)
-                        }
-
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .sheetVerticalDismissDrag(state = sheetState)
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             IconButton(onClick = onDismiss) {
@@ -483,26 +386,7 @@ fun LyricsPanel(
                                     modifier = Modifier.size(28.dp),
                                 )
                             }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 6.dp),
-                            ) {
-                                Text(
-                                    text = track.title,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = activeInk,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = track.effectiveArtist.ifBlank { stringResource(R.string.unknown_artist) },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = activeInk.copy(alpha = 0.68f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            Spacer(modifier = Modifier.weight(1f))
                             IconButton(onClick = { showManualDialog = true }) {
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
@@ -518,26 +402,157 @@ fun LyricsPanel(
                                 )
                             }
                         }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(40.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .width(360.dp)
+                                    .fillMaxHeight()
+                                    .sheetVerticalDismissDrag(state = sheetState),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                TrackArtwork(
+                                    trackUri = track.contentUri,
+                                    cacheKey = track.albumCoverCacheKey(),
+                                    contentDescription = track.title,
+                                    size = 280.dp,
+                                    shape = RoundedCornerShape(20.dp),
+                                    iconSize = 84.dp,
+                                )
+                                Spacer(modifier = Modifier.height(20.dp))
+                                Text(
+                                    text = track.title,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = activeInk,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = track.effectiveArtist.ifBlank { stringResource(R.string.unknown_artist) },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = activeInk.copy(alpha = 0.72f),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(modifier = Modifier.height(20.dp))
+                                LyricsPlaybackBar(
+                                    playbackState = playbackState,
+                                    positionStateFlow = positionStateFlow,
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    onAccentColor = MaterialTheme.colorScheme.onPrimary,
+                                    compact = false,
+                                    onTogglePlayPause = onTogglePlayPause,
+                                    onSeekTo = onSeekTo,
+                                )
+                            }
+                            lyricsStageContent(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
+                        }
                     }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .widthIn(max = 700.dp)
+                            .fillMaxSize(),
+                    ) {
+                        // Draggable top header (shares dismiss physics with NowPlayingScreen)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .sheetVerticalDismissDrag(state = sheetState)
+                                .padding(
+                                    horizontal = if (isCompactHeight) 14.dp else 20.dp,
+                                    vertical = if (isCompactHeight) 2.dp else 8.dp,
+                                ),
+                        ) {
+                            if (!isCompactHeight) {
+                                SheetDragHandle(topPadding = 0.dp, bottomPadding = 8.dp)
+                            }
 
-                    // Scrollable synced lyrics stage
-                    lyricsStageContent(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(onClick = onDismiss) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = stringResource(R.string.player_collapse),
+                                        tint = activeInk,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 6.dp),
+                                ) {
+                                    Text(
+                                        text = track.title,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = activeInk,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = track.effectiveArtist.ifBlank {
+                                            stringResource(R.string.unknown_artist)
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = activeInk.copy(alpha = 0.68f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(onClick = { showManualDialog = true }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = stringResource(R.string.lyrics_manual_search),
+                                        tint = activeInk.copy(alpha = 0.85f),
+                                    )
+                                }
+                                IconButton(onClick = onRefresh) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = stringResource(R.string.lyrics_reload),
+                                        tint = activeInk.copy(alpha = 0.72f),
+                                    )
+                                }
+                            }
+                        }
 
-                    // Compact bottom playback bar with slim scrubber (also swipe-down dismissible)
-                    LyricsPlaybackBar(
-                        playbackState = playbackState,
-                        positionStateFlow = positionStateFlow,
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        onAccentColor = MaterialTheme.colorScheme.onPrimary,
-                        compact = isCompactHeight,
-                        onTogglePlayPause = onTogglePlayPause,
-                        onSeekTo = onSeekTo,
-                        modifier = Modifier.sheetVerticalDismissDrag(state = sheetState),
-                    )
+                        // Scrollable synced lyrics stage
+                        lyricsStageContent(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        )
+
+                        // Compact bottom playback bar with slim scrubber (also swipe-down dismissible)
+                        LyricsPlaybackBar(
+                            playbackState = playbackState,
+                            positionStateFlow = positionStateFlow,
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            onAccentColor = MaterialTheme.colorScheme.onPrimary,
+                            compact = isCompactHeight,
+                            onTogglePlayPause = onTogglePlayPause,
+                            onSeekTo = onSeekTo,
+                            modifier = Modifier.sheetVerticalDismissDrag(state = sheetState),
+                        )
+                    }
                 }
             }
         }
@@ -566,6 +581,8 @@ private fun WordSyncedLyricLine(
     line: LyricLine,
     positionStateFlow: StateFlow<PlaybackPositionState>,
     activeInk: Color,
+    fontSize: TextUnit,
+    lineHeight: TextUnit,
     modifier: Modifier = Modifier,
 ) {
     val activeWordFlow = remember(document, lineIndex, positionStateFlow) {
@@ -592,12 +609,12 @@ private fun WordSyncedLyricLine(
             }
         }
     }
-    // Identical typography metrics (25sp / 34sp / Bold) to inactive lines prevent vertical layout jump.
+    // Identical typography metrics to inactive lines prevent vertical layout jump on phones & tablets.
     Text(
         text = annotated,
         style = MaterialTheme.typography.headlineMedium.copy(
-            fontSize = 25.sp,
-            lineHeight = 34.sp,
+            fontSize = fontSize,
+            lineHeight = lineHeight,
             fontWeight = FontWeight.Bold,
         ),
         textAlign = TextAlign.Start,
@@ -709,11 +726,32 @@ private fun SlimLyricsProgressBar(
         label = "slim_bar_thumb",
     )
 
+    val seekBarDescription = stringResource(R.string.cd_playback_seekbar)
+
     Column(modifier = modifier) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(26.dp)
+                .semantics {
+                    val curMs = if (isDragging) {
+                        (dragFractionState.floatValue * latestDuration).toLong().coerceIn(0L, latestDuration)
+                    } else {
+                        smoothPosState.doubleValue.toLong().coerceIn(0L, latestDuration)
+                    }
+                    val curFrac = (curMs.toFloat() / latestDuration.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                    val curText = AudioTextFormatter.formatDuration(curMs)
+                    val totalText = AudioTextFormatter.formatDuration(latestDuration)
+                    contentDescription = seekBarDescription
+                    stateDescription = "$curText / $totalText"
+                    progressBarRangeInfo = ProgressBarRangeInfo(curFrac, 0f..1f)
+                    setProgress { targetFrac ->
+                        val targetMs = (targetFrac.coerceIn(0f, 1f) * latestDuration).toLong()
+                        clock.commitSeek(targetMs)
+                        latestOnSeekTo(targetMs)
+                        true
+                    }
+                }
                 .pointerInput(trackId) {
                     detectTapGestures { tapOffset ->
                         if (size.width > 0) {
@@ -850,12 +888,14 @@ private fun ManualLyricsSearchDialog(
     var searching by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<LyricsCandidate>>(emptyList()) }
     var hasSearched by remember { mutableStateOf(false) }
+    var searchJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
 
     fun runSearch() {
         val q = query.trim()
         if (q.isEmpty()) return
-        scope.launch {
+        searchJob?.cancel()
+        searchJob = scope.launch {
             searching = true
             results = onSearch(q)
             hasSearched = true

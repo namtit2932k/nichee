@@ -117,6 +117,10 @@ fun BrowserScreen(
     onAddToQueue: (List<Track>) -> Unit = {},
     onToggleFavorite: (String) -> Unit = {},
     onResolveFolderTracks: (String) -> List<Track> = { emptyList() },
+    onResolveFolderTracksAsync: (
+        String,
+        (List<Track>) -> Unit,
+    ) -> Unit = { path, cb -> cb(onResolveFolderTracks(path)) },
     onShuffleAll: () -> Unit,
     onPlayAll: () -> Unit,
     onToggleSelectMode: () -> Unit,
@@ -142,6 +146,7 @@ fun BrowserScreen(
     onRemovePlaylistTrack: (Long, Long) -> Unit = { _, _ -> },
     onRemoveSelectedPlaylistEntries: () -> Unit = {},
     onResolveSelectedTracks: () -> List<Track> = { emptyList() },
+    onResolveSelectedTracksAsync: ((List<Track>) -> Unit) -> Unit = { cb -> cb(onResolveSelectedTracks()) },
     onImportM3u: (Uri, String) -> Unit = { _, _ -> },
     onDismissM3uImportOutcome: () -> Unit = {},
     onSelectHistoryTab: (HistoryTab) -> Unit = {},
@@ -160,9 +165,12 @@ fun BrowserScreen(
     val headerOffsetCache = remember { LinkedHashMap<String, MutableFloatState>() }
     // Shared horizontal strip state keeps Browse Mode Strip scroll position when tapping Genres / Years.
     val browseModeStripState = remember { LazyListState() }
-    var lastDestinationKey by remember { mutableStateOf(state.destinationKey) }
-    var lastShowBrowseModeBar by remember { mutableStateOf(state.showBrowseModeBar) }
-    var pendingHeaderGlide by remember { mutableStateOf<HeaderHeightGlide?>(null) }
+    val headerTransition = remember {
+        HeaderTransitionTracker(
+            lastDestinationKey = state.destinationKey,
+            lastShowBrowseModeBar = state.showBrowseModeBar,
+        )
+    }
     val latestDestinationKey by rememberUpdatedState(state.destinationKey)
     var folderMenuTarget by remember { mutableStateOf<FolderNode?>(null) }
     var folderRenameTarget by remember { mutableStateOf<FolderNode?>(null) }
@@ -216,36 +224,34 @@ fun BrowserScreen(
         }
     }
 
-    // Freshly opening an album starts cleanly at top with expanded header;
-    // switching between Browse Mode roots glides header height seamlessly from outgoing -> target height.
-    if (lastDestinationKey != state.destinationKey) {
-        val outgoingOffset = headerOffsetCache[lastDestinationKey]?.floatValue ?: 0f
+    // Prepare header glide transition in a plain ref holder (zero Compose State mutations during composition).
+    if (headerTransition.lastDestinationKey != state.destinationKey) {
+        val outgoingOffset = headerOffsetCache[headerTransition.lastDestinationKey]?.floatValue ?: 0f
         val isFreshAlbum = state.screenMode == BrowserScreenMode.ALBUM_DETAIL &&
             state.pendingScrollAnchor.firstVisibleItemIndex == 0 &&
             state.pendingScrollAnchor.firstVisibleItemScrollOffset == 0
         if (isFreshAlbum) {
             listStateCache.remove(state.destinationKey)
             headerOffsetCache.remove(state.destinationKey)
-            pendingHeaderGlide = null
-        } else if (lastShowBrowseModeBar && state.showBrowseModeBar && collapsibleRangePx > 0f) {
+            headerTransition.pendingHeaderGlide = null
+        } else if (headerTransition.lastShowBrowseModeBar && state.showBrowseModeBar && collapsibleRangePx > 0f) {
             val targetState = headerOffsetCache[state.destinationKey]
             val targetOffset = targetState?.floatValue ?: 0f
             if (kotlin.math.abs(outgoingOffset - targetOffset) > 1f) {
-                // Start the entering page at the outgoing header height (0px flash), then glide smoothly.
                 targetState?.floatValue = outgoingOffset
-                pendingHeaderGlide = HeaderHeightGlide(
+                headerTransition.pendingHeaderGlide = HeaderHeightGlide(
                     destinationKey = state.destinationKey,
                     fromOffset = outgoingOffset,
                     toOffset = targetOffset,
                 )
             } else {
-                pendingHeaderGlide = null
+                headerTransition.pendingHeaderGlide = null
             }
         } else {
-            pendingHeaderGlide = null
+            headerTransition.pendingHeaderGlide = null
         }
-        lastDestinationKey = state.destinationKey
-        lastShowBrowseModeBar = state.showBrowseModeBar
+        headerTransition.lastDestinationKey = state.destinationKey
+        headerTransition.lastShowBrowseModeBar = state.showBrowseModeBar
     }
 
     val currentScrollAnchor: () -> ScrollAnchor = remember(listStateCache) {
@@ -291,7 +297,7 @@ fun BrowserScreen(
                 mutableStateOf(pageListState)
             }
             val pageHeaderOffsetState = remember(pageState.destinationKey) {
-                val startOffset = pendingHeaderGlide
+                val startOffset = headerTransition.pendingHeaderGlide
                     ?.takeIf { it.destinationKey == pageState.destinationKey }
                     ?.fromOffset
                     ?: 0f
@@ -303,9 +309,9 @@ fun BrowserScreen(
 
             // Smoothly glide header height when switching between expanded and collapsed Browse Mode roots.
             LaunchedEffect(pageState.destinationKey) {
-                val glide = pendingHeaderGlide
+                val glide = headerTransition.pendingHeaderGlide
                 if (glide != null && glide.destinationKey == pageState.destinationKey) {
-                    pendingHeaderGlide = null
+                    headerTransition.pendingHeaderGlide = null
                     userScrolledHeaderRef.value = false
                     androidx.compose.animation.core.animate(
                         initialValue = glide.fromOffset,
@@ -443,9 +449,10 @@ fun BrowserScreen(
                     onClearSelection = onClearSelection,
                     onOpenSort = { showSortDialog = true },
                     onAddSelectedToPlaylist = {
-                        val picked = onResolveSelectedTracks()
-                        if (picked.isNotEmpty()) {
-                            tracksPendingPlaylistAdd = picked
+                        onResolveSelectedTracksAsync { picked ->
+                            if (picked.isNotEmpty()) {
+                                tracksPendingPlaylistAdd = picked
+                            }
                         }
                     },
                     onRemoveSelectedFromPlaylist = onRemoveSelectedPlaylistEntries,
@@ -546,67 +553,37 @@ fun BrowserScreen(
                             }
                             val allTracksColumns = if (maxWidth >= 1040.dp) 2 else 1
                             val constrainLinearTracks = maxWidth >= 900.dp
-                            val isAlphaSortableMode = sortedPageState.sortMode == LibrarySortMode.DEFAULT ||
-                                sortedPageState.sortMode == LibrarySortMode.NAME_ASC ||
-                                sortedPageState.sortMode == LibrarySortMode.NAME_DESC
+                            // Remap off-Main precomputed A-Z index to current column count in O(27)
+                            // (zero 20k-item title mapping or Unicode Normalizer work on the UI thread).
                             val alphabetIndex = remember(
                                 sortedPageState.destinationKey,
-                                sortedPageState.screenMode,
-                                sortedPageState.sortMode,
-                                sortedPageState.flatTracks,
-                                sortedPageState.albums,
-                                sortedPageState.categoryGroups,
+                                sortedPageState.baseAlphabetIndex,
+                                sortedPageState.flatTracks.size,
+                                sortedPageState.albums.size,
+                                sortedPageState.categoryGroups.size,
                                 allTracksColumns,
                                 albumCardColumns,
                                 useAlbumGridCards,
                                 rowGridColumns,
                             ) {
-                                if (!isAlphaSortableMode) {
+                                val base = sortedPageState.baseAlphabetIndex
+                                if (base.sections.size < 2) {
                                     AlphabetIndex(emptyList())
                                 } else {
-                                    when (sortedPageState.destinationKey) {
-                                        "cat:ALL_TRACKS" -> {
-                                            val rowCount =
-                                                (sortedPageState.flatTracks.size + allTracksColumns - 1) /
-                                                    allTracksColumns
-                                            if (rowCount >= AlphabetIndexBuilder.MIN_ROWS_FOR_FAST_SCROLLER) {
-                                                AlphabetIndexBuilder.build(
-                                                    titles = sortedPageState.flatTracks.map { it.title },
-                                                    columns = allTracksColumns,
+                                    val (itemCount, cols) = when (sortedPageState.destinationKey) {
+                                        "cat:ALL_TRACKS" -> sortedPageState.flatTracks.size to allTracksColumns
+                                        "cat:ALBUMS" ->
+                                            sortedPageState.albums.size to (
+                                                if (useAlbumGridCards) albumCardColumns else 1
                                                 )
-                                            } else {
-                                                AlphabetIndex(emptyList())
-                                            }
-                                        }
-
-                                        "cat:ALBUMS" -> {
-                                            val cols = if (useAlbumGridCards) albumCardColumns else 1
-                                            val rowCount = (sortedPageState.albums.size + cols - 1) / cols
-                                            if (rowCount >= AlphabetIndexBuilder.MIN_ROWS_FOR_FAST_SCROLLER) {
-                                                AlphabetIndexBuilder.build(
-                                                    titles = sortedPageState.albums.map { it.title },
-                                                    columns = cols,
-                                                )
-                                            } else {
-                                                AlphabetIndex(emptyList())
-                                            }
-                                        }
-
-                                        "cat:ARTISTS" -> {
-                                            val rowCount =
-                                                (sortedPageState.categoryGroups.size + rowGridColumns - 1) /
-                                                    rowGridColumns
-                                            if (rowCount >= AlphabetIndexBuilder.MIN_ROWS_FOR_FAST_SCROLLER) {
-                                                AlphabetIndexBuilder.build(
-                                                    titles = sortedPageState.categoryGroups.map { it.title },
-                                                    columns = rowGridColumns,
-                                                )
-                                            } else {
-                                                AlphabetIndex(emptyList())
-                                            }
-                                        }
-
-                                        else -> AlphabetIndex(emptyList())
+                                        "cat:ARTISTS" -> sortedPageState.categoryGroups.size to rowGridColumns
+                                        else -> 0 to 1
+                                    }
+                                    val rowCount = (itemCount + cols - 1) / cols.coerceAtLeast(1)
+                                    if (rowCount >= AlphabetIndexBuilder.MIN_ROWS_FOR_FAST_SCROLLER) {
+                                        base.forColumns(cols)
+                                    } else {
+                                        AlphabetIndex(emptyList())
                                     }
                                 }
                             }
@@ -864,50 +841,66 @@ fun BrowserScreen(
                                             ) { item ->
                                                 val selKey = "pitem:${item.entryId}"
                                                 val track = item.track
-                                                if (track == null) {
-                                                    MissingPlaylistTrackRow(
-                                                        item = item,
-                                                        isSelectionMode = sortedPageState.isSelectionMode,
-                                                        isSelected = selKey in sortedPageState.selectedKeys,
-                                                        onToggleSelect = { onToggleSelectKey(selKey) },
-                                                        onRemove = {
-                                                            if (playlist != null) {
-                                                                onRemovePlaylistTrack(playlist.id, item.entryId)
-                                                            }
+                                                Box(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Box(
+                                                        modifier = if (constrainLinearTracks) {
+                                                            Modifier
+                                                                .widthIn(max = 880.dp)
+                                                                .fillMaxWidth()
+                                                        } else {
+                                                            Modifier.fillMaxWidth()
                                                         },
-                                                    )
-                                                } else {
-                                                    val isCurrent = track.id == activeTrackId
-                                                    TrackRow(
-                                                        track = track,
-                                                        isCurrent = isCurrent,
-                                                        isPlaying = isCurrent && isPlaying,
-                                                        isFavorite =
-                                                        track.stableKey in sortedPageState.favoriteStableKeys,
-                                                        isSelectionMode = sortedPageState.isSelectionMode,
-                                                        isSelected = selKey in sortedPageState.selectedKeys,
-                                                        onClick = {
-                                                            if (sortedPageState.isSelectionMode) {
-                                                                onToggleSelectKey(selKey)
-                                                            } else {
-                                                                val playIdx = playableIndexByEntryId[item.entryId] ?: 0
-                                                                if (playlist != null) {
-                                                                    onPlayPlaylistTracks(
-                                                                        playlist.id,
-                                                                        playableTracks,
-                                                                        playIdx,
-                                                                    )
-                                                                } else {
-                                                                    onPlayTracks(playableTracks, playIdx, false)
-                                                                }
-                                                            }
-                                                        },
-                                                        onLongClick = {
-                                                            if (!sortedPageState.isSelectionMode) {
-                                                                trackMenuTarget = track to item.entryId
-                                                            }
-                                                        },
-                                                    )
+                                                    ) {
+                                                        if (track == null) {
+                                                            MissingPlaylistTrackRow(
+                                                                item = item,
+                                                                isSelectionMode = sortedPageState.isSelectionMode,
+                                                                isSelected = selKey in sortedPageState.selectedKeys,
+                                                                onToggleSelect = { onToggleSelectKey(selKey) },
+                                                                onRemove = {
+                                                                    if (playlist != null) {
+                                                                        onRemovePlaylistTrack(playlist.id, item.entryId)
+                                                                    }
+                                                                },
+                                                            )
+                                                        } else {
+                                                            val isCurrent = track.id == activeTrackId
+                                                            TrackRow(
+                                                                track = track,
+                                                                isCurrent = isCurrent,
+                                                                isPlaying = isCurrent && isPlaying,
+                                                                isFavorite = track.stableKey in
+                                                                    sortedPageState.favoriteStableKeys,
+                                                                isSelectionMode = sortedPageState.isSelectionMode,
+                                                                isSelected = selKey in sortedPageState.selectedKeys,
+                                                                onClick = {
+                                                                    if (sortedPageState.isSelectionMode) {
+                                                                        onToggleSelectKey(selKey)
+                                                                    } else {
+                                                                        val playIdx =
+                                                                            playableIndexByEntryId[item.entryId] ?: 0
+                                                                        if (playlist != null) {
+                                                                            onPlayPlaylistTracks(
+                                                                                playlist.id,
+                                                                                playableTracks,
+                                                                                playIdx,
+                                                                            )
+                                                                        } else {
+                                                                            onPlayTracks(playableTracks, playIdx, false)
+                                                                        }
+                                                                    }
+                                                                },
+                                                                onLongClick = {
+                                                                    if (!sortedPageState.isSelectionMode) {
+                                                                        trackMenuTarget = track to item.entryId
+                                                                    }
+                                                                },
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -1062,35 +1055,38 @@ fun BrowserScreen(
             folder = targetFolderMenu,
             onPlayNextClick = {
                 folderMenuTarget = null
-                val folderTracks = onResolveFolderTracks(targetFolderMenu.path)
-                if (folderTracks.isNotEmpty()) {
-                    onPlayNext(folderTracks)
-                    val msg = if (folderTracks.size == 1) {
-                        resources.getString(R.string.queue_feedback_play_next_single, folderTracks[0].title)
-                    } else {
-                        resources.getString(R.string.queue_feedback_play_next_multiple, folderTracks.size)
+                onResolveFolderTracksAsync(targetFolderMenu.path) { folderTracks ->
+                    if (folderTracks.isNotEmpty()) {
+                        onPlayNext(folderTracks)
+                        val msg = if (folderTracks.size == 1) {
+                            resources.getString(R.string.queue_feedback_play_next_single, folderTracks[0].title)
+                        } else {
+                            resources.getString(R.string.queue_feedback_play_next_multiple, folderTracks.size)
+                        }
+                        showPlaylistFeedback(msg)
                     }
-                    showPlaylistFeedback(msg)
                 }
             },
             onAddToQueueClick = {
                 folderMenuTarget = null
-                val folderTracks = onResolveFolderTracks(targetFolderMenu.path)
-                if (folderTracks.isNotEmpty()) {
-                    onAddToQueue(folderTracks)
-                    val msg = if (folderTracks.size == 1) {
-                        resources.getString(R.string.queue_feedback_added_single, folderTracks[0].title)
-                    } else {
-                        resources.getString(R.string.queue_feedback_added_multiple, folderTracks.size)
+                onResolveFolderTracksAsync(targetFolderMenu.path) { folderTracks ->
+                    if (folderTracks.isNotEmpty()) {
+                        onAddToQueue(folderTracks)
+                        val msg = if (folderTracks.size == 1) {
+                            resources.getString(R.string.queue_feedback_added_single, folderTracks[0].title)
+                        } else {
+                            resources.getString(R.string.queue_feedback_added_multiple, folderTracks.size)
+                        }
+                        showPlaylistFeedback(msg)
                     }
-                    showPlaylistFeedback(msg)
                 }
             },
             onAddToPlaylistClick = {
                 folderMenuTarget = null
-                val folderTracks = onResolveFolderTracks(targetFolderMenu.path)
-                if (folderTracks.isNotEmpty()) {
-                    tracksPendingPlaylistAdd = folderTracks
+                onResolveFolderTracksAsync(targetFolderMenu.path) { folderTracks ->
+                    if (folderTracks.isNotEmpty()) {
+                        tracksPendingPlaylistAdd = folderTracks
+                    }
                 }
             },
             onRenameClick = {
@@ -1753,5 +1749,11 @@ private fun BrowserScreenGroupedPreview() {
         )
     }
 }
+
+private class HeaderTransitionTracker(
+    var lastDestinationKey: String,
+    var lastShowBrowseModeBar: Boolean,
+    var pendingHeaderGlide: HeaderHeightGlide? = null,
+)
 
 private const val MAX_SCROLL_CACHE_ENTRIES = 24

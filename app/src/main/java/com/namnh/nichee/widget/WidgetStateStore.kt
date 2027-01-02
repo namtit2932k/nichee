@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
+import coil3.SingletonImageLoader
 import kotlin.math.max
 import kotlin.math.min
 
@@ -99,12 +100,15 @@ object WidgetArtworkLoader {
         context: Context,
         contentUri: String,
         maxDimensionPx: Int = WidgetArtworkPolicy.MAX_ARTWORK_PX,
+        cacheKey: String? = null,
     ): Bitmap? {
         if (contentUri.isBlank()) return null
+        val effectiveKey = cacheKey?.takeIf { it.isNotBlank() } ?: contentUri
         synchronized(cache) {
-            cache.get(contentUri)?.takeIf { !it.isRecycled }?.let { return it }
+            cache.get(effectiveKey)?.takeIf { !it.isRecycled }?.let { return it }
         }
-        val rawBytes = extractEmbeddedArtBytes(context, contentUri)
+        val rawBytes = readFromCoilDiskCache(context, effectiveKey)
+            ?: extractEmbeddedArtBytes(context, contentUri)
         val decoded = if (rawBytes != null) {
             decodeDownsampledSquare(rawBytes, maxDimensionPx)
         } else {
@@ -115,10 +119,17 @@ object WidgetArtworkLoader {
             decoded.recycle()
         }
         synchronized(cache) {
-            cache.put(contentUri, rounded)
+            cache.put(effectiveKey, rounded)
         }
         return rounded
     }
+
+    private fun readFromCoilDiskCache(context: Context, effectiveKey: String): ByteArray? = runCatching {
+        val diskCache = SingletonImageLoader.get(context.applicationContext).diskCache ?: return null
+        diskCache.openSnapshot("embedded_art:$effectiveKey")?.use { snapshot ->
+            diskCache.fileSystem.read(snapshot.data) { readByteArray() }
+        }
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     private fun extractEmbeddedArtBytes(context: Context, contentUri: String): ByteArray? {
         val retriever = MediaMetadataRetriever()

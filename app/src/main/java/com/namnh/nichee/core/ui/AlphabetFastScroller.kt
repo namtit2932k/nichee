@@ -41,9 +41,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.namnh.nichee.R
 import com.namnh.nichee.domain.AlphabetIndex
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -146,10 +151,18 @@ fun AlphabetFastScroller(index: AlphabetIndex, listState: LazyListState, modifie
         }
 
         // Right-edge touch rail (pointer maps smoothly across ALL sections even when labels are subsampled)
+        val scrollerDescription = stringResource(R.string.cd_alphabet_fast_scroller)
+        val activeLetterLabel = sections.getOrNull(highlightedIndex)?.letter?.toString().orEmpty()
         Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .width(26.dp)
+                .semantics {
+                    contentDescription = scrollerDescription
+                    if (activeLetterLabel.isNotEmpty()) {
+                        stateDescription = activeLetterLabel
+                    }
+                }
                 .pointerInput(sections.size) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)

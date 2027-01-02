@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -180,6 +181,16 @@ fun BrowserHeader(
     } else {
         bgColor.copy(alpha = 0.52f)
     }
+    val headerScrimBrush = remember(topScrimColor, bgColor) {
+        Brush.verticalGradient(
+            colors = listOf(
+                topScrimColor,
+                bgColor.copy(alpha = 0.64f),
+                bgColor.copy(alpha = 0.88f),
+                bgColor,
+            ),
+        )
+    }
 
     Box(
         modifier = modifier
@@ -215,16 +226,7 @@ fun BrowserHeader(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                topScrimColor,
-                                bgColor.copy(alpha = 0.64f),
-                                bgColor.copy(alpha = 0.88f),
-                                bgColor,
-                            ),
-                        ),
-                    ),
+                    .background(headerScrimBrush),
             )
         }
 

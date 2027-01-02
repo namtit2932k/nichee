@@ -7,6 +7,7 @@ data class FolderNode(
     val albumCount: Int,
     val totalDurationMs: Long,
     val coverTrackUri: String?,
+    val coverCacheKey: String? = null,
 )
 
 data class FolderTreeContent(val folderPath: String, val subfolders: List<FolderNode>, val directTracks: List<Track>) {

@@ -9,6 +9,20 @@ data class AlphabetIndex(val sections: List<AlphabetSection>) {
         get() = sections.isNotEmpty()
 
     /**
+     * Remaps a 1-column item-index [AlphabetIndex] to a multi-column grid in O(S) (<= 27 steps)
+     * without re-scanning or re-normalizing the source list on the UI thread.
+     */
+    fun forColumns(columns: Int): AlphabetIndex {
+        val safeCols = columns.coerceAtLeast(1)
+        if (safeCols == 1 || sections.isEmpty()) return this
+        return AlphabetIndex(
+            sections.map { section ->
+                AlphabetSection(letter = section.letter, rowIndex = section.rowIndex / safeCols)
+            },
+        )
+    }
+
+    /**
      * Resolves the active section letter for [visibleRowIndex] in O(log S) time.
      */
     fun letterForRow(visibleRowIndex: Int): Char? {
@@ -56,13 +70,18 @@ object AlphabetIndexBuilder {
     /**
      * Builds an [AlphabetIndex] preserving display order (works for both A-Z and Z-A sorting).
      */
-    fun build(titles: List<String>, columns: Int = 1): AlphabetIndex {
-        if (titles.isEmpty()) return AlphabetIndex(emptyList())
+    fun build(titles: List<String>, columns: Int = 1): AlphabetIndex = build(titles, columns) { it }
+
+    /**
+     * Zero-allocation generic overload avoiding intermediate `items.map { it.title }` lists on 20k tracks.
+     */
+    inline fun <T> build(items: List<T>, columns: Int = 1, titleOf: (T) -> String): AlphabetIndex {
+        if (items.isEmpty()) return AlphabetIndex(emptyList())
         val safeCols = columns.coerceAtLeast(1)
         val seen = HashSet<Char>(32)
         val sections = ArrayList<AlphabetSection>(27)
-        for (i in titles.indices) {
-            val bucket = bucketChar(titles[i])
+        for (i in items.indices) {
+            val bucket = bucketChar(titleOf(items[i]))
             if (seen.add(bucket)) {
                 sections.add(AlphabetSection(letter = bucket, rowIndex = i / safeCols))
             }
