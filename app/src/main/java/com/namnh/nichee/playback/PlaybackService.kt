@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -26,6 +27,7 @@ import com.namnh.nichee.data.library.LastPlaybackSnapshot
 import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.domain.AutoLibrarySnapshot
 import com.namnh.nichee.domain.AutoTreeLabels
+import com.namnh.nichee.domain.DiagnosticsLogBuffer
 import com.namnh.nichee.domain.SleepTimerEngine
 import com.namnh.nichee.domain.SleepTimerMode
 import com.namnh.nichee.widget.NicheeMusicWidgetProvider
@@ -470,6 +472,7 @@ class PlaybackService : MediaLibraryService() {
                     "Integer PCM ExoPlayer creation failed; keeping float output and downgrading USB mixer",
                     primaryError,
                 )
+                DiagnosticsLogBuffer.record("PLAYER_INTEGER_FALLBACK", "err=${primaryError.javaClass.simpleName}")
                 refreshAudioOutputAndAlignSink()
             }
         }
@@ -560,6 +563,11 @@ class PlaybackService : MediaLibraryService() {
                     sleepTimerBridge.onPlaybackEnded()
                 }
             }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            DiagnosticsLogBuffer.record("PLAYBACK_ERROR", "code=${error.errorCodeName}")
+            crossfadeBridge.cancelActiveCrossfade()
         }
     }
 

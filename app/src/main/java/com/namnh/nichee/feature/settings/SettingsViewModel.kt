@@ -7,6 +7,7 @@ import com.namnh.nichee.core.model.ScanProgress
 import com.namnh.nichee.core.ui.EmbeddedCoverArtFetcher
 import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.BackupRestoreRepository
+import com.namnh.nichee.data.library.DiagnosticsExportRepository
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.library.PlayHistoryRepository
@@ -35,6 +36,11 @@ sealed interface BackupUiFeedback {
     data class Failure(val isExport: Boolean, val reason: String) : BackupUiFeedback
 }
 
+sealed interface DiagnosticsExportFeedback {
+    data class Success(val byteCount: Int) : DiagnosticsExportFeedback
+    data class Failure(val reason: String) : DiagnosticsExportFeedback
+}
+
 data class SettingsUiState(
     val rootFolder: String = LibraryPreferences.DEFAULT_ROOT_FOLDER,
     val availableRootFolders: List<String> = listOf("", LibraryPreferences.DEFAULT_ROOT_FOLDER),
@@ -56,6 +62,7 @@ data class SettingsUiState(
     val listeningStats: ListeningStatsSummary = ListeningStatsSummary(),
     val backupBusy: Boolean = false,
     val backupFeedback: BackupUiFeedback? = null,
+    val diagnosticsFeedback: DiagnosticsExportFeedback? = null,
 )
 
 class SettingsViewModel(
@@ -63,6 +70,7 @@ class SettingsViewModel(
     private val libraryPreferences: LibraryPreferences,
     private val playHistoryRepository: PlayHistoryRepository? = null,
     private val backupRestoreRepository: BackupRestoreRepository? = null,
+    private val diagnosticsExportRepository: DiagnosticsExportRepository? = null,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
@@ -70,6 +78,7 @@ class SettingsViewModel(
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
     private val previewRootFolderFlow = MutableStateFlow<String?>(null)
     private val backupStateFlow = MutableStateFlow<Pair<Boolean, BackupUiFeedback?>>(false to null)
+    private val diagnosticsFeedbackFlow = MutableStateFlow<DiagnosticsExportFeedback?>(null)
     private val folderToggleMutex = Mutex()
 
     init {
@@ -103,6 +112,7 @@ class SettingsViewModel(
                 libraryPreferences.crossfadeSeconds,
                 playHistoryRepository?.summaryFlow ?: flowOf(ListeningStatsSummary()),
                 backupStateFlow,
+                diagnosticsFeedbackFlow,
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 val backupPair = values[5] as Pair<Boolean, BackupUiFeedback?>
@@ -114,6 +124,7 @@ class SettingsViewModel(
                     listeningStats = values[4] as ListeningStatsSummary,
                     backupBusy = backupPair.first,
                     backupFeedback = backupPair.second,
+                    diagnosticsFeedback = values[6] as DiagnosticsExportFeedback?,
                 )
             }
 
@@ -140,6 +151,7 @@ class SettingsViewModel(
                     listeningStats = misc.listeningStats,
                     backupBusy = misc.backupBusy,
                     backupFeedback = misc.backupFeedback,
+                    diagnosticsFeedback = misc.diagnosticsFeedback,
                     folderNodes = folderFilter.first,
                     previewRootDirectTrackCount = folderFilter.second,
                     excludedFolders = folderFilter.third,
@@ -182,6 +194,7 @@ class SettingsViewModel(
                     listeningStats = uiPrefs.listeningStats,
                     backupBusy = uiPrefs.backupBusy,
                     backupFeedback = uiPrefs.backupFeedback,
+                    diagnosticsFeedback = uiPrefs.diagnosticsFeedback,
                 )
             }
                 .flowOn(defaultDispatcher)
@@ -277,6 +290,21 @@ class SettingsViewModel(
         backupStateFlow.value = backupStateFlow.value.first to null
     }
 
+    fun exportDiagnostics(uri: Uri) {
+        val repo = diagnosticsExportRepository ?: return
+        viewModelScope.launch {
+            val result = repo.exportToUri(uri)
+            diagnosticsFeedbackFlow.value = result.fold(
+                onSuccess = { DiagnosticsExportFeedback.Success(it) },
+                onFailure = { DiagnosticsExportFeedback.Failure(it.message.orEmpty()) },
+            )
+        }
+    }
+
+    fun dismissDiagnosticsFeedback() {
+        diagnosticsFeedbackFlow.value = null
+    }
+
     fun setPreviewRootFolder(folder: String?) {
         previewRootFolderFlow.value = folder
     }
@@ -299,6 +327,7 @@ class SettingsViewModel(
         val listeningStats: ListeningStatsSummary,
         val backupBusy: Boolean,
         val backupFeedback: BackupUiFeedback?,
+        val diagnosticsFeedback: DiagnosticsExportFeedback?,
     )
 
     private data class UiPrefsBundle(
@@ -313,6 +342,7 @@ class SettingsViewModel(
         val listeningStats: ListeningStatsSummary,
         val backupBusy: Boolean,
         val backupFeedback: BackupUiFeedback?,
+        val diagnosticsFeedback: DiagnosticsExportFeedback?,
         val folderNodes: List<FolderFilterNode>,
         val previewRootDirectTrackCount: Int,
         val excludedFolders: Set<String>,

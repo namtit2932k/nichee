@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
@@ -118,6 +119,7 @@ import com.namnh.nichee.data.library.AppThemeMode
 import com.namnh.nichee.data.library.ReplayGainMode
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.CrossfadeEngine
+import com.namnh.nichee.domain.DiagnosticsReportBuilder
 import com.namnh.nichee.domain.FolderExclusionHelper
 import com.namnh.nichee.domain.FolderFilterNode
 import com.namnh.nichee.domain.FolderSelectionState
@@ -167,6 +169,8 @@ fun MenuAndAudioOutputScreen(
     onExportBackup: (Uri) -> Unit = {},
     onImportBackup: (Uri) -> Unit = {},
     onDismissBackupFeedback: () -> Unit = {},
+    onExportDiagnostics: (Uri) -> Unit = {},
+    onDismissDiagnosticsFeedback: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val outputInfo = playbackState.audioOutputInfo
@@ -193,6 +197,13 @@ fun MenuAndAudioOutputScreen(
         if (uri != null) {
             showBackupSheet = false
             pendingRestoreUri = uri
+        }
+    }
+    val exportDiagnosticsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) {
+            onExportDiagnostics(uri)
         }
     }
     val themeLabelRes = when (settingsState.themeMode) {
@@ -779,6 +790,13 @@ fun MenuAndAudioOutputScreen(
                     summary = stringResource(R.string.backup_row_subtitle),
                     onClick = { showBackupSheet = true },
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                SettingsPickerRow(
+                    icon = Icons.Rounded.Description,
+                    title = stringResource(R.string.diagnostics_export_title),
+                    summary = stringResource(R.string.diagnostics_export_subtitle),
+                    onClick = { exportDiagnosticsLauncher.launch(DiagnosticsReportBuilder.defaultFileName()) },
+                )
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant,
                     modifier = Modifier.padding(vertical = 10.dp),
@@ -938,6 +956,37 @@ fun MenuAndAudioOutputScreen(
             onDismiss = onDismissBackupFeedback,
         )
     }
+
+    val diagnosticsFeedback = settingsState.diagnosticsFeedback
+    if (diagnosticsFeedback != null) {
+        DiagnosticsFeedbackDialog(
+            feedback = diagnosticsFeedback,
+            onDismiss = onDismissDiagnosticsFeedback,
+        )
+    }
+}
+
+@Composable
+private fun DiagnosticsFeedbackDialog(feedback: DiagnosticsExportFeedback, onDismiss: () -> Unit) {
+    val (title, body) = when (feedback) {
+        is DiagnosticsExportFeedback.Success ->
+            stringResource(R.string.diagnostics_export_success_title) to
+                stringResource(R.string.diagnostics_export_success_body)
+
+        is DiagnosticsExportFeedback.Failure ->
+            stringResource(R.string.diagnostics_export_failed_title) to
+                feedback.reason.ifBlank { stringResource(R.string.backup_generic_error) }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = title) },
+        text = { Text(text = body) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_close))
+            }
+        },
+    )
 }
 
 @Composable

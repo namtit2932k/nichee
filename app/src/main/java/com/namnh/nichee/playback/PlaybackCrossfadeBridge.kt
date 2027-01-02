@@ -2,6 +2,7 @@ package com.namnh.nichee.playback
 
 import android.util.Log
 import com.namnh.nichee.domain.CrossfadeEngine
+import com.namnh.nichee.domain.DiagnosticsLogBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -175,6 +176,7 @@ internal class PlaybackCrossfadeBridge(
             throw e
         } catch (e: Exception) {
             logWarn("Failed to pre-roll incoming crossfade deck", e)
+            DiagnosticsLogBuffer.record("CROSSFADE_PREPARE", "err=${e.javaClass.simpleName}")
             null
         } ?: return
 
@@ -219,6 +221,7 @@ internal class PlaybackCrossfadeBridge(
             throw e
         } catch (e: Exception) {
             logWarn("Failed to promote incoming crossfade deck", e)
+            DiagnosticsLogBuffer.record("CROSSFADE_PROMOTE", "err=${e.javaClass.simpleName}")
             isCrossfadeTransitionInProgress = false
             incomingDeck.release()
             incomingFadeMultiplier = 1f

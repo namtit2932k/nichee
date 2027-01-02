@@ -321,6 +321,13 @@
     <string name="cd_decrease_crossfade">Giảm thời lượng chuyển bài</string>
     <string name="cd_increase_crossfade">Tăng thời lượng chuyển bài</string>
 
+    <!-- Local Diagnostics Export -->
+    <string name="diagnostics_export_title">Xuất báo cáo chẩn đoán</string>
+    <string name="diagnostics_export_subtitle">Lưu trạng thái âm thanh, EQ &amp; lỗi cục bộ (.txt) — không chứa thông tin thiết bị</string>
+    <string name="diagnostics_export_success_title">Đã lưu báo cáo chẩn đoán</string>
+    <string name="diagnostics_export_success_body">Báo cáo offline đã được lưu an toàn, không chứa model máy, số serial hay tên tệp cá nhân.</string>
+    <string name="diagnostics_export_failed_title">Không thể xuất báo cáo</string>
+
     <!-- Android Auto -->
     <string name="auto_tab_recent">Gần đây</string>
 

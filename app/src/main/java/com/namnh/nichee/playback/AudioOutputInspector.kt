@@ -9,6 +9,7 @@ import android.media.AudioMixerAttributes
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
+import com.namnh.nichee.domain.DiagnosticsLogBuffer
 
 enum class AudioRouteType {
     USB_DAC,
@@ -291,6 +292,7 @@ class AudioOutputInspector(context: Context) {
             )
         } catch (e: Exception) {
             Log.w(TAG, "USB mixer attributes inspection failed", e)
+            DiagnosticsLogBuffer.record("USB_MIXER", "err=${e.javaClass.simpleName}")
             UsbMixerResult(
                 supportedFormats = emptyList(),
                 hasBitPerfectOption = false,

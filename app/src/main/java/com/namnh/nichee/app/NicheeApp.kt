@@ -205,6 +205,7 @@ private fun NicheeMainContent(
                     libraryPreferences = container.libraryPreferences,
                     playHistoryRepository = container.playHistoryRepository,
                     backupRestoreRepository = container.backupRestoreRepository,
+                    diagnosticsExportRepository = container.diagnosticsExportRepository,
                     defaultDispatcher = container.defaultDispatcher,
                 )
             }
@@ -712,6 +713,8 @@ private fun MenuTabHost(
         onExportBackup = settingsViewModel::exportBackup,
         onImportBackup = settingsViewModel::importBackup,
         onDismissBackupFeedback = settingsViewModel::dismissBackupFeedback,
+        onExportDiagnostics = settingsViewModel::exportDiagnostics,
+        onDismissDiagnosticsFeedback = settingsViewModel::dismissDiagnosticsFeedback,
     )
 }
 

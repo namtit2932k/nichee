@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import androidx.media3.inspector.MetadataRetriever
+import com.namnh.nichee.domain.DiagnosticsLogBuffer
 import java.io.BufferedInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.guava.await
@@ -32,7 +33,7 @@ class AudioMetadataReader(private val context: Context) {
             mimeType?.contains("flac", ignoreCase = true) == true
 
         val flacMeta = if (isFlac) {
-            readFlacHeader(contentUri, fileSizeBytes)
+            readFlacHeader(contentUri, fileName, fileSizeBytes)
         } else {
             null
         }
@@ -41,7 +42,7 @@ class AudioMetadataReader(private val context: Context) {
             return flacMeta
         }
 
-        val media3Meta = readWithMedia3(contentUri)
+        val media3Meta = readWithMedia3(contentUri, fileName)
         if (flacMeta == null) return media3Meta ?: AudioTechnicalMetadata()
         if (media3Meta == null) return flacMeta
 
@@ -67,17 +68,18 @@ class AudioMetadataReader(private val context: Context) {
         )
     }
 
-    private fun readFlacHeader(contentUri: Uri, fileSizeBytes: Long): AudioTechnicalMetadata? = try {
+    private fun readFlacHeader(contentUri: Uri, fileName: String, fileSizeBytes: Long): AudioTechnicalMetadata? = try {
         context.contentResolver.openInputStream(contentUri)?.use { raw ->
             FlacHeaderParser.parse(BufferedInputStream(raw, 8192), fileSizeBytes, readLyrics = false)
         }
     } catch (e: Exception) {
         Log.w(TAG, "Failed to parse FLAC header for $contentUri", e)
+        DiagnosticsLogBuffer.record("METADATA_FLAC", "ext=${safeExt(fileName)} err=${e.javaClass.simpleName}")
         null
     }
 
     @OptIn(UnstableApi::class)
-    private suspend fun readWithMedia3(contentUri: Uri): AudioTechnicalMetadata? = try {
+    private suspend fun readWithMedia3(contentUri: Uri, fileName: String): AudioTechnicalMetadata? = try {
         val mediaItem = MediaItem.fromUri(contentUri)
         MetadataRetriever.Builder(context, mediaItem).build().use { retriever ->
             val trackGroups = retriever.retrieveTrackGroups().await()
@@ -121,7 +123,13 @@ class AudioMetadataReader(private val context: Context) {
         throw e
     } catch (e: Exception) {
         Log.w(TAG, "Media3 MetadataRetriever failed for $contentUri", e)
+        DiagnosticsLogBuffer.record("METADATA_MEDIA3", "ext=${safeExt(fileName)} err=${e.javaClass.simpleName}")
         null
+    }
+
+    private fun safeExt(fileName: String): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase().take(8)
+        return if (ext.isNotEmpty() && ext.all { it.isLetterOrDigit() }) ".$ext" else "unknown"
     }
 
     @OptIn(UnstableApi::class)

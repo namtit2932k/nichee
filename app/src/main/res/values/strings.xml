@@ -321,6 +321,13 @@
     <string name="cd_decrease_crossfade">Decrease crossfade duration</string>
     <string name="cd_increase_crossfade">Increase crossfade duration</string>
 
+    <!-- Local Diagnostics Export -->
+    <string name="diagnostics_export_title">Export diagnostics</string>
+    <string name="diagnostics_export_subtitle">Save offline audio, EQ &amp; error report (.txt) — no personal or device info</string>
+    <string name="diagnostics_export_success_title">Diagnostics saved</string>
+    <string name="diagnostics_export_success_body">Your offline report was saved without any device model, serial, or personal filenames.</string>
+    <string name="diagnostics_export_failed_title">Export failed</string>
+
     <!-- Android Auto -->
     <string name="auto_tab_recent">Recent</string>
 
