@@ -214,6 +214,7 @@ class PlaybackService : MediaLibraryService() {
     private fun autoTreeLabels(): AutoTreeLabels = AutoTreeLabels(
         rootTitle = getString(R.string.app_name),
         recent = getString(R.string.auto_tab_recent),
+        favorites = getString(R.string.browse_mode_favorites),
         folders = getString(R.string.browse_mode_folders),
         albums = getString(R.string.browse_mode_albums),
         playlists = getString(R.string.browse_mode_playlists),
@@ -230,6 +231,7 @@ class PlaybackService : MediaLibraryService() {
             val overriddenIds = container.libraryRepository.overriddenTrackIdsFlow.first()
             val playlists = container.playlistRepository.playlistsFlow.first()
             val history = container.playHistoryRepository.entriesFlow.first()
+            val favorites = container.favoritesRepository.entriesFlow.first()
             AutoLibrarySnapshot(
                 tracks = tracks,
                 rootFolder = rootFolder,
@@ -237,6 +239,7 @@ class PlaybackService : MediaLibraryService() {
                 overriddenTrackIds = overriddenIds,
                 playlists = playlists,
                 playHistory = history,
+                favorites = favorites,
             )
         }
     }

@@ -1,6 +1,7 @@
 package com.namnh.nichee.domain
 
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.data.db.FavoriteTrackEntity
 import com.namnh.nichee.data.db.PlayHistoryEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,15 +62,21 @@ class AndroidAutoLibraryTreeTest {
             folderAliases = mapOf("Music/Classic" to "Classic Rock"),
             playlists = listOf(playlist),
             playHistory = history,
+            favorites = listOf(
+                FavoriteTrackEntity(t1.stableKey, addedAtMs = 1_000L),
+                FavoriteTrackEntity("music/deleted.flac", addedAtMs = 2_000L),
+                FavoriteTrackEntity(t3.stableKey, addedAtMs = 3_000L),
+            ),
         )
     }
 
     @Test
-    fun `root exposes 4 browsable Android Auto tabs`() {
+    fun `root exposes 5 browsable Android Auto tabs including Favorites`() {
         val children = AndroidAutoLibraryTree.getChildren(AndroidAutoLibraryTree.ROOT_ID, sampleSnapshot())
         assertEquals(
             listOf(
                 AndroidAutoLibraryTree.RECENT_ID,
+                AndroidAutoLibraryTree.FAVORITES_ID,
                 AndroidAutoLibraryTree.FOLDERS_ID,
                 AndroidAutoLibraryTree.ALBUMS_ID,
                 AndroidAutoLibraryTree.PLAYLISTS_ID,
@@ -77,6 +84,19 @@ class AndroidAutoLibraryTreeTest {
             children.map { it.mediaId },
         )
         assertTrue(children.all { it.isBrowsable && !it.isPlayable })
+    }
+
+    @Test
+    fun `favorites tab orders newest first skips missing keys and expands full queue`() {
+        val snapshot = sampleSnapshot()
+        val favNodes = AndroidAutoLibraryTree.getChildren(AndroidAutoLibraryTree.FAVORITES_ID, snapshot)
+        assertEquals(listOf(3L, 1L), favNodes.mapNotNull { it.track?.id })
+        assertTrue(favNodes.all { it.isPlayable && !it.isBrowsable })
+
+        val queue = AndroidAutoLibraryTree.resolveQueue(favNodes[1].mediaId, snapshot)
+        assertNotNull(queue)
+        assertEquals(listOf(3L, 1L), queue!!.tracks.map { it.id })
+        assertEquals(1, queue.startIndex)
     }
 
     @Test
@@ -146,10 +166,11 @@ class AndroidAutoLibraryTreeTest {
         val all = AndroidAutoLibraryTree.getChildren(AndroidAutoLibraryTree.ROOT_ID, snapshot)
         assertEquals(2, AndroidAutoLibraryTree.paginate(all, page = 0, pageSize = 2).size)
         assertEquals(2, AndroidAutoLibraryTree.paginate(all, page = 1, pageSize = 2).size)
-        assertTrue(AndroidAutoLibraryTree.paginate(all, page = 2, pageSize = 2).isEmpty())
+        assertEquals(1, AndroidAutoLibraryTree.paginate(all, page = 2, pageSize = 2).size)
+        assertTrue(AndroidAutoLibraryTree.paginate(all, page = 3, pageSize = 2).isEmpty())
         assertTrue(AndroidAutoLibraryTree.paginate(all, page = -1, pageSize = 2).isEmpty())
         assertTrue(AndroidAutoLibraryTree.paginate(all, page = 0, pageSize = 0).isEmpty())
-        assertEquals(4, AndroidAutoLibraryTree.paginate(all, page = 0, pageSize = Int.MAX_VALUE).size)
+        assertEquals(5, AndroidAutoLibraryTree.paginate(all, page = 0, pageSize = Int.MAX_VALUE).size)
     }
 
     @Test

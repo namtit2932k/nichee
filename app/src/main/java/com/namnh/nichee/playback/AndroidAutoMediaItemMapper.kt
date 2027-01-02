@@ -28,6 +28,7 @@ object AndroidAutoMediaItemMapper {
     fun toLibraryMediaItem(node: AutoBrowseNode): MediaItem {
         val mediaType = when (node.kind) {
             AutoNodeKind.ROOT_RECENT -> MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
+            AutoNodeKind.ROOT_FAVORITES -> MediaMetadata.MEDIA_TYPE_PLAYLIST
             AutoNodeKind.ROOT_FOLDERS -> MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
             AutoNodeKind.ROOT_ALBUMS -> MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS
             AutoNodeKind.ROOT_PLAYLISTS -> MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS

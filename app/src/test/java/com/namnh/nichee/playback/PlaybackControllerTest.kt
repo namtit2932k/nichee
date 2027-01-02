@@ -202,6 +202,48 @@ class PlaybackControllerTest {
         assertTrue(controller.state.value.isConnected)
     }
 
+    @Test
+    fun `enqueuePlayNext inserts right after current track without interrupting playback`() {
+        val fake = FakePlaybackTransport()
+        val controller = newController { fake }
+
+        controller.playQueue(
+            tracks = listOf(fakeTrack(1L), fakeTrack(2L), fakeTrack(3L)),
+            startIndex = 0,
+            shuffle = false,
+        )
+        assertEquals(listOf("1", "2", "3"), fake.items.map { it.mediaId })
+        assertEquals(0, fake.currentMediaItemIndex)
+
+        controller.enqueuePlayNext(listOf(fakeTrack(90L), fakeTrack(91L)))
+
+        assertEquals(1, fake.setMediaItemsCallCount)
+        assertEquals(listOf("1", "90", "91", "2", "3"), fake.items.map { it.mediaId })
+        assertEquals(0, fake.currentMediaItemIndex)
+
+        controller.skipNext()
+        assertEquals(1, fake.currentMediaItemIndex)
+        assertEquals("90", fake.currentMediaItem?.mediaId)
+    }
+
+    @Test
+    fun `enqueueAtEnd appends to tail and starts playback immediately when queue is empty`() {
+        val fake = FakePlaybackTransport()
+        val controller = newController { fake }
+
+        // Empty queue -> starts playback right away
+        controller.enqueueAtEnd(listOf(fakeTrack(10L), fakeTrack(11L)))
+        assertEquals(listOf("10", "11"), fake.items.map { it.mediaId })
+        assertEquals(0, fake.currentMediaItemIndex)
+        assertTrue(fake.isPlaying)
+
+        // Non-empty queue -> appends at tail without restarting current song
+        controller.enqueueAtEnd(listOf(fakeTrack(20L)))
+        assertEquals(1, fake.setMediaItemsCallCount)
+        assertEquals(listOf("10", "11", "20"), fake.items.map { it.mediaId })
+        assertEquals(0, fake.currentMediaItemIndex)
+    }
+
     private fun newController(connector: suspend () -> PlaybackTransport): PlaybackController = PlaybackController(
         transportConnector = connector,
         mainDispatcher = Dispatchers.Unconfined,
@@ -268,6 +310,10 @@ class PlaybackControllerTest {
 
         override fun addMediaItems(mediaItems: List<MediaItem>) {
             items.addAll(mediaItems)
+        }
+
+        override fun addMediaItems(index: Int, mediaItems: List<MediaItem>) {
+            items.addAll(index.coerceIn(0, items.size), mediaItems)
         }
 
         override fun prepare() {

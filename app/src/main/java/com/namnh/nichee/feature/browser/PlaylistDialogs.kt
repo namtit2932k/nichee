@@ -22,13 +22,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddToQueue
 import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.QueuePlayNext
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -323,6 +327,8 @@ internal fun CreateOrRenamePlaylistDialog(
 @Composable
 internal fun PlaylistActionsDialog(
     playlist: PlaylistSummary,
+    onPlayNextClick: (() -> Unit)? = null,
+    onAddToQueueClick: (() -> Unit)? = null,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onDismiss: () -> Unit,
@@ -332,6 +338,20 @@ internal fun PlaylistActionsDialog(
         title = { Text(text = playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onPlayNextClick != null) {
+                    ActionDialogRow(
+                        icon = Icons.Rounded.QueuePlayNext,
+                        label = stringResource(R.string.queue_action_play_next),
+                        onClick = onPlayNextClick,
+                    )
+                }
+                if (onAddToQueueClick != null) {
+                    ActionDialogRow(
+                        icon = Icons.Rounded.AddToQueue,
+                        label = stringResource(R.string.queue_action_add_to_queue),
+                        onClick = onAddToQueueClick,
+                    )
+                }
                 ActionDialogRow(
                     icon = Icons.Rounded.DriveFileRenameOutline,
                     label = stringResource(R.string.playlist_action_rename),
@@ -356,7 +376,11 @@ internal fun PlaylistActionsDialog(
 @Composable
 internal fun TrackActionsDialog(
     track: Track,
+    isFavorite: Boolean = false,
     showRemoveFromPlaylist: Boolean = false,
+    onPlayNext: () -> Unit = {},
+    onAddToQueue: () -> Unit = {},
+    onToggleFavorite: () -> Unit = {},
     onAddToPlaylist: () -> Unit,
     onEditInfo: () -> Unit,
     onRemoveFromPlaylist: (() -> Unit)? = null,
@@ -367,6 +391,26 @@ internal fun TrackActionsDialog(
         title = { Text(text = track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ActionDialogRow(
+                    icon = Icons.Rounded.QueuePlayNext,
+                    label = stringResource(R.string.queue_action_play_next),
+                    onClick = onPlayNext,
+                )
+                ActionDialogRow(
+                    icon = Icons.Rounded.AddToQueue,
+                    label = stringResource(R.string.queue_action_add_to_queue),
+                    onClick = onAddToQueue,
+                )
+                ActionDialogRow(
+                    icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    label = stringResource(if (isFavorite) R.string.favorite_remove else R.string.favorite_add),
+                    iconTint = if (isFavorite) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onBackground
+                    },
+                    onClick = onToggleFavorite,
+                )
                 ActionDialogRow(
                     icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                     label = stringResource(R.string.playlist_add_action),
@@ -398,6 +442,8 @@ internal fun TrackActionsDialog(
 @Composable
 internal fun AlbumActionsDialog(
     album: Album,
+    onPlayNext: () -> Unit = {},
+    onAddToQueue: () -> Unit = {},
     onAddToPlaylist: () -> Unit,
     onEditInfo: () -> Unit,
     onDismiss: () -> Unit,
@@ -407,6 +453,16 @@ internal fun AlbumActionsDialog(
         title = { Text(text = album.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ActionDialogRow(
+                    icon = Icons.Rounded.QueuePlayNext,
+                    label = stringResource(R.string.queue_action_play_next),
+                    onClick = onPlayNext,
+                )
+                ActionDialogRow(
+                    icon = Icons.Rounded.AddToQueue,
+                    label = stringResource(R.string.queue_action_add_to_queue),
+                    onClick = onAddToQueue,
+                )
                 ActionDialogRow(
                     icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                     label = stringResource(R.string.playlist_add_action),

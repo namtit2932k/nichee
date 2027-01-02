@@ -1,6 +1,7 @@
 package com.namnh.nichee.feature.browser
 
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.data.db.FavoriteTrackEntity
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.domain.FolderAlbumGrouper
 import com.namnh.nichee.domain.LibraryBrowseMode
@@ -33,6 +34,49 @@ class BrowserContentAssemblerTest {
         assertEquals(BrowserScreenMode.GROUPED_ALBUMS, stateA.screenMode)
         assertEquals(2, stateA.albums.size)
         assertEquals(2, stateA.trackCount)
+    }
+
+    @Test
+    fun `computeContentState builds Favorites newest-first by default and supports custom sorting`() {
+        val t1 = sampleTrack(1L, "Music/Rock/Album", "01.flac", "Zebra", "Band", "Album")
+        val t2 = sampleTrack(2L, "Music/Rock/Album", "02.flac", "Alpha", "Band", "Album")
+        val favRows = listOf(
+            FavoriteTrackEntity(t1.stableKey, addedAtMs = 1_000L),
+            FavoriteTrackEntity("music/missing/gone.flac", addedAtMs = 5_000L),
+            FavoriteTrackEntity(t2.stableKey, addedAtMs = 3_000L),
+        )
+        val favNav = BrowserNavState(rootFolder = "Music", browseMode = LibraryBrowseMode.FAVORITES)
+
+        val defaultState = BrowserContentAssembler.computeContentState(
+            tracks = listOf(t1, t2),
+            rootFolder = "Music",
+            groupSubfoldersAsAlbums = true,
+            nav = favNav,
+            labels = BrowserLocalizedLabels(),
+            sortMode = LibrarySortMode.DEFAULT,
+            folderAliases = emptyMap(),
+            overriddenTrackIds = emptySet(),
+            playlists = emptyList(),
+            historyRows = emptyList(),
+            favoriteRows = favRows,
+        )
+        assertEquals(BrowserScreenMode.FAVORITES, defaultState.screenMode)
+        assertEquals(listOf(2L, 1L), defaultState.flatTracks.map { it.id })
+
+        val sortedDesc = BrowserContentAssembler.computeContentState(
+            tracks = listOf(t1, t2),
+            rootFolder = "Music",
+            groupSubfoldersAsAlbums = true,
+            nav = favNav,
+            labels = BrowserLocalizedLabels(),
+            sortMode = LibrarySortMode.NAME_DESC,
+            folderAliases = emptyMap(),
+            overriddenTrackIds = emptySet(),
+            playlists = emptyList(),
+            historyRows = emptyList(),
+            favoriteRows = favRows,
+        )
+        assertEquals(listOf(1L, 2L), sortedDesc.flatTracks.map { it.id })
     }
 
     @Test

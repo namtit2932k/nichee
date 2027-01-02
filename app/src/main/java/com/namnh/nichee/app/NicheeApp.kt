@@ -160,6 +160,7 @@ private fun NicheeMainContent(
     val looseLabel = stringResource(R.string.loose_tracks_label)
     val browserLabels = BrowserLocalizedLabels(
         looseTracks = looseLabel,
+        favorites = stringResource(R.string.browse_mode_favorites),
         playlists = stringResource(R.string.browse_mode_playlists),
         history = stringResource(R.string.browse_mode_history),
         allTracks = stringResource(R.string.browse_mode_all_tracks),
@@ -178,6 +179,7 @@ private fun NicheeMainContent(
                     libraryRepository = container.libraryRepository,
                     playlistRepository = container.playlistRepository,
                     playHistoryRepository = container.playHistoryRepository,
+                    favoritesRepository = container.favoritesRepository,
                     initialLabels = browserLabels,
                     defaultDispatcher = container.defaultDispatcher,
                 )
@@ -353,6 +355,8 @@ private fun NicheeMainContent(
                         liveListeningSessionFlow = container.playHistoryRepository.liveSessionFlow,
                         inFlightListeningDeltaFlow = container.playHistoryRepository.inFlightDeltaMsFlow,
                         onPlayTracks = handleTrackTap,
+                        onPlayNext = container.playbackController::enqueuePlayNext,
+                        onAddToQueue = container.playbackController::enqueueAtEnd,
                         onPlayPlaylistTracks = handlePlaylistTrackTap,
                         onAddTracksToPlaylist = { playlistId, tracks ->
                             browserViewModel.addTracksToPlaylist(playlistId, tracks)
@@ -492,6 +496,9 @@ private fun NicheeMainContent(
         OverlaySheetVisibility(
             visible = isNowPlayingOpen && playbackState.currentTrack != null,
         ) {
+            val favoriteKeys by container.favoritesRepository.favoriteKeysFlow
+                .collectAsStateWithLifecycle(initialValue = emptySet())
+            val currentTrackKey = playbackState.currentTrack?.stableKey.orEmpty()
             NowPlayingScreen(
                 playbackState = playbackState,
                 positionStateFlow = container.playbackController.positionState,
@@ -526,6 +533,8 @@ private fun NicheeMainContent(
                 onSelectSleepTimerSeconds = container.sleepTimerController::startCountdownSeconds,
                 onSelectSleepTimerEndOfTrack = container.sleepTimerController::startEndOfTrack,
                 onCancelSleepTimer = container.sleepTimerController::cancel,
+                isFavorite = currentTrackKey.isNotEmpty() && currentTrackKey in favoriteKeys,
+                onToggleFavorite = { track -> browserViewModel.toggleFavorite(track.stableKey) },
             )
         }
     }
@@ -541,6 +550,8 @@ private fun LibraryTabHost(
     liveListeningSessionFlow: StateFlow<LiveListeningSession>,
     inFlightListeningDeltaFlow: StateFlow<Long>,
     onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
+    onPlayNext: (List<Track>) -> Unit,
+    onAddToQueue: (List<Track>) -> Unit,
     onPlayPlaylistTracks: (Long, List<Track>, Int) -> Unit,
     onAddTracksToPlaylist: (Long, List<Track>) -> Unit,
     onShuffleAll: () -> Unit,
@@ -559,6 +570,10 @@ private fun LibraryTabHost(
         onOpenAlbum = browserViewModel::openAlbum,
         onNavigateUp = { anchor -> browserViewModel.navigateUp(anchor) },
         onPlayTracks = onPlayTracks,
+        onPlayNext = onPlayNext,
+        onAddToQueue = onAddToQueue,
+        onToggleFavorite = browserViewModel::toggleFavorite,
+        onResolveFolderTracks = browserViewModel::resolveFolderTracks,
         onShuffleAll = onShuffleAll,
         onPlayAll = onPlayAll,
         onToggleSelectMode = browserViewModel::toggleSelectionMode,

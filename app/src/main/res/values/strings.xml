@@ -274,10 +274,24 @@
     <string name="backup_restore_action">Restore</string>
     <string name="backup_export_done_title">Backup exported</string>
     <string name="backup_restore_done_title">Backup restored</string>
-    <string name="backup_summary_detail">Playlists: %1$d\nCustom edits: %2$d\nPlay history items: %3$d\nCustom EQ presets: %4$d</string>
+    <string name="backup_summary_detail">Playlists: %1$d\nFavorites: %2$d\nCustom edits: %3$d\nPlay history items: %4$d\nCustom EQ presets: %5$d</string>
     <string name="backup_export_failed_title">Export failed</string>
     <string name="backup_restore_failed_title">Restore failed</string>
     <string name="backup_generic_error">The selected file could not be processed.</string>
+
+    <!-- Favorites & Queue Actions -->
+    <string name="browse_mode_favorites">Favorites</string>
+    <string name="favorites_empty_hint">No favorites yet. Tap the heart on Now Playing or long-press any song.</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
+    <string name="favorite_added_feedback">Added to favorites</string>
+    <string name="favorite_removed_feedback">Removed from favorites</string>
+    <string name="queue_action_play_next">Play next</string>
+    <string name="queue_action_add_to_queue">Add to queue</string>
+    <string name="queue_feedback_play_next_single">Playing next: %1$s</string>
+    <string name="queue_feedback_play_next_multiple">Queued %1$d tracks to play next</string>
+    <string name="queue_feedback_added_single">Added to queue: %1$s</string>
+    <string name="queue_feedback_added_multiple">Added %1$d tracks to queue</string>
 
     <!-- Android Auto -->
     <string name="auto_tab_recent">Recent</string>

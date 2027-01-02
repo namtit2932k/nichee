@@ -11,7 +11,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.AddToQueue
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.QueuePlayNext
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +39,9 @@ import com.namnh.nichee.core.model.Track
 @Composable
 fun FolderActionsDialog(
     folder: FolderNode,
+    onPlayNextClick: () -> Unit,
+    onAddToQueueClick: () -> Unit,
+    onAddToPlaylistClick: () -> Unit,
     onRenameClick: () -> Unit,
     onExcludeClick: () -> Unit,
     onDismiss: () -> Unit,
@@ -52,15 +58,28 @@ fun FolderActionsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 ActionDialogRow(
+                    icon = Icons.Rounded.QueuePlayNext,
+                    label = stringResource(R.string.queue_action_play_next),
+                    onClick = onPlayNextClick,
+                )
+                ActionDialogRow(
+                    icon = Icons.Rounded.AddToQueue,
+                    label = stringResource(R.string.queue_action_add_to_queue),
+                    onClick = onAddToQueueClick,
+                )
+                ActionDialogRow(
+                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    label = stringResource(R.string.playlist_add_action),
+                    onClick = onAddToPlaylistClick,
+                )
+                ActionDialogRow(
                     icon = Icons.Rounded.Edit,
                     label = stringResource(R.string.folder_action_rename),
-                    iconTint = MaterialTheme.colorScheme.primary,
                     onClick = onRenameClick,
                 )
                 ActionDialogRow(
                     icon = Icons.Rounded.VisibilityOff,
                     label = stringResource(R.string.folder_action_exclude),
-                    iconTint = MaterialTheme.colorScheme.primary,
                     onClick = onExcludeClick,
                 )
             }

@@ -48,6 +48,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -81,8 +83,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -191,6 +195,8 @@ fun NowPlayingScreen(
     onSelectSleepTimerSeconds: (Int) -> Unit = {},
     onSelectSleepTimerEndOfTrack: () -> Unit = {},
     onCancelSleepTimer: () -> Unit = {},
+    isFavorite: Boolean = false,
+    onToggleFavorite: (Track) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val track = playbackState.currentTrack ?: return
@@ -333,7 +339,7 @@ fun NowPlayingScreen(
                             label = "now_playing_top_status",
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = if (sleepTimerState.isActive) 92.dp else 48.dp)
+                                .padding(horizontal = if (sleepTimerState.isActive) 96.dp else 88.dp)
                                 .align(Alignment.Center),
                         ) { feedbackRes ->
                             val isFeedback = feedbackRes != null
@@ -355,18 +361,36 @@ fun NowPlayingScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        IconButton(
-                            onClick = { showQueue = true },
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .size(if (isCompactHeight) 34.dp else 44.dp),
+                        Row(
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                                contentDescription = stringResource(R.string.player_queue),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(if (isCompactHeight) 22.dp else 24.dp),
+                            FavoriteTopBarButton(
+                                isFavorite = isFavorite,
+                                compact = isCompactHeight,
+                                onClick = {
+                                    val nextFav = !isFavorite
+                                    triggerModeFeedback(
+                                        if (nextFav) {
+                                            R.string.favorite_added_feedback
+                                        } else {
+                                            R.string.favorite_removed_feedback
+                                        },
+                                    )
+                                    onToggleFavorite(track)
+                                },
                             )
+                            IconButton(
+                                onClick = { showQueue = true },
+                                modifier = Modifier.size(if (isCompactHeight) 34.dp else 44.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                    contentDescription = stringResource(R.string.player_queue),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(if (isCompactHeight) 22.dp else 24.dp),
+                                )
+                            }
                         }
                     }
 
@@ -691,6 +715,70 @@ private fun SleepTimerTopBarButton(
                 )
             }
         }
+    }
+}
+
+/**
+ * Heart toggle button in the Now Playing top bar with spring pop animation (rendered in graphicsLayer)
+ * and crisp primary color fill when favorited.
+ */
+@Composable
+private fun FavoriteTopBarButton(
+    isFavorite: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    val tint by animateColorAsState(
+        targetValue = if (isFavorite) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "favorite_heart_tint",
+    )
+    var pulseTrigger by remember { mutableIntStateOf(0) }
+    var pulsing by remember { mutableStateOf(false) }
+    LaunchedEffect(pulseTrigger) {
+        if (pulseTrigger > 0) {
+            pulsing = true
+            delay(130L)
+            pulsing = false
+        }
+    }
+    val heartScale = animateFloatAsState(
+        targetValue = if (pulsing) 1.24f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "favorite_heart_scale",
+    )
+
+    IconButton(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            pulseTrigger++
+            onClick()
+        },
+        modifier = modifier.size(if (compact) 34.dp else 44.dp),
+    ) {
+        Icon(
+            imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            contentDescription = stringResource(
+                if (isFavorite) R.string.favorite_remove else R.string.favorite_add,
+            ),
+            tint = tint,
+            modifier = Modifier
+                .size(if (compact) 20.dp else 22.dp)
+                .graphicsLayer {
+                    val s = heartScale.value
+                    scaleX = s
+                    scaleY = s
+                },
+        )
     }
 }
 

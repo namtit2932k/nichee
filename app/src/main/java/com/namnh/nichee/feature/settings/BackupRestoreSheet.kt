@@ -162,6 +162,7 @@ fun BackupFeedbackDialog(feedback: BackupUiFeedback, onDismiss: () -> Unit) {
             stringResource(R.string.backup_export_done_title) to stringResource(
                 R.string.backup_summary_detail,
                 s.playlistCount,
+                s.favoriteCount,
                 s.trackOverrideCount + s.folderAliasCount,
                 s.playHistoryCount,
                 s.customEqPresetCount,
@@ -172,6 +173,7 @@ fun BackupFeedbackDialog(feedback: BackupUiFeedback, onDismiss: () -> Unit) {
             stringResource(R.string.backup_restore_done_title) to stringResource(
                 R.string.backup_summary_detail,
                 s.playlistCount,
+                s.favoriteCount,
                 s.trackOverrideCount + s.folderAliasCount,
                 s.playHistoryCount,
                 s.customEqPresetCount,

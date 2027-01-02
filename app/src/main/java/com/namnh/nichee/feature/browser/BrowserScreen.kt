@@ -110,6 +110,10 @@ fun BrowserScreen(
     onOpenAlbum: (Album, ScrollAnchor) -> Unit,
     onNavigateUp: (ScrollAnchor) -> Unit,
     onPlayTracks: (List<Track>, Int, Boolean) -> Unit,
+    onPlayNext: (List<Track>) -> Unit = {},
+    onAddToQueue: (List<Track>) -> Unit = {},
+    onToggleFavorite: (String) -> Unit = {},
+    onResolveFolderTracks: (String) -> List<Track> = { emptyList() },
     onShuffleAll: () -> Unit,
     onPlayAll: () -> Unit,
     onToggleSelectMode: () -> Unit,
@@ -473,6 +477,7 @@ fun BrowserScreen(
 
                 val isCustomEmptyScreen = pageState.screenMode == BrowserScreenMode.PLAYLISTS ||
                     pageState.screenMode == BrowserScreenMode.PLAYLIST_DETAIL ||
+                    pageState.screenMode == BrowserScreenMode.FAVORITES ||
                     pageState.screenMode == BrowserScreenMode.HISTORY
                 if (!isCustomEmptyScreen && pageState.trackCount == 0 && !pageState.scanProgress.isScanning) {
                     EmptyStateMessage(text = stringResource(R.string.library_empty, pageState.title))
@@ -669,6 +674,27 @@ fun BrowserScreen(
                                             onEditTrack = { trackMenuTarget = it to null },
                                             columns = allTracksColumns,
                                         )
+                                    }
+
+                                    BrowserScreenMode.FAVORITES -> {
+                                        val favoriteTracks = sortedPageState.flatTracks
+                                        if (favoriteTracks.isEmpty()) {
+                                            item(key = "favorites_empty", contentType = "empty") {
+                                                EmptyStateMessage(text = stringResource(R.string.favorites_empty_hint))
+                                            }
+                                        } else {
+                                            trackListItems(
+                                                tracks = favoriteTracks,
+                                                activeTrackId = activeTrackId,
+                                                isPlaying = isPlaying,
+                                                isSelectionMode = sortedPageState.isSelectionMode,
+                                                selectedKeys = sortedPageState.selectedKeys,
+                                                onToggleSelectKey = onToggleSelectKey,
+                                                onPlayTracks = onPlayTracks,
+                                                onEditTrack = { trackMenuTarget = it to null },
+                                                constrainWidth = constrainLinearTracks,
+                                            )
+                                        }
                                     }
 
                                     BrowserScreenMode.CATEGORY_GROUPS -> {
@@ -946,6 +972,39 @@ fun BrowserScreen(
     if (targetFolderMenu != null) {
         FolderActionsDialog(
             folder = targetFolderMenu,
+            onPlayNextClick = {
+                folderMenuTarget = null
+                val folderTracks = onResolveFolderTracks(targetFolderMenu.path)
+                if (folderTracks.isNotEmpty()) {
+                    onPlayNext(folderTracks)
+                    val msg = if (folderTracks.size == 1) {
+                        resources.getString(R.string.queue_feedback_play_next_single, folderTracks[0].title)
+                    } else {
+                        resources.getString(R.string.queue_feedback_play_next_multiple, folderTracks.size)
+                    }
+                    showPlaylistFeedback(msg)
+                }
+            },
+            onAddToQueueClick = {
+                folderMenuTarget = null
+                val folderTracks = onResolveFolderTracks(targetFolderMenu.path)
+                if (folderTracks.isNotEmpty()) {
+                    onAddToQueue(folderTracks)
+                    val msg = if (folderTracks.size == 1) {
+                        resources.getString(R.string.queue_feedback_added_single, folderTracks[0].title)
+                    } else {
+                        resources.getString(R.string.queue_feedback_added_multiple, folderTracks.size)
+                    }
+                    showPlaylistFeedback(msg)
+                }
+            },
+            onAddToPlaylistClick = {
+                folderMenuTarget = null
+                val folderTracks = onResolveFolderTracks(targetFolderMenu.path)
+                if (folderTracks.isNotEmpty()) {
+                    tracksPendingPlaylistAdd = folderTracks
+                }
+            },
             onRenameClick = {
                 folderMenuTarget = null
                 folderRenameTarget = targetFolderMenu
@@ -1044,6 +1103,32 @@ fun BrowserScreen(
     if (targetAlbumMenu != null) {
         AlbumActionsDialog(
             album = targetAlbumMenu,
+            onPlayNext = {
+                albumMenuTarget = null
+                val albumTracks = targetAlbumMenu.tracks
+                if (albumTracks.isNotEmpty()) {
+                    onPlayNext(albumTracks)
+                    val msg = if (albumTracks.size == 1) {
+                        resources.getString(R.string.queue_feedback_play_next_single, albumTracks[0].title)
+                    } else {
+                        resources.getString(R.string.queue_feedback_play_next_multiple, albumTracks.size)
+                    }
+                    showPlaylistFeedback(msg)
+                }
+            },
+            onAddToQueue = {
+                albumMenuTarget = null
+                val albumTracks = targetAlbumMenu.tracks
+                if (albumTracks.isNotEmpty()) {
+                    onAddToQueue(albumTracks)
+                    val msg = if (albumTracks.size == 1) {
+                        resources.getString(R.string.queue_feedback_added_single, albumTracks[0].title)
+                    } else {
+                        resources.getString(R.string.queue_feedback_added_multiple, albumTracks.size)
+                    }
+                    showPlaylistFeedback(msg)
+                }
+            },
             onAddToPlaylist = {
                 albumMenuTarget = null
                 tracksPendingPlaylistAdd = targetAlbumMenu.tracks
@@ -1060,9 +1145,34 @@ fun BrowserScreen(
     if (targetTrackMenu != null) {
         val (menuTrack, playlistEntryId) = targetTrackMenu
         val activePlaylistId = state.activePlaylist?.id
+        val isTrackFavorite = menuTrack.stableKey in state.favoriteStableKeys
         TrackActionsDialog(
             track = menuTrack,
+            isFavorite = isTrackFavorite,
             showRemoveFromPlaylist = playlistEntryId != null && activePlaylistId != null,
+            onPlayNext = {
+                trackMenuTarget = null
+                onPlayNext(listOf(menuTrack))
+                showPlaylistFeedback(
+                    resources.getString(R.string.queue_feedback_play_next_single, menuTrack.title),
+                )
+            },
+            onAddToQueue = {
+                trackMenuTarget = null
+                onAddToQueue(listOf(menuTrack))
+                showPlaylistFeedback(
+                    resources.getString(R.string.queue_feedback_added_single, menuTrack.title),
+                )
+            },
+            onToggleFavorite = {
+                trackMenuTarget = null
+                onToggleFavorite(menuTrack.stableKey)
+                showPlaylistFeedback(
+                    resources.getString(
+                        if (isTrackFavorite) R.string.favorite_removed_feedback else R.string.favorite_added_feedback,
+                    ),
+                )
+            },
             onAddToPlaylist = {
                 trackMenuTarget = null
                 tracksPendingPlaylistAdd = listOf(menuTrack)
@@ -1094,8 +1204,37 @@ fun BrowserScreen(
 
     val targetPlaylistMenu = playlistMenuTarget
     if (targetPlaylistMenu != null) {
+        val playlistTracks = targetPlaylistMenu.availableTracks
         PlaylistActionsDialog(
             playlist = targetPlaylistMenu,
+            onPlayNextClick = if (playlistTracks.isNotEmpty()) {
+                {
+                    playlistMenuTarget = null
+                    onPlayNext(playlistTracks)
+                    val msg = if (playlistTracks.size == 1) {
+                        resources.getString(R.string.queue_feedback_play_next_single, playlistTracks[0].title)
+                    } else {
+                        resources.getString(R.string.queue_feedback_play_next_multiple, playlistTracks.size)
+                    }
+                    showPlaylistFeedback(msg)
+                }
+            } else {
+                null
+            },
+            onAddToQueueClick = if (playlistTracks.isNotEmpty()) {
+                {
+                    playlistMenuTarget = null
+                    onAddToQueue(playlistTracks)
+                    val msg = if (playlistTracks.size == 1) {
+                        resources.getString(R.string.queue_feedback_added_single, playlistTracks[0].title)
+                    } else {
+                        resources.getString(R.string.queue_feedback_added_multiple, playlistTracks.size)
+                    }
+                    showPlaylistFeedback(msg)
+                }
+            } else {
+                null
+            },
             onRenameClick = {
                 playlistMenuTarget = null
                 playlistRenameTarget = targetPlaylistMenu
@@ -1470,6 +1609,7 @@ private const val SCROLL_TO_TOP_PREJUMP_INDEX = 18
 
 private val BROWSE_MODE_STRIP_ITEMS = listOf(
     LibraryBrowseMode.FOLDERS to R.string.browse_mode_folders,
+    LibraryBrowseMode.FAVORITES to R.string.browse_mode_favorites,
     LibraryBrowseMode.PLAYLISTS to R.string.browse_mode_playlists,
     LibraryBrowseMode.ALL_TRACKS to R.string.browse_mode_all_tracks,
     LibraryBrowseMode.ALBUMS to R.string.browse_mode_albums,

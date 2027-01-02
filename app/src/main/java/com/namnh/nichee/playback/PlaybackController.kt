@@ -51,6 +51,7 @@ internal interface PlaybackTransport {
     fun getMediaItemAt(index: Int): MediaItem
     fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long)
     fun addMediaItems(mediaItems: List<MediaItem>)
+    fun addMediaItems(index: Int, mediaItems: List<MediaItem>)
     fun prepare()
     fun play()
     fun pause()
@@ -90,6 +91,7 @@ private class MediaControllerTransport(private val delegate: MediaController) : 
     override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) =
         delegate.setMediaItems(mediaItems, startIndex, startPositionMs)
     override fun addMediaItems(mediaItems: List<MediaItem>) = delegate.addMediaItems(mediaItems)
+    override fun addMediaItems(index: Int, mediaItems: List<MediaItem>) = delegate.addMediaItems(index, mediaItems)
     override fun prepare() = delegate.prepare()
     override fun play() = delegate.play()
     override fun pause() = delegate.pause()
@@ -463,6 +465,60 @@ class PlaybackController internal constructor(
     fun isPlayingPlaylist(playlistId: Long): Boolean = activeSourcePlaylistId == playlistId
 
     /**
+     * Inserts [tracks] immediately after the currently playing item so they play next.
+     * If nothing is queued yet, starts playing [tracks] immediately.
+     */
+    fun enqueuePlayNext(tracks: List<Track>) {
+        enqueueTracks(tracks = tracks, insertNext = true)
+    }
+
+    /**
+     * Appends [tracks] to the end of the active playback queue without interrupting playback.
+     * If nothing is queued yet, starts playing [tracks] immediately.
+     */
+    fun enqueueAtEnd(tracks: List<Track>) {
+        enqueueTracks(tracks = tracks, insertNext = false)
+    }
+
+    private fun enqueueTracks(tracks: List<Track>, insertNext: Boolean) {
+        if (tracks.isEmpty()) return
+        val active = controller
+        if (active == null || (active.mediaItemCount == 0 && queueBuildJob?.isActive != true)) {
+            playQueue(tracks = tracks, startIndex = 0, shuffle = false)
+            return
+        }
+        val prevJob = queueBuildJob
+        queueBuildJob = scope.launch {
+            prevJob?.join()
+            val liveController = controller ?: run {
+                playQueue(tracks = tracks, startIndex = 0, shuffle = false)
+                return@launch
+            }
+            val prepared = withContext(defaultDispatcher) {
+                val mergedMap = LinkedHashMap<Long, Track>(tracksById.size + tracks.size)
+                mergedMap.putAll(tracksById)
+                tracks.forEach { mergedMap[it.id] = it }
+                val items = tracks.map(mediaItemMapper)
+                mergedMap to items
+            }
+            tracksById = prepared.first
+            catalogVersion++
+            val count = liveController.mediaItemCount
+            if (count == 0) {
+                liveController.setMediaItems(prepared.second, 0, 0L)
+                liveController.prepare()
+                liveController.play()
+            } else if (insertNext) {
+                val insertIndex = (liveController.currentMediaItemIndex + 1).coerceIn(0, count)
+                liveController.addMediaItems(insertIndex, prepared.second)
+            } else {
+                liveController.addMediaItems(prepared.second)
+            }
+            syncFromController(checkQueueItems = true)
+        }
+    }
+
+    /**
      * Appends newly added tracks to the live queue without interrupting playback when the user
      * adds songs to the exact playlist currently being played.
      */
@@ -475,8 +531,9 @@ class PlaybackController internal constructor(
             }
             return
         }
-        scope.launch {
-            queueBuildJob?.join()
+        val prevJob = queueBuildJob
+        queueBuildJob = scope.launch {
+            prevJob?.join()
             if (activeSourcePlaylistId != playlistId) return@launch
             val activeController = controller ?: return@launch
             if (activeController.mediaItemCount == 0) return@launch

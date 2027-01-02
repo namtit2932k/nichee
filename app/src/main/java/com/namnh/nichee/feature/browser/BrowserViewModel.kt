@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.data.db.FavoriteTrackEntity
 import com.namnh.nichee.data.db.PlayHistoryEntity
+import com.namnh.nichee.data.library.FavoritesRepository
 import com.namnh.nichee.data.library.LibraryRepository
 import com.namnh.nichee.data.library.M3uImportOutcome
 import com.namnh.nichee.data.library.PlayHistoryRepository
@@ -38,6 +40,7 @@ import kotlinx.coroutines.withContext
 
 data class BrowserLocalizedLabels(
     val looseTracks: String = FolderAlbumGrouper.DEFAULT_LOOSE_TRACKS_LABEL,
+    val favorites: String = "Favorites",
     val playlists: String = "Playlists",
     val history: String = "History",
     val allTracks: String = "All tracks",
@@ -55,6 +58,7 @@ class BrowserViewModel(
     private val libraryRepository: LibraryRepository,
     private val playlistRepository: PlaylistRepository? = null,
     private val playHistoryRepository: PlayHistoryRepository? = null,
+    private val favoritesRepository: FavoritesRepository? = null,
     initialLabels: BrowserLocalizedLabels = BrowserLocalizedLabels(),
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
@@ -85,9 +89,11 @@ class BrowserViewModel(
 
             val playlistsFlow = playlistRepository?.playlistsFlow ?: flowOf(emptyList())
             val historyFlow = playHistoryRepository?.entriesFlow ?: flowOf(emptyList())
+            val favoritesFlow = favoritesRepository?.entriesFlow ?: flowOf(emptyList())
+            val favoriteKeysFlow = favoritesRepository?.favoriteKeysFlow ?: flowOf(emptySet())
 
-            // H-01: Only feed play-history & playlist emissions into the heavy library-grouping
-            // pipeline while viewing History / Playlists so 15s play-history writes NEVER re-group
+            // H-01: Only feed play-history, playlist & favorite emissions into the heavy library-grouping
+            // pipeline while viewing History / Playlists / Favorites so background writes NEVER re-group
             // or re-sort the entire library on Folders / Albums / All tracks / Artists / Genres / Years.
             val activeModeFlow = navStateFlow.map { it.browseMode }.distinctUntilChanged()
             val scopedPlaylistsFlow = activeModeFlow
@@ -100,10 +106,19 @@ class BrowserViewModel(
                     if (mode == LibraryBrowseMode.HISTORY) historyFlow else flowOf(emptyList())
                 }
                 .distinctUntilChanged()
-            val scopedPlaylistsAndHistoryFlow = combine(scopedPlaylistsFlow, scopedHistoryFlow) { p, h -> p to h }
+            val scopedFavoritesFlow = activeModeFlow
+                .flatMapLatest { mode ->
+                    if (mode == LibraryBrowseMode.FAVORITES) favoritesFlow else flowOf(emptyList())
+                }
+                .distinctUntilChanged()
+            val scopedAuxFlow = combine(
+                scopedPlaylistsFlow,
+                scopedHistoryFlow,
+                scopedFavoritesFlow,
+            ) { p, h, f -> Triple(p, h, f) }
 
             // Heavy grouping / sorting pipeline runs off Main and never re-runs on selection, scan ticks,
-            // or background play-history writes outside the History tab.
+            // or background play-history/favorite writes outside their respective tabs.
             val contentFlow = combine(
                 libraryRepository.libraryTracksFlow,
                 libraryRepository.rootFolderFlow,
@@ -111,7 +126,7 @@ class BrowserViewModel(
                 navStateFlow,
                 labelsFlow,
                 overridesFlow,
-                scopedPlaylistsAndHistoryFlow,
+                scopedAuxFlow,
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 val tracks = values[0] as List<Track>
@@ -128,9 +143,14 @@ class BrowserViewModel(
                     >
 
                 @Suppress("UNCHECKED_CAST")
-                val playlistsAndHistory = values[6] as Pair<List<PlaylistSummary>, List<PlayHistoryEntity>>
-                val playlists = playlistsAndHistory.first
-                val historyRows = playlistsAndHistory.second
+                val aux = values[6] as Triple<
+                    List<PlaylistSummary>,
+                    List<PlayHistoryEntity>,
+                    List<FavoriteTrackEntity>,
+                    >
+                val playlists = aux.first
+                val historyRows = aux.second
+                val favoriteRows = aux.third
 
                 cachedTracks = tracks
                 latestPersistedSortModes = overrides.third
@@ -175,28 +195,38 @@ class BrowserViewModel(
                     overriddenTrackIds = overrides.second,
                     playlists = playlists,
                     historyRows = historyRows,
+                    favoriteRows = favoriteRows,
                 )
             }.flowOn(defaultDispatcher)
 
-            combine(
-                contentFlow,
+            val outerAuxFlow = combine(
                 playlistsFlow,
+                favoriteKeysFlow,
                 selectionState,
                 libraryRepository.scanProgress,
                 lastM3uImportOutcomeFlow,
-            ) { content, allPlaylists, selection, scanProgress, m3uOutcome ->
+            ) { allPlaylists, favoriteKeys, selection, scanProgress, m3uOutcome ->
+                OuterBrowserAux(
+                    allPlaylists = allPlaylists,
+                    favoriteKeys = favoriteKeys,
+                    selection = selection,
+                    scanProgress = scanProgress,
+                    m3uOutcome = m3uOutcome,
+                )
+            }
+
+            combine(contentFlow, outerAuxFlow) { content, aux ->
                 content.copy(
-                    playlists = if (content.browseMode ==
-                        LibraryBrowseMode.PLAYLISTS
-                    ) {
+                    playlists = if (content.browseMode == LibraryBrowseMode.PLAYLISTS) {
                         content.playlists
                     } else {
-                        allPlaylists
+                        aux.allPlaylists
                     },
-                    isSelectionMode = selection.active,
-                    selectedKeys = selection.keys,
-                    scanProgress = scanProgress,
-                    lastM3uImportOutcome = m3uOutcome,
+                    favoriteStableKeys = aux.favoriteKeys,
+                    isSelectionMode = aux.selection.active,
+                    selectedKeys = aux.selection.keys,
+                    scanProgress = aux.scanProgress,
+                    lastM3uImportOutcome = aux.m3uOutcome,
                 )
             }.collect { state ->
                 _uiState.value = state
@@ -608,13 +638,29 @@ class BrowserViewModel(
         }
     }
 
+    fun toggleFavorite(stableKey: String) {
+        val repo = favoritesRepository ?: return
+        viewModelScope.launch {
+            repo.toggleFavorite(stableKey)
+        }
+    }
+
+    fun resolveFolderTracks(folderPath: String): List<Track> = BrowserContentAssembler.resolveFolderTracksFast(
+        folderPaths = listOf(folderPath),
+        allTracks = cachedTracks,
+        looseTracksLabel = labelsFlow.value.looseTracks,
+        overriddenTrackIds = _uiState.value.overriddenTrackIds,
+    )
+
     fun resolveTracksForCurrentScope(): List<Track> {
         val state = _uiState.value
         val looseTracksLabel = labelsFlow.value.looseTracks
         return when (state.screenMode) {
             BrowserScreenMode.ALBUM_DETAIL -> state.activeAlbum?.tracks.orEmpty()
             BrowserScreenMode.GROUPED_ALBUMS -> state.albums.flatMap { it.tracks }
-            BrowserScreenMode.ALL_TRACKS -> state.flatTracks
+            BrowserScreenMode.ALL_TRACKS,
+            BrowserScreenMode.FAVORITES,
+            -> state.flatTracks
             BrowserScreenMode.CATEGORY_GROUPS -> state.categoryGroups.flatMap { it.tracks }
             BrowserScreenMode.PLAYLISTS -> state.playlists.flatMap { it.availableTracks }
             BrowserScreenMode.PLAYLIST_DETAIL -> state.activePlaylist?.availableTracks.orEmpty()
@@ -637,7 +683,9 @@ class BrowserViewModel(
             BrowserScreenMode.ALBUM_DETAIL -> {
                 state.activeAlbum?.tracks.orEmpty().filter { "track:${it.id}" in keys }
             }
-            BrowserScreenMode.ALL_TRACKS -> {
+            BrowserScreenMode.ALL_TRACKS,
+            BrowserScreenMode.FAVORITES,
+            -> {
                 state.flatTracks.filter { "track:${it.id}" in keys }
             }
             BrowserScreenMode.GROUPED_ALBUMS -> {
@@ -678,4 +726,12 @@ class BrowserViewModel(
     }
 
     private data class SelectionState(val active: Boolean = false, val keys: Set<String> = emptySet())
+
+    private data class OuterBrowserAux(
+        val allPlaylists: List<PlaylistSummary>,
+        val favoriteKeys: Set<String>,
+        val selection: SelectionState,
+        val scanProgress: com.namnh.nichee.core.model.ScanProgress,
+        val m3uOutcome: M3uImportOutcome?,
+    )
 }

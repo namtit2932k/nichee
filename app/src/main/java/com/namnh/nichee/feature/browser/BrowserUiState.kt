@@ -19,6 +19,7 @@ enum class BrowserScreenMode {
     GROUPED_ALBUMS,
     ALBUM_DETAIL,
     ALL_TRACKS,
+    FAVORITES,
     CATEGORY_GROUPS,
     PLAYLISTS,
     PLAYLIST_DETAIL,
@@ -55,6 +56,7 @@ data class BrowserUiState(
     val pendingScrollAnchor: ScrollAnchor = ScrollAnchor(),
     val folderAliases: Map<String, String> = emptyMap(),
     val overriddenTrackIds: Set<Long> = emptySet(),
+    val favoriteStableKeys: Set<String> = emptySet(),
     val sortMode: LibrarySortMode = LibrarySortMode.DEFAULT,
     val sortGeneration: Int = 0,
 )

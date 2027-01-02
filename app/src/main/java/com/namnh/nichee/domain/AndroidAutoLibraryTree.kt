@@ -2,11 +2,13 @@ package com.namnh.nichee.domain
 
 import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.Track
+import com.namnh.nichee.data.db.FavoriteTrackEntity
 import com.namnh.nichee.data.db.PlayHistoryEntity
 import com.namnh.nichee.data.scanner.PathNormalizer
 
 enum class AutoNodeKind {
     ROOT_RECENT,
+    ROOT_FAVORITES,
     ROOT_FOLDERS,
     ROOT_ALBUMS,
     ROOT_PLAYLISTS,
@@ -33,11 +35,13 @@ data class AutoLibrarySnapshot(
     val overriddenTrackIds: Set<Long> = emptySet(),
     val playlists: List<PlaylistSummary> = emptyList(),
     val playHistory: List<PlayHistoryEntity> = emptyList(),
+    val favorites: List<FavoriteTrackEntity> = emptyList(),
 )
 
 data class AutoTreeLabels(
     val rootTitle: String = "nichee",
     val recent: String = "Recent",
+    val favorites: String = "Favorites",
     val folders: String = "Folders",
     val albums: String = "Albums",
     val playlists: String = "Playlists",
@@ -55,6 +59,7 @@ object AndroidAutoLibraryTree {
 
     const val ROOT_ID: String = "auto:root"
     const val RECENT_ID: String = "auto:recent"
+    const val FAVORITES_ID: String = "auto:favorites"
     const val FOLDERS_ID: String = "auto:folders"
     const val ALBUMS_ID: String = "auto:albums"
     const val PLAYLISTS_ID: String = "auto:playlists"
@@ -63,6 +68,7 @@ object AndroidAutoLibraryTree {
     private const val PREFIX_ALBUM = "auto:album:"
     private const val PREFIX_PLAYLIST = "auto:playlist:"
     private const val PREFIX_PLAY_RECENT = "auto:play:recent:"
+    private const val PREFIX_PLAY_FAVORITE = "auto:play:favorite:"
     private const val PREFIX_PLAY_ALBUM = "auto:play:album:"
     private const val PREFIX_PLAY_PLAYLIST = "auto:play:playlist:"
     private const val PREFIX_PLAY_FOLDER = "auto:play:folder:"
@@ -93,6 +99,13 @@ object AndroidAutoLibraryTree {
                     isPlayable = false,
                 ),
                 AutoBrowseNode(
+                    mediaId = FAVORITES_ID,
+                    title = labels.favorites,
+                    kind = AutoNodeKind.ROOT_FAVORITES,
+                    isBrowsable = true,
+                    isPlayable = false,
+                ),
+                AutoBrowseNode(
                     mediaId = FOLDERS_ID,
                     title = labels.folders,
                     kind = AutoNodeKind.ROOT_FOLDERS,
@@ -118,6 +131,14 @@ object AndroidAutoLibraryTree {
             parentId == RECENT_ID -> buildRecentTracks(snapshot).map { track ->
                 trackNode(
                     mediaId = "$PREFIX_PLAY_RECENT${track.id}",
+                    track = track,
+                    unknownArtist = labels.unknownArtist,
+                )
+            }
+
+            parentId == FAVORITES_ID -> buildFavoriteTracks(snapshot).map { track ->
+                trackNode(
+                    mediaId = "$PREFIX_PLAY_FAVORITE${track.id}",
                     track = track,
                     unknownArtist = labels.unknownArtist,
                 )
@@ -306,6 +327,12 @@ object AndroidAutoLibraryTree {
                 queueForTrackId(queue, trackId)
             }
 
+            mediaId.startsWith(PREFIX_PLAY_FAVORITE) -> {
+                val trackId = mediaId.removePrefix(PREFIX_PLAY_FAVORITE).toLongOrNull() ?: return null
+                val queue = buildFavoriteTracks(snapshot)
+                queueForTrackId(queue, trackId)
+            }
+
             mediaId.startsWith(PREFIX_PLAY_ALBUM) -> {
                 val payload = mediaId.removePrefix(PREFIX_PLAY_ALBUM)
                 val sep = payload.lastIndexOf("::")
@@ -360,6 +387,14 @@ object AndroidAutoLibraryTree {
         val start = startLong.toInt()
         val end = minOf(startLong + pageSize.toLong(), items.size.toLong()).toInt()
         return items.subList(start, end)
+    }
+
+    private fun buildFavoriteTracks(snapshot: AutoLibrarySnapshot): List<Track> {
+        if (snapshot.tracks.isEmpty() || snapshot.favorites.isEmpty()) return emptyList()
+        val byKey = snapshot.tracks.associateBy { it.stableKey }
+        return snapshot.favorites
+            .sortedByDescending { it.addedAtMs }
+            .mapNotNull { byKey[it.stableKey] }
     }
 
     private fun buildRecentTracks(snapshot: AutoLibrarySnapshot): List<Track> {

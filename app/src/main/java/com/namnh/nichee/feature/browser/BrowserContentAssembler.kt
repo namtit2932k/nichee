@@ -2,6 +2,7 @@ package com.namnh.nichee.feature.browser
 
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.albumCoverCacheKey
+import com.namnh.nichee.data.db.FavoriteTrackEntity
 import com.namnh.nichee.data.db.PlayHistoryEntity
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.scanner.PathNormalizer
@@ -82,6 +83,7 @@ internal object BrowserContentAssembler {
         overriddenTrackIds: Set<Long>,
         playlists: List<PlaylistSummary>,
         historyRows: List<PlayHistoryEntity>,
+        favoriteRows: List<FavoriteTrackEntity> = emptyList(),
     ): BrowserUiState {
         val looseTracksLabel = labels.looseTracks
         if (nav.browseMode != LibraryBrowseMode.FOLDERS) {
@@ -95,6 +97,7 @@ internal object BrowserContentAssembler {
                 overriddenTrackIds = overriddenTrackIds,
                 playlists = playlists,
                 historyRows = historyRows,
+                favoriteRows = favoriteRows,
             )
         }
         val destination = nav.currentDestination
@@ -319,10 +322,12 @@ internal object BrowserContentAssembler {
         overriddenTrackIds: Set<Long>,
         playlists: List<PlaylistSummary>,
         historyRows: List<PlayHistoryEntity>,
+        favoriteRows: List<FavoriteTrackEntity>,
     ): BrowserUiState {
         val browseMode = nav.browseMode
         val looseTracksLabel = labels.looseTracks
         val modeTitle = when (browseMode) {
+            LibraryBrowseMode.FAVORITES -> labels.favorites
             LibraryBrowseMode.PLAYLISTS -> labels.playlists
             LibraryBrowseMode.HISTORY -> labels.history
             LibraryBrowseMode.ALL_TRACKS -> labels.allTracks
@@ -331,6 +336,36 @@ internal object BrowserContentAssembler {
             LibraryBrowseMode.GENRES -> labels.genres
             LibraryBrowseMode.YEARS -> labels.years
             LibraryBrowseMode.FOLDERS -> folderDisplayName(rootFolder, folderAliases)
+        }
+
+        if (browseMode == LibraryBrowseMode.FAVORITES) {
+            val resolvedFavorites = resolveFavoriteTracks(tracks, favoriteRows)
+            val displayedTracks = if (sortMode == LibrarySortMode.DEFAULT) {
+                resolvedFavorites
+            } else {
+                LibrarySorter.sortTracks(resolvedFavorites, sortMode)
+            }
+            val firstTrack = displayedTracks.firstOrNull()
+            val rootAnchor = nav.categoryScrollAnchors["cat:FAVORITES"] ?: ScrollAnchor()
+            return BrowserUiState(
+                destinationKey = "cat:FAVORITES",
+                browseMode = browseMode,
+                showBrowseModeBar = true,
+                screenMode = BrowserScreenMode.FAVORITES,
+                title = modeTitle,
+                currentFolderPath = rootFolder,
+                canNavigateUp = false,
+                headerCoverUri = firstTrack?.contentUri,
+                headerCoverCacheKey = firstTrack?.albumCoverCacheKey(),
+                trackCount = displayedTracks.size,
+                totalDurationMs = displayedTracks.sumOf { it.durationMs },
+                flatTracks = displayedTracks,
+                pendingScrollAnchor = rootAnchor,
+                folderAliases = folderAliases,
+                overriddenTrackIds = overriddenTrackIds,
+                sortMode = sortMode,
+                sortGeneration = nav.sortGeneration,
+            )
         }
 
         if (browseMode == LibraryBrowseMode.HISTORY) {
@@ -601,10 +636,23 @@ internal object BrowserContentAssembler {
             }
 
             LibraryBrowseMode.FOLDERS,
+            LibraryBrowseMode.FAVORITES,
             LibraryBrowseMode.PLAYLISTS,
             LibraryBrowseMode.HISTORY,
             -> BrowserUiState()
         }
+    }
+
+    /**
+     * Resolves favorited tracks in newest-first order ([FavoriteTrackEntity.addedAtMs] descending)
+     * while skipping any favorited key whose underlying file is currently absent from the library.
+     */
+    fun resolveFavoriteTracks(tracks: List<Track>, favorites: List<FavoriteTrackEntity>): List<Track> {
+        if (tracks.isEmpty() || favorites.isEmpty()) return emptyList()
+        val byKey = tracks.associateBy { it.stableKey }
+        return favorites
+            .sortedByDescending { it.addedAtMs }
+            .mapNotNull { byKey[it.stableKey] }
     }
 
     private fun findCategoryGroups(

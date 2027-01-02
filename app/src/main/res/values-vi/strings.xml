@@ -274,10 +274,24 @@
     <string name="backup_restore_action">Khôi phục</string>
     <string name="backup_export_done_title">Đã xuất bản sao lưu</string>
     <string name="backup_restore_done_title">Đã khôi phục thành công</string>
-    <string name="backup_summary_detail">Playlist: %1$d\nChỉnh sửa nội bộ: %2$d\nMục lịch sử nghe: %3$d\nPreset EQ tự lưu: %4$d</string>
+    <string name="backup_summary_detail">Playlist: %1$d\nYêu thích: %2$d\nChỉnh sửa nội bộ: %3$d\nMục lịch sử nghe: %4$d\nPreset EQ tự lưu: %5$d</string>
     <string name="backup_export_failed_title">Xuất sao lưu thất bại</string>
     <string name="backup_restore_failed_title">Khôi phục thất bại</string>
     <string name="backup_generic_error">Không thể xử lý tệp đã chọn.</string>
+
+    <!-- Favorites & Queue Actions -->
+    <string name="browse_mode_favorites">Yêu thích</string>
+    <string name="favorites_empty_hint">Chưa có bài hát yêu thích nào. Chạm biểu tượng trái tim trên màn hình Đang phát hoặc nhấn giữ bài hát bất kỳ.</string>
+    <string name="favorite_add">Thêm vào yêu thích</string>
+    <string name="favorite_remove">Bỏ khỏi yêu thích</string>
+    <string name="favorite_added_feedback">Đã thêm vào yêu thích</string>
+    <string name="favorite_removed_feedback">Đã bỏ khỏi yêu thích</string>
+    <string name="queue_action_play_next">Phát tiếp theo</string>
+    <string name="queue_action_add_to_queue">Thêm vào hàng đợi</string>
+    <string name="queue_feedback_play_next_single">Sẽ phát tiếp: %1$s</string>
+    <string name="queue_feedback_play_next_multiple">Đã chèn %1$d bài phát tiếp theo</string>
+    <string name="queue_feedback_added_single">Đã thêm vào hàng đợi: %1$s</string>
+    <string name="queue_feedback_added_multiple">Đã thêm %1$d bài vào hàng đợi</string>
 
     <!-- Android Auto -->
     <string name="auto_tab_recent">Gần đây</string>
