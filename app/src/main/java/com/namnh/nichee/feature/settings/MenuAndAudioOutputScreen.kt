@@ -70,6 +70,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -112,6 +113,7 @@ import com.namnh.nichee.playback.AudioRouteType
 import com.namnh.nichee.playback.PlaybackUiState
 import com.namnh.nichee.playback.SupportedMixerFormat
 import com.namnh.nichee.playback.UsbMixerMode
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -125,8 +127,13 @@ fun MenuAndAudioOutputScreen(
     onToggleOnlineLyrics: (Boolean) -> Unit = {},
     onToggleNeteaseLyrics: (Boolean) -> Unit = {},
     onSelectThemeMode: (AppThemeMode) -> Unit = {},
+    onToggleDynamicAmbientColor: (Boolean) -> Unit = {},
     onToggleGroupSubfoldersAsAlbums: (Boolean) -> Unit = {},
     onToggleHapticFeedback: (Boolean) -> Unit = {},
+    channelBalance: Float = 0f,
+    monoAudioEnabled: Boolean = false,
+    onChangeChannelBalance: (Float) -> Unit = {},
+    onToggleMonoAudio: (Boolean) -> Unit = {},
     onPreviewRootFolder: (String?) -> Unit = {},
     onSaveFolderSelection: (String, Set<String>) -> Unit = { _, _ -> },
     currentLanguage: AppLanguage = AppLanguage.ENGLISH,
@@ -206,6 +213,16 @@ fun MenuAndAudioOutputScreen(
                         title = stringResource(R.string.menu_language_section),
                         summary = stringResource(languageLabelRes),
                         onClick = { showLanguagePicker = true },
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                    SettingSwitchRow(
+                        title = stringResource(R.string.menu_dynamic_ambient_title),
+                        subtitle = stringResource(R.string.menu_dynamic_ambient_subtitle),
+                        checked = settingsState.dynamicAmbientColorEnabled,
+                        onCheckedChange = onToggleDynamicAmbientColor,
                     )
                 }
             }
@@ -499,6 +516,110 @@ fun MenuAndAudioOutputScreen(
                     checked = settingsState.hapticFeedbackEnabled,
                     onCheckedChange = onToggleHapticFeedback,
                 )
+            }
+
+            // Section 6 (bottom): Channel balance (L/R) & Mono downmix (64-bit DSP, auto-bypassed on USB DAC original quality)
+            val bypassedByOriginalQuality = outputInfo.isOriginalQualityBypassActive(settingsState.bitPerfectEnabled)
+            val channelInteractive = !bypassedByOriginalQuality
+            val balancePct = (channelBalance.coerceIn(-1f, 1f) * 100f).roundToInt()
+            val balanceLabel = when {
+                balancePct < 0 -> stringResource(R.string.eq_balance_left, -balancePct)
+                balancePct > 0 -> stringResource(R.string.eq_balance_right, balancePct)
+                else -> stringResource(R.string.eq_balance_center)
+            }
+            val sectionTitleColor = LocalNicheeThemeTokens.current.sectionTitleColor
+                ?: MaterialTheme.colorScheme.primary
+            SectionCard(title = stringResource(R.string.eq_channel_section_title)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (channelInteractive) 1f else 0.45f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.eq_balance_label),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable(enabled = channelInteractive && balancePct != 0) {
+                                    onChangeChannelBalance(0f)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = balanceLabel,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (balancePct != 0) {
+                                    sectionTitleColor
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground
+                                },
+                            )
+                        }
+                    }
+                    HorizontalBalanceSlider(
+                        balance = channelBalance,
+                        enabled = channelInteractive,
+                        onBalanceChange = onChangeChannelBalance,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "L",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        )
+                        Text(
+                            text = stringResource(R.string.eq_balance_center),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        )
+                        Text(
+                            text = "R",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.eq_balance_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                    SettingSwitchRow(
+                        title = stringResource(R.string.eq_mono_title),
+                        subtitle = stringResource(R.string.eq_mono_subtitle),
+                        checked = monoAudioEnabled,
+                        onCheckedChange = onToggleMonoAudio,
+                        enabled = channelInteractive,
+                    )
+                    if (bypassedByOriginalQuality) {
+                        Text(
+                            text = stringResource(R.string.eq_bit_perfect_bypass_note),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
         }
 

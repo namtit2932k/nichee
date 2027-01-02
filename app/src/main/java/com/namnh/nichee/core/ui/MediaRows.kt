@@ -324,20 +324,12 @@ fun TrackRow(
                 cacheKey = track.albumCoverCacheKey(),
             )
         },
-        trailing = if (isCurrent || isFavorite || !trailingBadge.isNullOrBlank()) {
+        trailing = if (isCurrent || !trailingBadge.isNullOrBlank()) {
             {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (isFavorite) {
-                        Icon(
-                            imageVector = Icons.Rounded.Favorite,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
                     if (!trailingBadge.isNullOrBlank()) {
                         Text(
                             text = trailingBadge,
@@ -360,17 +352,31 @@ fun TrackRow(
             null
         },
     ) {
-        Text(
-            text = track.title,
-            style = if (isCurrent) {
-                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            } else {
-                MaterialTheme.typography.titleMedium
-            },
-            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                text = track.title,
+                style = if (isCurrent) {
+                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (isFavorite) {
+                Icon(
+                    imageVector = Icons.Rounded.Favorite,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
         Text(
             text = AudioTextFormatter.formatTrackSubtitle(
                 track = track,

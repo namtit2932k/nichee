@@ -303,6 +303,10 @@
     <string name="eq_mono_title">Âm thanh Mono</string>
     <string name="eq_mono_subtitle">Gộp đều hai kênh trái và phải — tiện khi chỉ đeo một bên tai nghe</string>
 
+    <!-- Dynamic Ambient Color -->
+    <string name="menu_dynamic_ambient_title">Ánh nền theo ảnh bìa</string>
+    <string name="menu_dynamic_ambient_subtitle">Nhuộm ánh nền dịu cho màn Đang phát và Lời bài hát theo màu bìa album</string>
+
     <!-- Android Auto -->
     <string name="auto_tab_recent">Gần đây</string>
 

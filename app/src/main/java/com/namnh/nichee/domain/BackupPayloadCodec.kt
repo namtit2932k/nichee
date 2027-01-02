@@ -19,6 +19,7 @@ data class BackupSettings(
     val onlineLyricsEnabled: Boolean = true,
     val neteaseLyricsEnabled: Boolean = false,
     val themeMode: AppThemeMode = AppThemeMode.ORANGE_DARK,
+    val dynamicAmbientColorEnabled: Boolean = true,
     val groupSubfoldersAsAlbums: Boolean = true,
     val hapticFeedbackEnabled: Boolean = true,
     val sortModesByScope: Map<LibrarySortScope, LibrarySortMode> = emptyMap(),
@@ -162,6 +163,7 @@ object BackupPayloadCodec {
                 "onlineLyricsEnabled" to JsonValue.Bool(s.onlineLyricsEnabled),
                 "neteaseLyricsEnabled" to JsonValue.Bool(s.neteaseLyricsEnabled),
                 "themeMode" to JsonValue.Str(s.themeMode.name),
+                "dynamicAmbientColorEnabled" to JsonValue.Bool(s.dynamicAmbientColorEnabled),
                 "groupSubfoldersAsAlbums" to JsonValue.Bool(s.groupSubfoldersAsAlbums),
                 "hapticFeedbackEnabled" to JsonValue.Bool(s.hapticFeedbackEnabled),
                 "sortModesByScope" to JsonValue.Obj(sortObj),
@@ -206,6 +208,7 @@ object BackupPayloadCodec {
             neteaseLyricsEnabled = obj.boolOrDefault("neteaseLyricsEnabled", false),
             themeMode = AppThemeMode.entries.firstOrNull { it.name == obj.stringOrNull("themeMode") }
                 ?: AppThemeMode.ORANGE_DARK,
+            dynamicAmbientColorEnabled = obj.boolOrDefault("dynamicAmbientColorEnabled", true),
             groupSubfoldersAsAlbums = obj.boolOrDefault("groupSubfoldersAsAlbums", true),
             hapticFeedbackEnabled = obj.boolOrDefault("hapticFeedbackEnabled", true),
             sortModesByScope = sortModes,

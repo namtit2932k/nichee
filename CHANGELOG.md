@@ -1,4 +1,10 @@
 # Changelog
+## v1.12.0 (2027-01-02)
+- **Hoàn tất `M17 / T-59` — Màu nền thích ứng từ ảnh bìa (`Dynamic Ambient Color`) & tinh chỉnh UX:**
+  - **Dynamic Ambient Color thuần Kotlin (không thêm thư viện ngoài):** thêm `AlbumAmbientColorExtractor` dùng histogram sắc độ 24 nhóm theo độ bão hòa & sáng từ mẫu `36×36 px` lấy thẳng từ cache Coil hiện có (LRU `128` mục, `0` đọc file trùng lặp, tự giữ nền gốc cho bìa đen trắng, tự định hình độ sáng/bão hòa an toàn cho cả nền tối lẫn nền sáng). Chuyển màu mượt `520 ms` trong `drawWithCache` trên cả **`NowPlayingScreen`** và **`LyricsPanel`**, có công tắc **`Ánh nền theo ảnh bìa`** (`Album ambient glow`) trong `Settings → Display & language` (lưu DataStore & sao lưu/khôi phục JSON).
+  - **Tinh chỉnh bố cục theo phản hồi sử dụng:** dời biểu tượng trái tim yêu thích lên nằm gọn ngay cạnh tên bài hát trong `TrackRow`; chuyển thẻ **`Cân bằng kênh & Mono`** (`Channel balance & Mono`) từ màn Equalizer xuống vị trí dưới cùng của màn `Settings`.
+  - **Kiểm chứng:** `ktlintCheck` xanh 100%, `210/210` unit test pass (+3 test mới trong `AlbumAmbientColorExtractorTest` phủ trích xuất màu nổi bật, fallback bìa đen trắng và giới hạn độ sáng/bão hoà cho nền tối/sáng + kiểm tra JSON backup), `lintDebug` & `lintVitalRelease` 0 lỗi, APK release `3.45 MB` (`3,615,788 bytes`, SHA-256 `7e185245b5f46abb97090a610148dec4670f0c402935a2317f97fe915f516454`), cài đè và chụp kiểm chứng trực quan ánh nền thích ứng trên thiết bị thật API 37 với **`0` crash**.
+
 ## v1.11.2 (2027-01-02)
 - **Hoàn tất `M16 / T-58` (khép lại toàn bộ `M16`) — `A–Z` Fast Scroller, `L/R Balance` / `Mono` & biểu tượng yêu thích trên danh sách:**
   - **`A–Z` Fast Scroller mượt 120fps:** thêm `AlphabetIndexBuilder` (chuẩn hóa bỏ dấu tiếng Việt gồm `Đ`/`đ`, tự ánh xạ chỉ số hàng cho cả danh sách 1 cột trên điện thoại và lưới nhiều cột trên tablet, giữ đúng thứ tự A–Z / Z–A) và `AlphabetFastScroller` (highlight chữ cái đang xem qua `derivedStateOf`, bong bóng chữ nổi định vị hoàn toàn trong `graphicsLayer` không gây recompose, rung nhẹ khi đổi chữ) cho **`All tracks`**, **`Albums`** và **`Artists`** (`≥ 20` hàng, tự ẩn khi sắp xếp theo năm/thời lượng).

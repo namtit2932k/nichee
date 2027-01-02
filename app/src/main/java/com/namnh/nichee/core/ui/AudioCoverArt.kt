@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
@@ -41,10 +42,14 @@ import coil3.key.Keyer
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.Options
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Size as CoilSize
+import coil3.toBitmap
 import com.namnh.nichee.core.ui.theme.NicheeDimens
+import com.namnh.nichee.domain.AlbumAmbientColorExtractor
 import com.namnh.nichee.domain.FolderCoverMatcher
 import com.namnh.nichee.widget.WidgetArtworkPolicy
 import java.io.ByteArrayOutputStream
@@ -493,5 +498,54 @@ fun TrackArtwork(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+}
+
+private const val AMBIENT_SAMPLE_PX = 36
+private const val AMBIENT_CACHE_MAX_ENTRIES = 128
+
+private val ambientAccentCache = object : LinkedHashMap<String, Int>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?): Boolean =
+        size > AMBIENT_CACHE_MAX_ENTRIES
+}
+
+/**
+ * Extracts and caches the dominant vibrant ARGB accent color for [trackUri] by sampling a tiny
+ * 36×36 bitmap straight from Coil's existing RAM/disk cache (zero duplicate audio-file I/O).
+ * Returns `null` for monochrome/missing covers so callers fall back cleanly to theme glow.
+ */
+suspend fun resolveAlbumAmbientAccentArgb(context: Context, trackUri: String, cacheKey: String?): Int? {
+    if (trackUri.isBlank()) return null
+    val key = cacheKey?.takeIf { it.isNotBlank() } ?: trackUri
+    synchronized(ambientAccentCache) {
+        if (ambientAccentCache.containsKey(key)) {
+            return ambientAccentCache[key]?.takeIf { it != 0 }
+        }
+    }
+    return withContext(Dispatchers.Default) {
+        val result = runCatching {
+            val loader = SingletonImageLoader.get(context.applicationContext)
+            val request = ImageRequest.Builder(context.applicationContext)
+                .data(AudioCoverArt(trackUri = trackUri, cacheKey = cacheKey))
+                .size(CoilSize(AMBIENT_SAMPLE_PX, AMBIENT_SAMPLE_PX))
+                .precision(Precision.INEXACT)
+                .allowHardware(false)
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .build()
+            val outcome = loader.execute(request) as? SuccessResult ?: return@runCatching null
+            val bitmap = outcome.image.toBitmap(
+                width = outcome.image.width.coerceIn(1, AMBIENT_SAMPLE_PX),
+                height = outcome.image.height.coerceIn(1, AMBIENT_SAMPLE_PX),
+            )
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            AlbumAmbientColorExtractor.extractDominantAccentArgb(pixels)
+        }.getOrNull()
+
+        synchronized(ambientAccentCache) {
+            ambientAccentCache[key] = result ?: 0
+        }
+        result
     }
 }

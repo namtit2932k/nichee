@@ -134,8 +134,6 @@ fun EqualizerScreen(
     onSaveCustomPreset: (String) -> Boolean,
     onDeleteCustomPreset: (String) -> Unit,
     onImportAutoEq: (String, String) -> Boolean,
-    onChangeBalance: (Float) -> Unit = {},
-    onToggleMono: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -532,126 +530,6 @@ fun EqualizerScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-            }
-
-            // Card 5: Channel Balance (L/R) & Mono Downmix (independent of 10-band EQ switch;
-            // auto-bypassed only when USB-C DAC original quality mode is active).
-            val channelInteractive = !bypassedByOriginalQuality
-            val channelAlpha = if (channelInteractive) 1f else 0.45f
-            val balancePct = (config.normalizedBalance * 100f).roundToInt()
-            val balanceLabel = when {
-                balancePct < 0 -> stringResource(R.string.eq_balance_left, -balancePct)
-                balancePct > 0 -> stringResource(R.string.eq_balance_right, balancePct)
-                else -> stringResource(R.string.eq_balance_center)
-            }
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(channelAlpha),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.eq_channel_section_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = sectionTitleColor,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.eq_balance_label),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable(enabled = channelInteractive && balancePct != 0) {
-                                    onChangeBalance(0f)
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                text = balanceLabel,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (balancePct != 0) {
-                                    sectionTitleColor
-                                } else {
-                                    MaterialTheme.colorScheme.onBackground
-                                },
-                            )
-                        }
-                    }
-                    HorizontalBalanceSlider(
-                        balance = config.normalizedBalance,
-                        enabled = channelInteractive,
-                        onBalanceChange = onChangeBalance,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "L",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        )
-                        Text(
-                            text = stringResource(R.string.eq_balance_center),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        )
-                        Text(
-                            text = "R",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.eq_balance_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.eq_mono_title),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            Text(
-                                text = stringResource(R.string.eq_mono_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = config.monoEnabled,
-                            onCheckedChange = onToggleMono,
-                            enabled = channelInteractive,
-                            colors = nicheeSwitchColors(),
-                        )
-                    }
                 }
             }
 
@@ -1191,7 +1069,7 @@ private fun HorizontalGainSlider(
  * with 5% haptic detents and magnetic center snap.
  */
 @Composable
-private fun HorizontalBalanceSlider(
+internal fun HorizontalBalanceSlider(
     balance: Float,
     enabled: Boolean,
     onBalanceChange: (Float) -> Unit,

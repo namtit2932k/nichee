@@ -303,6 +303,10 @@
     <string name="eq_mono_title">Mono audio</string>
     <string name="eq_mono_subtitle">Combines left and right channels equally — useful when listening with one earbud</string>
 
+    <!-- Dynamic Ambient Color -->
+    <string name="menu_dynamic_ambient_title">Album ambient glow</string>
+    <string name="menu_dynamic_ambient_subtitle">Subtly tint Now Playing and Lyrics with the current album cover colors</string>
+
     <!-- Android Auto -->
     <string name="auto_tab_recent">Recent</string>
 

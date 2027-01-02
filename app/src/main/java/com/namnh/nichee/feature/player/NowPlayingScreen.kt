@@ -82,9 +82,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -107,10 +109,12 @@ import com.namnh.nichee.core.ui.TrackArtwork
 import com.namnh.nichee.core.ui.albumCoverCacheKey
 import com.namnh.nichee.core.ui.rememberDismissibleOverlaySheetState
 import com.namnh.nichee.core.ui.rememberSleepTimerBadgeLabel
+import com.namnh.nichee.core.ui.resolveAlbumAmbientAccentArgb
 import com.namnh.nichee.core.ui.sheetVerticalDismissDrag
 import com.namnh.nichee.core.ui.theme.LocalNicheeThemeTokens
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.data.lyrics.LyricsCandidate
+import com.namnh.nichee.domain.AlbumAmbientColorExtractor
 import com.namnh.nichee.domain.AudioTextFormatter
 import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.domain.SleepTimerState
@@ -197,6 +201,7 @@ fun NowPlayingScreen(
     onCancelSleepTimer: () -> Unit = {},
     isFavorite: Boolean = false,
     onToggleFavorite: (Track) -> Unit = {},
+    dynamicAmbientColorEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val track = playbackState.currentTrack ?: return
@@ -233,7 +238,45 @@ fun NowPlayingScreen(
     }
 
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val sheetState = rememberDismissibleOverlaySheetState(onDismiss = onDismiss)
+    val coverCacheKey = track.albumCoverCacheKey()
+    var extractedAmbientArgb by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(track.contentUri, coverCacheKey, dynamicAmbientColorEnabled) {
+        extractedAmbientArgb = if (dynamicAmbientColorEnabled) {
+            resolveAlbumAmbientAccentArgb(
+                context = context,
+                trackUri = track.contentUri,
+                cacheKey = coverCacheKey,
+            )
+        } else {
+            null
+        }
+    }
+
+    val tokens = LocalNicheeThemeTokens.current
+    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dynamicPalette = remember(extractedAmbientArgb, isDarkSurface, dynamicAmbientColorEnabled) {
+        val raw = extractedAmbientArgb
+        if (dynamicAmbientColorEnabled && raw != null) {
+            AlbumAmbientColorExtractor.shapeForTheme(raw, isDarkTheme = isDarkSurface)
+        } else {
+            null
+        }
+    }
+    val targetAmbientGlow = dynamicPalette?.let { Color(it.primaryGlowArgb) } ?: tokens.nowPlayingAmbientGlow
+    val targetSecondaryGlow = dynamicPalette?.let { Color(it.secondaryGlowArgb) } ?: tokens.screenTopGlow
+    val animatedAmbientGlow by animateColorAsState(
+        targetValue = targetAmbientGlow,
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+        label = "now_playing_dynamic_ambient",
+    )
+    val animatedSecondaryGlow by animateColorAsState(
+        targetValue = targetSecondaryGlow,
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+        label = "now_playing_dynamic_secondary",
+    )
 
     // Delayed background prefetch: waits 1100ms until cover glide & waveform morph fully settle
     // so track switches stay 100% 120fps silky smooth; if user opens Lyrics earlier, loads immediately.
@@ -276,9 +319,8 @@ fun NowPlayingScreen(
                 onSwipeUpTriggered = { showLyrics = true },
             ),
         ) {
-            val tokens = LocalNicheeThemeTokens.current
-            val ambientGlow = tokens.nowPlayingAmbientGlow
-            val topGlow = tokens.screenTopGlow
+            val ambientGlow = animatedAmbientGlow
+            val topGlow = animatedSecondaryGlow
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
@@ -286,12 +328,12 @@ fun NowPlayingScreen(
                         val radialBrush = if (ambientGlow != Color.Transparent) {
                             Brush.radialGradient(
                                 colorStops = arrayOf(
-                                    0.0f to ambientGlow.copy(alpha = 0.72f),
-                                    0.48f to topGlow.copy(alpha = 0.28f),
+                                    0.0f to ambientGlow.copy(alpha = if (isDarkSurface) 0.72f else 0.58f),
+                                    0.48f to topGlow.copy(alpha = if (isDarkSurface) 0.30f else 0.24f),
                                     1.0f to Color.Transparent,
                                 ),
                                 center = Offset(size.width * 0.5f, size.height * 0.30f),
-                                radius = size.maxDimension * 0.62f,
+                                radius = size.maxDimension * 0.64f,
                             )
                         } else {
                             null
@@ -599,6 +641,8 @@ fun NowPlayingScreen(
                         lyricsLoading = false
                     }
                 },
+                ambientPrimaryGlow = if (dynamicPalette != null) animatedAmbientGlow else Color.Transparent,
+                ambientSecondaryGlow = if (dynamicPalette != null) animatedSecondaryGlow else Color.Transparent,
             )
         }
     }

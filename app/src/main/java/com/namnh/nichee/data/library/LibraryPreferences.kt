@@ -88,6 +88,10 @@ class LibraryPreferences(private val context: Context) {
         AppThemeMode.entries.firstOrNull { it.name == stored } ?: AppThemeMode.ORANGE_DARK
     }.distinctUntilChanged()
 
+    val dynamicAmbientColorEnabled: Flow<Boolean> = dataStore.data
+        .map { it[KEY_DYNAMIC_AMBIENT_COLOR] ?: true }
+        .distinctUntilChanged()
+
     val groupSubfoldersAsAlbums: Flow<Boolean> = dataStore.data
         .map { it[KEY_GROUP_SUBFOLDERS_AS_ALBUMS] ?: true }
         .distinctUntilChanged()
@@ -207,6 +211,10 @@ class LibraryPreferences(private val context: Context) {
         dataStore.edit { it[KEY_THEME_MODE] = mode.name }
     }
 
+    suspend fun setDynamicAmbientColorEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_DYNAMIC_AMBIENT_COLOR] = enabled }
+    }
+
     suspend fun setGroupSubfoldersAsAlbums(enabled: Boolean) {
         dataStore.edit { it[KEY_GROUP_SUBFOLDERS_AS_ALBUMS] = enabled }
     }
@@ -313,6 +321,7 @@ class LibraryPreferences(private val context: Context) {
             onlineLyricsEnabled = onlineLyricsEnabled.first(),
             neteaseLyricsEnabled = neteaseLyricsEnabled.first(),
             themeMode = themeMode.first(),
+            dynamicAmbientColorEnabled = dynamicAmbientColorEnabled.first(),
             groupSubfoldersAsAlbums = groupSubfoldersAsAlbums.first(),
             hapticFeedbackEnabled = hapticFeedbackEnabled.first(),
             sortModesByScope = sortModesByScope.first(),
@@ -334,6 +343,7 @@ class LibraryPreferences(private val context: Context) {
             prefs[KEY_ONLINE_LYRICS] = settings.onlineLyricsEnabled
             prefs[KEY_NETEASE_LYRICS] = settings.neteaseLyricsEnabled
             prefs[KEY_THEME_MODE] = settings.themeMode.name
+            prefs[KEY_DYNAMIC_AMBIENT_COLOR] = settings.dynamicAmbientColorEnabled
             prefs[KEY_GROUP_SUBFOLDERS_AS_ALBUMS] = settings.groupSubfoldersAsAlbums
             prefs[KEY_HAPTIC_FEEDBACK] = settings.hapticFeedbackEnabled
             prefs[KEY_SORT_MODES_BY_BROWSE] = settings.sortModesByScope
@@ -410,6 +420,7 @@ class LibraryPreferences(private val context: Context) {
         private val KEY_ONLINE_LYRICS = booleanPreferencesKey("online_lyrics_enabled")
         private val KEY_NETEASE_LYRICS = booleanPreferencesKey("netease_lyrics_enabled")
         private val KEY_THEME_MODE = stringPreferencesKey("app_theme_mode")
+        private val KEY_DYNAMIC_AMBIENT_COLOR = booleanPreferencesKey("dynamic_ambient_color_enabled")
         private val KEY_SORT_MODES_BY_BROWSE = stringSetPreferencesKey("sort_modes_by_browse_mode")
         private val KEY_EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         private val KEY_EQ_MODE = stringPreferencesKey("eq_mode")

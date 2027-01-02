@@ -415,6 +415,7 @@ private fun NicheeMainContent(
 
                     MainTab.MENU -> MenuTabHost(
                         settingsViewModel = settingsViewModel,
+                        equalizerViewModel = equalizerViewModel,
                         playbackState = playbackState,
                         sleepTimerController = container.sleepTimerController,
                         currentLanguage = currentLanguage,
@@ -499,6 +500,8 @@ private fun NicheeMainContent(
         ) {
             val favoriteKeys by container.favoritesRepository.favoriteKeysFlow
                 .collectAsStateWithLifecycle(initialValue = emptySet())
+            val dynamicAmbientEnabled by container.libraryPreferences.dynamicAmbientColorEnabled
+                .collectAsStateWithLifecycle(initialValue = true)
             val currentTrackKey = playbackState.currentTrack?.stableKey.orEmpty()
             NowPlayingScreen(
                 playbackState = playbackState,
@@ -536,6 +539,7 @@ private fun NicheeMainContent(
                 onCancelSleepTimer = container.sleepTimerController::cancel,
                 isFavorite = currentTrackKey.isNotEmpty() && currentTrackKey in favoriteKeys,
                 onToggleFavorite = { track -> browserViewModel.toggleFavorite(track.stableKey) },
+                dynamicAmbientColorEnabled = dynamicAmbientEnabled,
             )
         }
     }
@@ -633,8 +637,6 @@ private fun EqualizerTabHost(
         onSaveCustomPreset = equalizerViewModel::saveCustomPreset,
         onDeleteCustomPreset = equalizerViewModel::deleteCustomPreset,
         onImportAutoEq = equalizerViewModel::importAutoEqText,
-        onChangeBalance = equalizerViewModel::setBalance,
-        onToggleMono = equalizerViewModel::setMonoEnabled,
     )
 }
 
@@ -668,12 +670,14 @@ private fun SearchTabHost(
 @Composable
 private fun MenuTabHost(
     settingsViewModel: SettingsViewModel,
+    equalizerViewModel: EqualizerViewModel,
     playbackState: PlaybackUiState,
     sleepTimerController: SleepTimerController,
     currentLanguage: AppLanguage,
     onSelectLanguage: (AppLanguage) -> Unit,
 ) {
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val equalizerState by equalizerViewModel.uiState.collectAsStateWithLifecycle()
     val sleepTimerState by sleepTimerController.state.collectAsStateWithLifecycle()
     MenuAndAudioOutputScreen(
         settingsState = settingsState,
@@ -685,8 +689,13 @@ private fun MenuTabHost(
         onToggleOnlineLyrics = settingsViewModel::setOnlineLyricsEnabled,
         onToggleNeteaseLyrics = settingsViewModel::setNeteaseLyricsEnabled,
         onSelectThemeMode = settingsViewModel::setThemeMode,
+        onToggleDynamicAmbientColor = settingsViewModel::setDynamicAmbientColorEnabled,
         onToggleGroupSubfoldersAsAlbums = settingsViewModel::setGroupSubfoldersAsAlbums,
         onToggleHapticFeedback = settingsViewModel::setHapticFeedbackEnabled,
+        channelBalance = equalizerState.config.normalizedBalance,
+        monoAudioEnabled = equalizerState.config.monoEnabled,
+        onChangeChannelBalance = equalizerViewModel::setBalance,
+        onToggleMonoAudio = equalizerViewModel::setMonoEnabled,
         onPreviewRootFolder = settingsViewModel::setPreviewRootFolder,
         onSaveFolderSelection = settingsViewModel::saveFolderSelection,
         currentLanguage = currentLanguage,

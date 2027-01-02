@@ -27,6 +27,7 @@ class BackupPayloadCodecTest {
                 onlineLyricsEnabled = true,
                 neteaseLyricsEnabled = false,
                 themeMode = AppThemeMode.DARK,
+                dynamicAmbientColorEnabled = false,
                 groupSubfoldersAsAlbums = false,
                 hapticFeedbackEnabled = true,
                 sortModesByScope = mapOf(

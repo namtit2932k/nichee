@@ -46,6 +46,7 @@ data class SettingsUiState(
     val onlineLyricsEnabled: Boolean = true,
     val neteaseLyricsEnabled: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.ORANGE_DARK,
+    val dynamicAmbientColorEnabled: Boolean = true,
     val groupSubfoldersAsAlbums: Boolean = true,
     val hapticFeedbackEnabled: Boolean = true,
     val folderFilterNodes: List<FolderFilterNode> = emptyList(),
@@ -97,10 +98,11 @@ class SettingsViewModel(
             val miscPrefsFlow = combine(
                 libraryPreferences.groupSubfoldersAsAlbums,
                 libraryPreferences.hapticFeedbackEnabled,
+                libraryPreferences.dynamicAmbientColorEnabled,
                 playHistoryRepository?.summaryFlow ?: flowOf(ListeningStatsSummary()),
                 backupStateFlow,
-            ) { groupAlbums, haptics, stats, backupPair ->
-                MiscPrefsBundle(groupAlbums, haptics, stats, backupPair.first, backupPair.second)
+            ) { groupAlbums, haptics, dynamicAmbient, stats, backupPair ->
+                MiscPrefsBundle(groupAlbums, haptics, dynamicAmbient, stats, backupPair.first, backupPair.second)
             }
 
             val uiPrefsFlow = combine(
@@ -118,6 +120,7 @@ class SettingsViewModel(
                     onlineLyrics = values[0] as Boolean,
                     neteaseLyrics = values[1] as Boolean,
                     themeMode = values[2] as AppThemeMode,
+                    dynamicAmbientColorEnabled = misc.dynamicAmbientColorEnabled,
                     bluetoothAutoResume = values[3] as Boolean,
                     groupSubfoldersAsAlbums = misc.groupSubfoldersAsAlbums,
                     hapticFeedbackEnabled = misc.hapticFeedbackEnabled,
@@ -156,6 +159,7 @@ class SettingsViewModel(
                     onlineLyricsEnabled = uiPrefs.onlineLyrics,
                     neteaseLyricsEnabled = uiPrefs.neteaseLyrics,
                     themeMode = uiPrefs.themeMode,
+                    dynamicAmbientColorEnabled = uiPrefs.dynamicAmbientColorEnabled,
                     groupSubfoldersAsAlbums = uiPrefs.groupSubfoldersAsAlbums,
                     hapticFeedbackEnabled = uiPrefs.hapticFeedbackEnabled,
                     folderFilterNodes = uiPrefs.folderNodes,
@@ -200,6 +204,10 @@ class SettingsViewModel(
 
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch { libraryPreferences.setThemeMode(mode) }
+    }
+
+    fun setDynamicAmbientColorEnabled(enabled: Boolean) {
+        viewModelScope.launch { libraryPreferences.setDynamicAmbientColorEnabled(enabled) }
     }
 
     fun setGroupSubfoldersAsAlbums(enabled: Boolean) {
@@ -264,6 +272,7 @@ class SettingsViewModel(
     private data class MiscPrefsBundle(
         val groupSubfoldersAsAlbums: Boolean,
         val hapticFeedbackEnabled: Boolean,
+        val dynamicAmbientColorEnabled: Boolean,
         val listeningStats: ListeningStatsSummary,
         val backupBusy: Boolean,
         val backupFeedback: BackupUiFeedback?,
@@ -273,6 +282,7 @@ class SettingsViewModel(
         val onlineLyrics: Boolean,
         val neteaseLyrics: Boolean,
         val themeMode: AppThemeMode,
+        val dynamicAmbientColorEnabled: Boolean,
         val bluetoothAutoResume: Boolean,
         val groupSubfoldersAsAlbums: Boolean,
         val hapticFeedbackEnabled: Boolean,

@@ -61,11 +61,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -123,6 +126,8 @@ fun LyricsPanel(
     onRefresh: () -> Unit,
     onManualSearch: suspend (String) -> List<LyricsCandidate>,
     onSelectCandidate: (LyricsCandidate) -> Unit,
+    ambientPrimaryGlow: Color = Color.Transparent,
+    ambientSecondaryGlow: Color = Color.Transparent,
     modifier: Modifier = Modifier,
 ) {
     var showManualDialog by remember { mutableStateOf(false) }
@@ -183,6 +188,8 @@ fun LyricsPanel(
     val lyricsBg = MaterialTheme.colorScheme.background
     val activeInk = MaterialTheme.colorScheme.onBackground
 
+    val isDarkLyricsSurface = lyricsBg.luminance() < 0.5f
+
     DismissibleOverlaySheet(
         state = sheetState,
         modifier = modifier,
@@ -193,7 +200,29 @@ fun LyricsPanel(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .nicheeAmbientBackdrop()
+                .then(
+                    if (ambientPrimaryGlow != Color.Transparent) {
+                        Modifier.drawWithCache {
+                            val topAlpha = if (isDarkLyricsSurface) 0.54f else 0.44f
+                            val midAlpha = if (isDarkLyricsSurface) 0.24f else 0.18f
+                            val secondary = if (ambientSecondaryGlow != Color.Transparent) {
+                                ambientSecondaryGlow
+                            } else {
+                                ambientPrimaryGlow
+                            }
+                            val backdrop = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to ambientPrimaryGlow.copy(alpha = topAlpha),
+                                    0.45f to secondary.copy(alpha = midAlpha),
+                                    1.0f to Color.Transparent,
+                                ),
+                            )
+                            onDrawBehind { drawRect(brush = backdrop) }
+                        }
+                    } else {
+                        Modifier.nicheeAmbientBackdrop()
+                    },
+                )
                 .safeDrawingPadding(),
         ) {
             val isCompactHeight = maxHeight < 500.dp
