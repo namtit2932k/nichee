@@ -712,6 +712,40 @@ class EqualizerAudioSinkTest {
         }
     }
 
+    @Test
+    fun `crossfade fade-in rescales proportionally across sample rate change and snaps to unity on flush`() {
+        val fakeSink = RecordingAudioSink()
+        val controller = EqualizerSinkController()
+        val rampController = CrossfadeRampController()
+        val eqSink = EqualizerAudioSink(fakeSink, controller, rampController)
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = 48_000)
+
+        // Start a 1,000 ms fade-in (48,000 frames at 48 kHz) and consume 50% (24,000 frames)
+        rampController.startFadeIn(1_000L)
+        val firstHalf = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 48_000, frames = 24_000, amplitude = 0.5)
+        assertTrue(eqSink.handleBuffer(firstHalf, 0L, 1))
+
+        // Reconfigure to 96 kHz mid-fade: remaining 50% must now take 48,000 frames at 96 kHz
+        configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate = 96_000)
+        val quarterAt96k = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 96_000, frames = 24_000, amplitude = 0.5)
+        val inRms = measureStereoRms(quarterAt96k.duplicate(), C.ENCODING_PCM_FLOAT, skipFrames = 1_000)
+        assertTrue(eqSink.handleBuffer(quarterAt96k, 500_000L, 1))
+        val midOutRms = measureStereoRms(
+            ByteBuffer.wrap(fakeSink.lastWrittenBytes).order(ByteOrder.LITTLE_ENDIAN),
+            C.ENCODING_PCM_FLOAT,
+            skipFrames = 1_000,
+        )
+        // Progress goes 0.50 -> 0.75 (still strictly attenuated below unity)
+        assertTrue("Expected rescaled fade-in to stay below unity: out=$midOutRms in=$inRms", midOutRms < inRms * 0.90)
+
+        // Manual seek triggers flush(): FADE_IN must immediately snap to unity (1.0) so seek is never muted
+        eqSink.flush()
+        val afterSeek = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = 96_000, frames = 4_096, amplitude = 0.5)
+        val expectedBytes = afterSeek.toByteArrayCopy()
+        assertTrue(eqSink.handleBuffer(afterSeek, 1_000_000L, 1))
+        assertArrayEquals(expectedBytes, fakeSink.lastWrittenBytes)
+    }
+
     private fun encodeStereoSinePhase(
         freqHz: Double,
         sampleRate: Int,

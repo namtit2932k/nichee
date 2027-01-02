@@ -328,6 +328,7 @@ class EqualizerDspBank {
     private var monoMixStep: Double = 0.0
     private var channelRampFramesRemaining: Int = 0
     private var activeFilters: Array<BiquadCoefficients> = emptyArray()
+    private var activeBandMask: BooleanArray = BooleanArray(0)
     private var z1: DoubleArray = DoubleArray(0)
     private var z2: DoubleArray = DoubleArray(0)
 
@@ -361,6 +362,10 @@ class EqualizerDspBank {
         val desiredRightGain = if (bal < 0.0) (1.0 + bal).coerceIn(0.0, 1.0) else 1.0
         val desiredMonoMix = if (config.monoEnabled) 1.0 else 0.0
         this.activeFilters = filters
+        this.activeBandMask = BooleanArray(filters.size) { i ->
+            val c = filters[i]
+            c.b0 != 1.0 || c.b1 != 0.0 || c.b2 != 0.0 || c.a1 != 0.0 || c.a2 != 0.0
+        }
 
         if (layoutChanged || resetStates) {
             this.preampLinear = desiredPreamp
@@ -496,11 +501,13 @@ class EqualizerDspBank {
 
     private fun applyToneChain(input: Double, channel: Int): Double {
         val filters = activeFilters
+        val mask = activeBandMask
         if (filters.isEmpty() && preampLinear == 1.0) return input
         var x = input * preampLinear
         val chCount = channelCount
         val ch = if (channel < chCount) channel else 0
         for (i in filters.indices) {
+            if (!mask[i]) continue
             val c = filters[i]
             val slot = i * chCount + ch
             val y = c.b0 * x + z1[slot]

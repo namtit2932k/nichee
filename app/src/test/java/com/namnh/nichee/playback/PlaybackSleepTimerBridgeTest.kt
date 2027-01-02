@@ -91,6 +91,43 @@ class PlaybackSleepTimerBridgeTest {
     }
 
     @Test
+    fun `unplugging USB DAC mid-countdown still fades out smoothly during final 5 seconds`() = runTest {
+        val controller = SleepTimerController(clockElapsedMs = { testScheduler.currentTime })
+        val observedMultipliers = mutableListOf<Float>()
+        var bypassActive = true
+        var pauseCalls = 0
+        val bridge = PlaybackSleepTimerBridge(
+            sleepTimerController = controller,
+            scope = backgroundScope,
+            isOriginalQualityBypassActive = { bypassActive },
+            onFadeMultiplierChanged = { observedMultipliers.add(it) },
+            onPausePlayback = { pauseCalls++ },
+        )
+        bridge.startObserving()
+        runCurrent()
+
+        controller.startCountdownSeconds(totalSeconds = 30)
+        runCurrent()
+
+        // At t=15s user unplugs USB DAC -> speaker/BT playback resumes; fade window at t=25s must still engage
+        advanceTimeBy(15_000L)
+        bypassActive = false
+        runCurrent()
+
+        advanceTimeBy(12_000L) // t=27s (3s remaining)
+        runCurrent()
+        assertEquals(0, pauseCalls)
+        assertTrue("Expected smooth fade after USB DAC unplug", bridge.currentFadeMultiplier < 0.9f)
+
+        advanceTimeBy(3_500L)
+        runCurrent()
+        assertEquals(1, pauseCalls)
+        assertEquals(1.0f, bridge.currentFadeMultiplier, 1e-4f)
+
+        bridge.stop()
+    }
+
+    @Test
     fun `cancelling mid-fade restores full volume multiplier immediately`() = runTest {
         val controller = SleepTimerController(clockElapsedMs = { testScheduler.currentTime })
         val observedMultipliers = mutableListOf<Float>()

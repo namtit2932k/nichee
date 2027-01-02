@@ -107,6 +107,7 @@ private class MediaControllerTransport(private val delegate: MediaController) : 
 }
 
 data class PlaybackPositionState(
+    val trackId: Long = -1L,
     val positionMs: Long = 0L,
     val updatedAtElapsedMs: Long = 0L,
     val durationMs: Long = 0L,
@@ -126,6 +127,7 @@ data class PlaybackUiState(
     val audioOutputInfo: AudioOutputInfo = AudioOutputInfo(),
 ) {
     fun toPositionState(): PlaybackPositionState = PlaybackPositionState(
+        trackId = currentTrack?.id ?: -1L,
         positionMs = positionMs,
         updatedAtElapsedMs = positionUpdatedAtElapsedMs,
         durationMs = durationMs,
@@ -188,8 +190,10 @@ class PlaybackController internal constructor(
     private var isUiInForeground: Boolean = true
     private var catalogJob: Job? = null
     private var queueBuildJob: Job? = null
+    private var queueEpoch: Long = 0L
     private var restoreJob: Job? = null
     private var pendingPlayRequest: PendingPlayRequest? = null
+    private var pendingTransportAction: ((PlaybackTransport) -> Unit)? = null
 
     @Volatile
     private var activeSourcePlaylistId: Long? = null
@@ -245,6 +249,8 @@ class PlaybackController internal constructor(
                 boundTransport.addListener(controllerListener)
                 val pending = pendingPlayRequest
                 pendingPlayRequest = null
+                val pendingAction = pendingTransportAction
+                pendingTransportAction = null
                 if (pending != null) {
                     playQueue(
                         tracks = pending.tracks,
@@ -252,6 +258,8 @@ class PlaybackController internal constructor(
                         shuffle = pending.shuffle,
                         sourcePlaylistId = pending.sourcePlaylistId,
                     )
+                } else if (pendingAction != null) {
+                    pendingAction(boundTransport)
                 }
                 syncFromController(checkQueueItems = true)
             } catch (e: CancellationException) {
@@ -259,6 +267,7 @@ class PlaybackController internal constructor(
             } catch (e: Exception) {
                 val hadPending = pendingPlayRequest != null
                 pendingPlayRequest = null
+                pendingTransportAction = null
                 logError(
                     if (hadPending) {
                         "Failed to connect MediaController; dropped pending playQueue request"
@@ -349,15 +358,20 @@ class PlaybackController internal constructor(
                     while (isActive) {
                         val c = controller
                         if (c != null && c.isPlaying) {
-                            val now = elapsedRealtimeMs()
-                            val trackDuration = _state.value.currentTrack?.durationMs?.takeIf { d -> d > 0L }
-                                ?: c.duration.takeIf { d -> d > 0L }
-                                ?: 0L
-                            _positionState.value = PlaybackPositionState(
-                                positionMs = c.currentPosition.coerceAtLeast(0L),
-                                updatedAtElapsedMs = now,
-                                durationMs = trackDuration,
-                            )
+                            val activeTrack = _state.value.currentTrack
+                            val liveMediaId = c.currentMediaItem?.mediaId?.toLongOrNull()
+                            if (activeTrack == null || liveMediaId == null || liveMediaId == activeTrack.id) {
+                                val now = elapsedRealtimeMs()
+                                val trackDuration = activeTrack?.durationMs?.takeIf { d -> d > 0L }
+                                    ?: c.duration.takeIf { d -> d > 0L }
+                                    ?: 0L
+                                _positionState.value = PlaybackPositionState(
+                                    trackId = liveMediaId ?: activeTrack?.id ?: -1L,
+                                    positionMs = c.currentPosition.coerceAtLeast(0L),
+                                    updatedAtElapsedMs = now,
+                                    durationMs = trackDuration,
+                                )
+                            }
                         }
                         delay(POSITION_POLL_MS)
                     }
@@ -441,24 +455,41 @@ class PlaybackController internal constructor(
             return
         }
         pendingPlayRequest = null
+        pendingTransportAction = null
         hasRestoredSession = true
+        val epoch = ++queueEpoch
         queueBuildJob?.cancel()
         queueBuildJob = scope.launch {
-            val prepared = withContext(defaultDispatcher) {
-                val mergedMap = LinkedHashMap<Long, Track>(tracksById.size + tracks.size)
-                mergedMap.putAll(tracksById)
-                tracks.forEach { mergedMap[it.id] = it }
-                val items = tracks.map(mediaItemMapper)
-                mergedMap to items
+            val items = withContext(defaultDispatcher) {
+                tracks.map(mediaItemMapper)
             }
+            if (epoch != queueEpoch) return@launch
             val activeController = controller ?: return@launch
-            tracksById = prepared.first
-            catalogVersion++
+            mergeTracksIntoCatalogOnMain(tracks)
             val safeIndex = if (shuffle) tracks.indices.random() else startIndex.coerceIn(0, tracks.lastIndex)
             activeController.shuffleModeEnabled = shuffle
-            activeController.setMediaItems(prepared.second, safeIndex, 0L)
+            activeController.setMediaItems(items, safeIndex, 0L)
             activeController.prepare()
             activeController.play()
+        }
+    }
+
+    private fun mergeTracksIntoCatalogOnMain(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        val merged = LinkedHashMap<Long, Track>(tracksById.size + tracks.size)
+        merged.putAll(tracksById)
+        tracks.forEach { merged[it.id] = it }
+        tracksById = merged
+        catalogVersion++
+    }
+
+    private fun withConnectedTransport(action: (PlaybackTransport) -> Unit) {
+        val c = controller
+        if (c != null) {
+            action(c)
+        } else {
+            pendingTransportAction = action
+            ensureConnected()
         }
     }
 
@@ -488,31 +519,29 @@ class PlaybackController internal constructor(
             return
         }
         val prevJob = queueBuildJob
+        val epoch = queueEpoch
         queueBuildJob = scope.launch {
             prevJob?.join()
+            if (epoch != queueEpoch) return@launch
             val liveController = controller ?: run {
                 playQueue(tracks = tracks, startIndex = 0, shuffle = false)
                 return@launch
             }
-            val prepared = withContext(defaultDispatcher) {
-                val mergedMap = LinkedHashMap<Long, Track>(tracksById.size + tracks.size)
-                mergedMap.putAll(tracksById)
-                tracks.forEach { mergedMap[it.id] = it }
-                val items = tracks.map(mediaItemMapper)
-                mergedMap to items
+            val items = withContext(defaultDispatcher) {
+                tracks.map(mediaItemMapper)
             }
-            tracksById = prepared.first
-            catalogVersion++
+            if (epoch != queueEpoch) return@launch
+            mergeTracksIntoCatalogOnMain(tracks)
             val count = liveController.mediaItemCount
             if (count == 0) {
-                liveController.setMediaItems(prepared.second, 0, 0L)
+                liveController.setMediaItems(items, 0, 0L)
                 liveController.prepare()
                 liveController.play()
             } else if (insertNext) {
                 val insertIndex = (liveController.currentMediaItemIndex + 1).coerceIn(0, count)
-                liveController.addMediaItems(insertIndex, prepared.second)
+                liveController.addMediaItems(insertIndex, items)
             } else {
-                liveController.addMediaItems(prepared.second)
+                liveController.addMediaItems(items)
             }
             syncFromController(checkQueueItems = true)
         }
@@ -532,91 +561,93 @@ class PlaybackController internal constructor(
             return
         }
         val prevJob = queueBuildJob
+        val epoch = queueEpoch
         queueBuildJob = scope.launch {
             prevJob?.join()
-            if (activeSourcePlaylistId != playlistId) return@launch
+            if (epoch != queueEpoch || activeSourcePlaylistId != playlistId) return@launch
             val activeController = controller ?: return@launch
             if (activeController.mediaItemCount == 0) return@launch
-            val prepared = withContext(defaultDispatcher) {
-                val mergedMap = LinkedHashMap<Long, Track>(tracksById.size + addedTracks.size)
-                mergedMap.putAll(tracksById)
-                addedTracks.forEach { mergedMap[it.id] = it }
-                val items = addedTracks.map(mediaItemMapper)
-                mergedMap to items
+            val items = withContext(defaultDispatcher) {
+                addedTracks.map(mediaItemMapper)
             }
-            if (activeSourcePlaylistId != playlistId) return@launch
-            tracksById = prepared.first
-            catalogVersion++
-            activeController.addMediaItems(prepared.second)
+            if (epoch != queueEpoch || activeSourcePlaylistId != playlistId) return@launch
+            mergeTracksIntoCatalogOnMain(addedTracks)
+            activeController.addMediaItems(items)
             syncFromController(checkQueueItems = true)
         }
     }
 
     fun togglePlayPause() {
-        val c = controller ?: run {
-            ensureConnected()
-            return
-        }
-        if (c.isPlaying) {
-            c.pause()
-        } else {
-            if (c.playbackState == Player.STATE_IDLE && c.mediaItemCount > 0) {
-                c.prepare()
+        withConnectedTransport { c ->
+            if (c.isPlaying) {
+                c.pause()
+            } else if (c.mediaItemCount > 0) {
+                if (c.playbackState == Player.STATE_IDLE) {
+                    c.prepare()
+                }
+                c.play()
             }
-            c.play()
         }
     }
 
     fun seekTo(positionMs: Long) {
-        val c = controller ?: return
-        val clamped = positionMs.coerceAtLeast(0L)
-        c.seekTo(clamped)
-        val now = elapsedRealtimeMs()
-        val duration = _state.value.durationMs.takeIf { it > 0L } ?: _positionState.value.durationMs
-        _positionState.value = PlaybackPositionState(
-            positionMs = clamped,
-            updatedAtElapsedMs = now,
-            durationMs = duration,
-        )
+        withConnectedTransport { c ->
+            val clamped = positionMs.coerceAtLeast(0L)
+            c.seekTo(clamped)
+            val now = elapsedRealtimeMs()
+            val duration = _state.value.durationMs.takeIf { it > 0L } ?: _positionState.value.durationMs
+            val activeId = _state.value.currentTrack?.id ?: _positionState.value.trackId
+            _positionState.value = PlaybackPositionState(
+                trackId = activeId,
+                positionMs = clamped,
+                updatedAtElapsedMs = now,
+                durationMs = duration,
+            )
+        }
     }
 
     fun skipNext() {
-        val c = controller ?: return
-        if (c.hasNextMediaItem()) c.seekToNextMediaItem()
+        withConnectedTransport { c ->
+            if (c.hasNextMediaItem()) c.seekToNextMediaItem()
+        }
     }
 
     fun skipPrevious() {
-        val c = controller ?: return
-        if (c.currentPosition > RESTART_THRESHOLD_MS) {
-            seekTo(0L)
-        } else if (c.hasPreviousMediaItem()) {
-            c.seekToPreviousMediaItem()
-        } else {
-            seekTo(0L)
+        withConnectedTransport { c ->
+            if (c.currentPosition > RESTART_THRESHOLD_MS) {
+                seekTo(0L)
+            } else if (c.hasPreviousMediaItem()) {
+                c.seekToPreviousMediaItem()
+            } else {
+                seekTo(0L)
+            }
         }
     }
 
     fun toggleShuffle() {
-        val c = controller ?: return
-        c.shuffleModeEnabled = !c.shuffleModeEnabled
-        syncFromController(checkQueueItems = false)
+        withConnectedTransport { c ->
+            c.shuffleModeEnabled = !c.shuffleModeEnabled
+            syncFromController(checkQueueItems = false)
+        }
     }
 
     fun cycleRepeatMode() {
-        val c = controller ?: return
-        c.repeatMode = when (c.repeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
+        withConnectedTransport { c ->
+            c.repeatMode = when (c.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+            syncFromController(checkQueueItems = false)
         }
-        syncFromController(checkQueueItems = false)
     }
 
     fun playQueueIndex(index: Int) {
-        val c = controller ?: return
-        if (index in 0 until c.mediaItemCount) {
-            c.seekToDefaultPosition(index)
-            c.play()
+        withConnectedTransport { c ->
+            if (index in 0 until c.mediaItemCount) {
+                c.seekToDefaultPosition(index)
+                c.play()
+            }
         }
     }
 
@@ -634,6 +665,10 @@ class PlaybackController internal constructor(
             cachedTimelineCount = -1
             c.moveMediaItem(fromIndex, toIndex)
         }
+    }
+
+    internal fun syncForTest(checkQueueItems: Boolean = false) {
+        syncFromController(checkQueueItems = checkQueueItems)
     }
 
     private fun syncFromController(checkQueueItems: Boolean = true) {
@@ -710,12 +745,17 @@ class PlaybackController internal constructor(
         val prevState = _state.value
         val trackChanged = currentTrack?.id != prevState.currentTrack?.id
         val rawPos = c.currentPosition.coerceAtLeast(0L)
-        val cleanPos = if (trackChanged && c.playbackState == Player.STATE_BUFFERING && rawPos > 500L) {
+        // Both gapless and pre-rolled crossfade transitions arrive in STATE_READY (not STATE_BUFFERING),
+        // so clear any stale previous-track tail position whenever transitioning between live tracks
+        // (while still preserving restored session position when prevState.currentTrack == null).
+        val cleanPos = if (trackChanged && prevState.currentTrack != null && rawPos > 500L) {
             0L
         } else {
             rawPos
         }
+        val activeTrackId = currentTrack?.id ?: activeMediaId ?: -1L
         _positionState.value = PlaybackPositionState(
+            trackId = activeTrackId,
             positionMs = cleanPos,
             updatedAtElapsedMs = now,
             durationMs = duration,

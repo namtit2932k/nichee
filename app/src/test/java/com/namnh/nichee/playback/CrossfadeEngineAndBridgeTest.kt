@@ -58,6 +58,25 @@ class CrossfadeEngineAndBridgeTest {
     }
 
     @Test
+    fun `audio-thread LUT gains match exact perceptual curve within 0_0005 and stay monotonic`() {
+        var prevOut = 1.0
+        var prevIn = 0.0
+        for (step in 0..100) {
+            val p = step / 100.0
+            val outLut = CrossfadeEngine.fadeOutGain(p)
+            val inLut = CrossfadeEngine.fadeInGain(p)
+            val expectedOut = Math.pow(kotlin.math.cos(p * (Math.PI / 2.0)), 1.6)
+            val expectedIn = Math.pow(kotlin.math.sin(p * (Math.PI / 2.0)), 2.4)
+            assertEquals("fadeOut LUT mismatch at p=$p", expectedOut, outLut, 0.0005)
+            assertEquals("fadeIn LUT mismatch at p=$p", expectedIn, inLut, 0.0005)
+            assertTrue("fadeOut must decrease monotonically at p=$p", outLut <= prevOut + 1e-9)
+            assertTrue("fadeIn must increase monotonically at p=$p", inLut >= prevIn - 1e-9)
+            prevOut = outLut
+            prevIn = inLut
+        }
+    }
+
+    @Test
     fun `computeDelayUntilPrepareMs returns expected pre-roll trigger offset or null near end`() {
         assertNull(
             CrossfadeEngine.computeDelayUntilPrepareMs(

@@ -10,6 +10,7 @@ internal data class RecreatePlayerSnapshot<Item>(
     val playWhenReady: Boolean,
     val shuffleEnabled: Boolean,
     val repeatMode: Int,
+    val shuffleOrderIndices: IntArray? = null,
 )
 
 /**

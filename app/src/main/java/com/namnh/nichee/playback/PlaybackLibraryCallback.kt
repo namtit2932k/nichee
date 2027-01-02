@@ -187,6 +187,10 @@ internal class PlaybackLibraryCallback(
     }
 
     @OptIn(UnstableApi::class)
+    private var cachedSearchQuery: String = ""
+    private var cachedSearchNodes: List<com.namnh.nichee.domain.AutoBrowseNode> = emptyList()
+    private var cachedSearchAtMs: Long = 0L
+
     override fun onSearch(
         session: MediaLibrarySession,
         browser: MediaSession.ControllerInfo,
@@ -200,6 +204,9 @@ internal class PlaybackLibraryCallback(
         val matches = withContext(Dispatchers.Default) {
             AndroidAutoLibraryTree.search(query, snapshot, labelsProvider())
         }
+        cachedSearchQuery = query
+        cachedSearchNodes = matches
+        cachedSearchAtMs = System.currentTimeMillis()
         session.notifySearchResultChanged(browser, query, matches.size, params)
         LibraryResult.ofVoid()
     }
@@ -216,9 +223,16 @@ internal class PlaybackLibraryCallback(
         if (!MediaCallerAccessPolicy.canBrowseLibrary(classifyCaller(session, browser))) {
             return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
         }
-        val snapshot = loadAutoLibrarySnapshot()
-        val nodes = withContext(Dispatchers.Default) {
-            AndroidAutoLibraryTree.search(query, snapshot, labelsProvider(), page, pageSize)
+        val now = System.currentTimeMillis()
+        val nodes = if (query == cachedSearchQuery && now - cachedSearchAtMs <= SEARCH_CACHE_TTL_MS) {
+            val from = (page.coerceAtLeast(0) * pageSize.coerceAtLeast(1)).coerceAtMost(cachedSearchNodes.size)
+            val to = (from + pageSize.coerceAtLeast(1)).coerceAtMost(cachedSearchNodes.size)
+            cachedSearchNodes.subList(from, to)
+        } else {
+            val snapshot = loadAutoLibrarySnapshot()
+            withContext(Dispatchers.Default) {
+                AndroidAutoLibraryTree.search(query, snapshot, labelsProvider(), page, pageSize)
+            }
         }
         val items = ImmutableList.copyOf(nodes.map(AndroidAutoMediaItemMapper::toLibraryMediaItem))
         LibraryResult.ofItemList(items, params)
@@ -306,15 +320,10 @@ internal class PlaybackLibraryCallback(
             }
         }
 
+        // Always resolve external items strictly through our local library tree — never trust
+        // caller-supplied localConfiguration URIs (prevents arbitrary URI injection).
         val resolvedItems = withContext(Dispatchers.Default) {
-            requested.mapNotNull { item ->
-                if (item.localConfiguration != null) {
-                    item
-                } else {
-                    val queue = AndroidAutoLibraryTree.resolveQueue(item.mediaId, snapshot, labels)
-                    queue?.tracks?.getOrNull(queue.startIndex)?.let(PlaybackMediaItemMapper::toMediaItem)
-                }
-            }
+            resolveExternalItemsById(requested, snapshot, labels)
         }
         val safeStart = if (resolvedItems.isEmpty()) 0 else startIndex.coerceIn(0, resolvedItems.lastIndex)
         return MediaSession.MediaItemsWithStartPosition(
@@ -322,5 +331,19 @@ internal class PlaybackLibraryCallback(
             safeStart,
             startPositionMs.coerceAtLeast(0L),
         )
+    }
+
+    companion object {
+        private const val SEARCH_CACHE_TTL_MS = 10_000L
+
+        internal fun resolveExternalItemsById(
+            requested: List<MediaItem>,
+            snapshot: AutoLibrarySnapshot,
+            labels: AutoTreeLabels,
+            mediaItemMapper: (com.namnh.nichee.core.model.Track) -> MediaItem = PlaybackMediaItemMapper::toMediaItem,
+        ): List<MediaItem> = requested.mapNotNull { item ->
+            val queue = AndroidAutoLibraryTree.resolveQueue(item.mediaId, snapshot, labels)
+            queue?.tracks?.getOrNull(queue.startIndex)?.let(mediaItemMapper)
+        }
     }
 }

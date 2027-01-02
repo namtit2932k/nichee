@@ -244,6 +244,52 @@ class PlaybackControllerTest {
         assertEquals(0, fake.currentMediaItemIndex)
     }
 
+    @Test
+    fun `transport action tapped while disconnected executes immediately after reconnect`() {
+        val gate = CompletableDeferred<PlaybackTransport>()
+        val fake = FakePlaybackTransport().apply {
+            setMediaItems(
+                listOf(
+                    MediaItem.Builder().setMediaId("1").build(),
+                    MediaItem.Builder().setMediaId("2").build(),
+                ),
+                0,
+                0L,
+            )
+            playbackState = Player.STATE_READY
+        }
+        val controller = newController { gate.await() }
+
+        // User taps Next while MediaController is still reconnecting
+        controller.skipNext()
+        assertEquals(0, fake.currentMediaItemIndex)
+
+        gate.complete(fake)
+        assertEquals(1, fake.currentMediaItemIndex)
+    }
+
+    @Test
+    fun `track switch in STATE_READY zeroes stale previous-track tail position and tags trackId`() {
+        val fake = FakePlaybackTransport()
+        val controller = newController { fake }
+        controller.playQueue(listOf(fakeTrack(1L), fakeTrack(2L)), startIndex = 0, shuffle = false)
+
+        // Simulate Track 1 near end (179_500ms), then ExoPlayer advances index to Track 2 while
+        // currentPosition still momentarily reports Track 1's tail in STATE_READY
+        fake.currentPosition = 179_500L
+        fake.playbackState = Player.STATE_READY
+        controller.syncForTest(checkQueueItems = true)
+        assertEquals(1L, controller.positionState.value.trackId)
+
+        fake.currentMediaItemIndex = 1
+        fake.currentPosition = 179_500L
+        controller.syncForTest(checkQueueItems = false)
+
+        assertEquals(2L, controller.state.value.currentTrack?.id)
+        assertEquals(2L, controller.positionState.value.trackId)
+        assertEquals(0L, controller.positionState.value.positionMs)
+    }
+
     private fun newController(connector: suspend () -> PlaybackTransport): PlaybackController = PlaybackController(
         transportConnector = connector,
         mainDispatcher = Dispatchers.Unconfined,
@@ -281,6 +327,7 @@ class PlaybackControllerTest {
 
     private class FakePlaybackTransport : PlaybackTransport {
         val items = ArrayList<MediaItem>()
+        private val listeners = ArrayList<Player.Listener>()
         var setMediaItemsCallCount = 0
         var playCalledCount = 0
         var pauseCalledCount = 0
@@ -297,7 +344,15 @@ class PlaybackControllerTest {
         override var shuffleModeEnabled: Boolean = false
         override var repeatMode: Int = Player.REPEAT_MODE_OFF
 
-        override fun addListener(listener: Player.Listener) {}
+        override fun addListener(listener: Player.Listener) {
+            listeners.add(listener)
+        }
+
+        fun notifyMediaItemTransition() {
+            listeners.forEach {
+                it.onMediaItemTransition(currentMediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+            }
+        }
         override fun getMediaItemAt(index: Int): MediaItem = items[index]
 
         override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) {

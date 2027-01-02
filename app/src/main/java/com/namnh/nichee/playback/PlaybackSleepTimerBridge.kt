@@ -88,9 +88,9 @@ internal class PlaybackSleepTimerBridge(
                     onFadeMultiplierChanged(multiplier)
                 }
                 val nextDelayMs = when {
-                    bypassFade -> remaining.coerceAtLeast(100L)
                     remaining <= SleepTimerEngine.FADE_OUT_DURATION_MS + 150L -> 80L
-                    // Suspend directly until the 5-second fade window begins (0 periodic wakeups, H-08).
+                    // Always wake once at the 5-second fade boundary (0 periodic wakeups) so unplugging
+                    // a USB DAC mid-countdown still gets a smooth speaker/Bluetooth fade-out.
                     else -> (remaining - SleepTimerEngine.FADE_OUT_DURATION_MS).coerceAtLeast(100L)
                 }
                 delay(nextDelayMs)

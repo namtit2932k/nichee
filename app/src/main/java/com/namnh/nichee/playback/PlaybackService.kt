@@ -65,6 +65,7 @@ class PlaybackService : MediaLibraryService() {
     private var btAutoResumeJob: Job? = null
     private var snapshotPersistJob: Job? = null
     private var outputRefreshJob: Job? = null
+    private var isServiceDestroyed: Boolean = false
     private var cachedSnapshotQueueIds: List<Long> = emptyList()
     private var cachedSnapshotFirstId: Long = -1L
     private var cachedSnapshotLastId: Long = -1L
@@ -226,6 +227,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        isServiceDestroyed = true
         recreateCoordinator.cancel()
         snapshotPersistJob?.cancel()
         outputRefreshJob?.cancel()
@@ -349,23 +351,18 @@ class PlaybackService : MediaLibraryService() {
             incomingPlayer.setMediaItem(nextItem, 0L)
             incomingPlayer.prepare()
 
-            // Splice surrounding queue items in small frame-budget chunks (<= 200 items/frame)
-            // while Track B buffers in the background so no single frame ever stalls the waveform.
-            var beforeInserted = 0
-            while (beforeInserted < itemsBefore.size) {
-                delay(PRELOAD_SLICE_DELAY_MS)
-                val end = (beforeInserted + PRELOAD_SLICE_SIZE).coerceAtMost(itemsBefore.size)
-                incomingPlayer.addMediaItems(beforeInserted, itemsBefore.subList(beforeInserted, end))
-                beforeInserted = end
+            // Attach surrounding queue in just 2 O(N) calls (instead of 100 chunked O(N^2) timeline copies)
+            // separated by frame yields while Track B decodes silently in the background.
+            if (itemsBefore.isNotEmpty()) {
+                delay(150L)
+                incomingPlayer.addMediaItems(0, itemsBefore)
             }
-            var afterInserted = 0
-            while (afterInserted < itemsAfter.size) {
-                delay(PRELOAD_SLICE_DELAY_MS)
-                val end = (afterInserted + PRELOAD_SLICE_SIZE).coerceAtMost(itemsAfter.size)
-                incomingPlayer.addMediaItems(itemsAfter.subList(afterInserted, end))
-                afterInserted = end
+            if (itemsAfter.isNotEmpty()) {
+                delay(32L)
+                incomingPlayer.addMediaItems(itemsAfter)
             }
             if (shuffleIndices != null && shuffleIndices.size == itemCount) {
+                delay(16L)
                 incomingPlayer.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(shuffleIndices, System.nanoTime()))
             }
             return ExoIncomingCrossfadeDeckHandle(incomingPlayer, incomingRamp)
@@ -445,9 +442,11 @@ class PlaybackService : MediaLibraryService() {
         return ExoOutgoingCrossfadeDeckHandle(
             deckPlayer = outgoingPlayer,
             focusLossWatcher = focusLossWatcher,
+            releaseScope = serviceScope,
+            isServiceDestroyed = { isServiceDestroyed },
             onTransferAudioFocusToActive = {
                 val live = player
-                if (live != null && live !== outgoingPlayer) {
+                if (!isServiceDestroyed && live != null && live !== outgoingPlayer) {
                     live.setAudioAttributes(PlayerFactory.MEDIA_AUDIO_ATTRIBUTES, true)
                     live.setHandleAudioBecomingNoisy(true)
                 }
@@ -490,6 +489,11 @@ class PlaybackService : MediaLibraryService() {
                 playWhenReady = player.playWhenReady,
                 shuffleEnabled = player.shuffleModeEnabled,
                 repeatMode = player.repeatMode,
+                shuffleOrderIndices = if (player.shuffleModeEnabled) {
+                    captureShuffleOrder(player.currentTimeline)
+                } else {
+                    null
+                },
             )
 
             override fun detachAndRelease(player: ExoPlayer) {
@@ -521,6 +525,10 @@ class PlaybackService : MediaLibraryService() {
                         snapshot.currentIndex.coerceIn(0, snapshot.items.lastIndex),
                         snapshot.positionMs,
                     )
+                    val shuffleOrder = snapshot.shuffleOrderIndices
+                    if (snapshot.shuffleEnabled && shuffleOrder != null && shuffleOrder.size == snapshot.items.size) {
+                        player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(shuffleOrder, System.nanoTime()))
+                    }
                     player.prepare()
                     player.playWhenReady = snapshot.playWhenReady
                 }
@@ -592,7 +600,10 @@ class PlaybackService : MediaLibraryService() {
             // otherwise defer AudioManager Binder IPC past the 120fps cover glide so Next/Prev never hitches.
             if (currentBitPerfect && lastActiveRouteType == AudioRouteType.USB_DAC) {
                 outputRefreshJob?.cancel()
-                refreshAudioOutputAndAlignSink(mediaItemOverride = mediaItem)
+                refreshAudioOutputAndAlignSink(
+                    recreateOnMixerChange = true,
+                    mediaItemOverride = mediaItem,
+                )
             } else {
                 outputRefreshJob?.cancel()
                 outputRefreshJob = serviceScope.launch {
@@ -622,6 +633,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            crossfadeBridge.rescheduleIfEligible()
             persistPlaybackSnapshot(immediate = false)
         }
 
@@ -694,7 +706,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun handleAudioRouteChanged() {
         val previousRoute = lastActiveRouteType
-        val info = refreshAudioOutputAndAlignSink()
+        val info = refreshAudioOutputAndAlignSink(recreateOnMixerChange = currentBitPerfect)
         val currentRoute = info.routeType
         if (currentRoute != AudioRouteType.USB_DAC && recreateCoordinator.integerOutputDisabledAfterFailure) {
             recreateCoordinator.resetIntegerOutputFallback()
@@ -897,15 +909,30 @@ class PlaybackService : MediaLibraryService() {
     private class ExoOutgoingCrossfadeDeckHandle(
         private val deckPlayer: ExoPlayer,
         private val focusLossWatcher: Player.Listener,
+        private val releaseScope: CoroutineScope,
+        private val isServiceDestroyed: () -> Boolean,
         private val onTransferAudioFocusToActive: () -> Unit,
     ) : OutgoingCrossfadeDeckHandle {
+        private var released = false
+
         override fun release(abortedEarly: Boolean) {
+            if (released) return
+            released = true
             deckPlayer.removeListener(focusLossWatcher)
             deckPlayer.setAudioAttributes(PlayerFactory.MEDIA_AUDIO_ATTRIBUTES, false)
             deckPlayer.setHandleAudioBecomingNoisy(false)
-            deckPlayer.pause()
-            deckPlayer.release()
+            // Non-blocking stop lets ExoPlayer's playback thread close codec + AudioTrack off the
+            // UI Main thread before release() joins it, eliminating the 40-250 ms waveform stutter.
+            deckPlayer.stop()
             onTransferAudioFocusToActive()
+            if (isServiceDestroyed()) {
+                deckPlayer.release()
+            } else {
+                releaseScope.launch {
+                    delay(ASYNC_DECK_RELEASE_DELAY_MS)
+                    deckPlayer.release()
+                }
+            }
         }
     }
 
@@ -1020,8 +1047,7 @@ class PlaybackService : MediaLibraryService() {
         private const val TAG = "PlaybackService"
         private const val PAUSE_KEEP_ALIVE_MS = 10 * 60 * 1000L
         private const val BT_RESUME_SETTLE_MS = 800L
-        private const val PRELOAD_SLICE_SIZE = 200
-        private const val PRELOAD_SLICE_DELAY_MS = 16L
+        private const val ASYNC_DECK_RELEASE_DELAY_MS = 250L
 
         const val EXTRA_RG_TRACK_GAIN = "rg_track_gain"
         const val EXTRA_RG_ALBUM_GAIN = "rg_album_gain"

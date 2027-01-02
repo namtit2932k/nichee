@@ -59,4 +59,34 @@ class WaveformClockTest {
         )
         assertEquals(12_100.0, next, 0.01)
     }
+
+    @Test
+    fun startupWarmupLagNearZeroDoesNotSnapPlayheadBackward() {
+        // Track just started: visual clock glided to 420ms while AudioTrack still reports 0ms
+        val next = advanceSmoothPlaybackPositionMs(
+            currentPosMs = 420.0,
+            dtMs = 8.333,
+            reportedPosMs = 0L,
+            reportedAtElapsedMs = 1_000L,
+            nowElapsedMs = 1_000L,
+            durationMs = 180_000L,
+            isPlaying = true,
+        )
+        assertTrue("Startup warm-up lag must not snap backward to 0ms: got $next", next > 420.0)
+    }
+
+    @Test
+    fun genuineSeekToZeroAfterStartupGuardStillSnapsImmediately() {
+        // Past the 700ms startup guard, an explicit seek to 0ms snaps immediately
+        val next = advanceSmoothPlaybackPositionMs(
+            currentPosMs = 2_500.0,
+            dtMs = 8.333,
+            reportedPosMs = 0L,
+            reportedAtElapsedMs = 5_000L,
+            nowElapsedMs = 5_000L,
+            durationMs = 180_000L,
+            isPlaying = true,
+        )
+        assertEquals(0.0, next, 0.01)
+    }
 }

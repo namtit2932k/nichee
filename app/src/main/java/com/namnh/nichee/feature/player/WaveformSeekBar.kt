@@ -26,6 +26,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,7 +93,11 @@ internal fun advanceSmoothPlaybackPositionMs(
 
     val drift = extrapolated - currentPosMs
     if (abs(drift) > HARD_RESYNC_DRIFT_MS) {
-        return extrapolated
+        // Guard against backward snap in the first ~700 ms while AudioTrack / Bluetooth / FLAC warms up at 0ms.
+        val isStartupBackwardLag = drift < 0.0 && currentPosMs < STARTUP_BACKWARD_GUARD_MS && reportedPosMs <= 80L
+        if (!isStartupBackwardLag) {
+            return extrapolated
+        }
     }
     // Gentle monotonic phase-lock (±8% speed trim): strictly forward, zero micro-jumps.
     val rateCorrection = (drift / PHASE_LOCK_WINDOW_MS).coerceIn(-MAX_RATE_CORRECTION, MAX_RATE_CORRECTION)
@@ -145,6 +150,7 @@ internal fun rememberSmoothPlaybackClock(
     isUserScrubbing: Boolean,
     resetOnTrackChange: Boolean = true,
     pausedSyncEnabled: Boolean = true,
+    activeTrackIdProvider: () -> Long = { trackId },
 ): SmoothPlaybackClock {
     val safeFallbackDuration = fallbackDurationMs.coerceAtLeast(1L)
     val clock = remember(if (resetOnTrackChange) trackId else Unit) {
@@ -161,6 +167,7 @@ internal fun rememberSmoothPlaybackClock(
     }
 
     val latestFallbackDuration by rememberUpdatedState(safeFallbackDuration)
+    val latestActiveTrackIdProvider by rememberUpdatedState(activeTrackIdProvider)
     val lifecycleOwner = LocalLifecycleOwner.current
 
     // Keep static position synced while paused (e.g. external seek or session restore)
@@ -169,6 +176,8 @@ internal fun rememberSmoothPlaybackClock(
         if (isPlaying || isUserScrubbing || !pausedSyncEnabled) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             positionStateFlow.collect { pos ->
+                val expectedId = latestActiveTrackIdProvider()
+                if (pos.trackId > 0L && expectedId > 0L && pos.trackId != expectedId) return@collect
                 if (SystemClock.elapsedRealtime() >= clock.seekGraceUntilElapsedMs) {
                     val dur = (pos.durationMs.takeIf { it > 0L } ?: latestFallbackDuration).coerceAtLeast(1L)
                     clock.positionMsState.doubleValue = pos.positionMs.coerceIn(0L, dur).toDouble()
@@ -178,9 +187,9 @@ internal fun rememberSmoothPlaybackClock(
     }
 
     // Long-lived display-refresh loop reading positionStateFlow.value lock-free (0 recompositions/sec).
-    // Gated on Lifecycle.State.STARTED so keepAliveJob cancels on screen-off / backgrounding,
-    // letting PlaybackController shut down its 250ms Binder IPC ticker (H-05: 0 wakeups/hr).
-    LaunchedEffect(trackId, isPlaying, isUserScrubbing, positionStateFlow, lifecycleOwner) {
+    // Deliberately omits `trackId` from the key so track transitions never drop a vsync frame or
+    // bounce PlaybackController's 250 ms ticker subscription count (`1 -> 0 -> 1`).
+    LaunchedEffect(isPlaying, isUserScrubbing, positionStateFlow, lifecycleOwner) {
         if (!isPlaying || isUserScrubbing) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val keepAliveJob = launch {
@@ -200,8 +209,15 @@ internal fun rememberSmoothPlaybackClock(
                         lastFrameNanos = frameNanos
                         val nowElapsed = SystemClock.elapsedRealtime()
                         val pos = positionStateFlow.value
-                        val dur = (pos.durationMs.takeIf { it > 0L } ?: latestFallbackDuration).coerceAtLeast(1L)
-                        clock.positionMsState.doubleValue = if (nowElapsed < clock.seekGraceUntilElapsedMs) {
+                        val expectedId = latestActiveTrackIdProvider()
+                        val isTrackMatched = pos.trackId <= 0L || expectedId <= 0L || pos.trackId == expectedId
+                        val dur = (
+                            (if (isTrackMatched) pos.durationMs.takeIf { it > 0L } else null)
+                                ?: latestFallbackDuration
+                            ).coerceAtLeast(1L)
+                        clock.positionMsState.doubleValue = if (!isTrackMatched ||
+                            nowElapsed < clock.seekGraceUntilElapsedMs
+                        ) {
                             (clock.positionMsState.doubleValue + dtMs).coerceIn(0.0, dur.toDouble())
                         } else {
                             advanceSmoothPlaybackPositionMs(
@@ -275,6 +291,7 @@ fun ScrollingWaveformSeekBar(
     var renderedBars by remember { mutableStateOf(incomingBars) }
     var renderedDuration by remember { mutableLongStateOf(safeDuration) }
     var prevSlotAmps by remember { mutableStateOf(FloatArray(MORPH_SLOT_COUNT) { Float.NaN }) }
+    var morphBaseIdx by remember { mutableIntStateOf(0) }
     val barMorph = remember { Animatable(1f) }
 
     val clock = rememberSmoothPlaybackClock(
@@ -285,6 +302,7 @@ fun ScrollingWaveformSeekBar(
         isUserScrubbing = isScrubbing,
         resetOnTrackChange = false,
         pausedSyncEnabled = renderedTrackId == trackId,
+        activeTrackIdProvider = { renderedTrackId },
     )
     val smoothPosState = clock.positionMsState
 
@@ -325,20 +343,26 @@ fun ScrollingWaveformSeekBar(
             }
             // Swap atomically in a single frame commit: Frame 0 holds old bars, Frame 1 starts morph at t=0
             val snap = positionStateFlow.value
+            val snapMatchesNew = snap.trackId <= 0L || snap.trackId == trackId
             val targetDuration = (fallbackDurationMs.takeIf { it > 0L } ?: snap.durationMs).coerceAtLeast(1L)
-            prevSlotAmps = captured
-            renderedTrackId = trackId
-            renderedBars = incomingBars
-            renderedDuration = targetDuration
-            isScrubbing = false
-            clock.resetTo(
+            val initialPosMs = if (snapMatchesNew) {
                 computeInitialSmoothPositionMs(
                     positionMs = snap.positionMs,
                     positionUpdatedAtElapsedMs = snap.updatedAtElapsedMs,
                     durationMs = targetDuration,
                     isPlaying = isPlaying,
-                ),
-            )
+                )
+            } else {
+                0.0
+            }
+            val initialFrac = (initialPosMs / targetDuration.toDouble()).toFloat().coerceIn(0f, 1f)
+            morphBaseIdx = (initialFrac * (incomingBars.size - 1)).roundToInt()
+            prevSlotAmps = captured
+            renderedTrackId = trackId
+            renderedBars = incomingBars
+            renderedDuration = targetDuration
+            isScrubbing = false
+            clock.resetTo(initialPosMs)
             barMorph.snapTo(0f)
             barMorph.animateTo(
                 targetValue = 1f,
@@ -437,8 +461,8 @@ fun ScrollingWaveformSeekBar(
                 val morphT = barMorph.value
 
                 if (morphT < 0.999f) {
-                    // Fluid vertical bar morphing across track changes (zero Frame-0 flash)
-                    val baseIdx = currentBarFloat.roundToInt()
+                    // Fluid vertical bar morphing across track changes (locked baseIdx avoids mid-morph 1-bar jump)
+                    val baseIdx = morphBaseIdx
                     val subOffset = (baseIdx - currentBarFloat) * barStepPx
                     val prevAmps = prevSlotAmps
                     for (slot in -visibleHalfBars..visibleHalfBars) {
@@ -744,6 +768,7 @@ private const val MORPH_SLOT_COUNT = MORPH_SLOT_RADIUS * 2 + 1
 private const val BAR_MORPH_DURATION_MS = 760
 private val WaveformMorphEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
 private const val HARD_RESYNC_DRIFT_MS = 350.0
+private const val STARTUP_BACKWARD_GUARD_MS = 700.0
 private const val PHASE_LOCK_WINDOW_MS = 400.0
 private const val MAX_RATE_CORRECTION = 0.08
 private const val MAX_FRAME_DELTA_MS = 100.0

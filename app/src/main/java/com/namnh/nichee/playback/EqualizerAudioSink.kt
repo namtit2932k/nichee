@@ -195,9 +195,22 @@ class EqualizerAudioSink(
     override fun configure(config: AudioSink.AudioSinkConfig) {
         clearPendingBuffer()
         val format = config.format
-        sampleRateHz = format.sampleRate.takeIf { it > 0 } ?: 48_000
+        val prevRate = sampleRateHz
+        val nextRate = format.sampleRate.takeIf { it > 0 } ?: 48_000
+        sampleRateHz = nextRate
         channelCount = format.channelCount.takeIf { it > 0 } ?: 2
         pcmEncoding = format.pcmEncoding
+        // Rescale active crossfade frame counters proportionally if sample rate changes mid-ramp.
+        if (nextRate != prevRate &&
+            cfTotalFrames > 0L &&
+            (cfMode == CrossfadeRampMode.FADE_IN || cfMode == CrossfadeRampMode.FADE_OUT)
+        ) {
+            val progress = (cfProcessedFrames.toDouble() / cfTotalFrames.toDouble()).coerceIn(0.0, 1.0)
+            val newTotal = ((cfTotalFrames.toDouble() * nextRate) / prevRate.coerceAtLeast(8_000)).toLong()
+                .coerceAtLeast(1L)
+            cfTotalFrames = newTotal
+            cfProcessedFrames = (progress * newTotal).toLong().coerceIn(0L, newTotal)
+        }
         appliedVersion = -1L
         wasBypassed = true
         hasProcessedAnyBuffer = false
@@ -333,6 +346,13 @@ class EqualizerAudioSink(
         clearRampState()
         hasProcessedAnyBuffer = false
         dspBank.resetState()
+        // If user seeks manually mid-crossfade, flush runs on the playback thread ahead of Main's
+        // onPositionDiscontinuity -> reset(), so snap FADE_IN back to unity immediately to avoid a muted dip.
+        if (cfMode == CrossfadeRampMode.FADE_IN) {
+            cfMode = CrossfadeRampMode.NONE
+            cfTotalFrames = 0L
+            cfProcessedFrames = 0L
+        }
         super.flush()
     }
 
