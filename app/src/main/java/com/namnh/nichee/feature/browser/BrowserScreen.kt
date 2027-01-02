@@ -81,6 +81,7 @@ import com.namnh.nichee.core.model.FolderNode
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.core.ui.AlbumGridCard
 import com.namnh.nichee.core.ui.AlbumRow
+import com.namnh.nichee.core.ui.AlphabetFastScroller
 import com.namnh.nichee.core.ui.DoubleTapTracker
 import com.namnh.nichee.core.ui.EmptyStateMessage
 import com.namnh.nichee.core.ui.NicheeMotion
@@ -88,6 +89,8 @@ import com.namnh.nichee.core.ui.TrackRow
 import com.namnh.nichee.core.ui.nicheeFilterChipBorder
 import com.namnh.nichee.core.ui.nicheeFilterChipColors
 import com.namnh.nichee.core.ui.theme.NicheeTheme
+import com.namnh.nichee.domain.AlphabetIndex
+import com.namnh.nichee.domain.AlphabetIndexBuilder
 import com.namnh.nichee.domain.HistoryTab
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryGroup
@@ -543,10 +546,79 @@ fun BrowserScreen(
                             }
                             val allTracksColumns = if (maxWidth >= 1040.dp) 2 else 1
                             val constrainLinearTracks = maxWidth >= 900.dp
+                            val isAlphaSortableMode = sortedPageState.sortMode == LibrarySortMode.DEFAULT ||
+                                sortedPageState.sortMode == LibrarySortMode.NAME_ASC ||
+                                sortedPageState.sortMode == LibrarySortMode.NAME_DESC
+                            val alphabetIndex = remember(
+                                sortedPageState.destinationKey,
+                                sortedPageState.screenMode,
+                                sortedPageState.sortMode,
+                                sortedPageState.flatTracks,
+                                sortedPageState.albums,
+                                sortedPageState.categoryGroups,
+                                allTracksColumns,
+                                albumCardColumns,
+                                useAlbumGridCards,
+                                rowGridColumns,
+                            ) {
+                                if (!isAlphaSortableMode) {
+                                    AlphabetIndex(emptyList())
+                                } else {
+                                    when (sortedPageState.destinationKey) {
+                                        "cat:ALL_TRACKS" -> {
+                                            val rowCount =
+                                                (sortedPageState.flatTracks.size + allTracksColumns - 1) /
+                                                    allTracksColumns
+                                            if (rowCount >= AlphabetIndexBuilder.MIN_ROWS_FOR_FAST_SCROLLER) {
+                                                AlphabetIndexBuilder.build(
+                                                    titles = sortedPageState.flatTracks.map { it.title },
+                                                    columns = allTracksColumns,
+                                                )
+                                            } else {
+                                                AlphabetIndex(emptyList())
+                                            }
+                                        }
+
+                                        "cat:ALBUMS" -> {
+                                            val cols = if (useAlbumGridCards) albumCardColumns else 1
+                                            val rowCount = (sortedPageState.albums.size + cols - 1) / cols
+                                            if (rowCount >= AlphabetIndexBuilder.MIN_ROWS_FOR_FAST_SCROLLER) {
+                                                AlphabetIndexBuilder.build(
+                                                    titles = sortedPageState.albums.map { it.title },
+                                                    columns = cols,
+                                                )
+                                            } else {
+                                                AlphabetIndex(emptyList())
+                                            }
+                                        }
+
+                                        "cat:ARTISTS" -> {
+                                            val rowCount =
+                                                (sortedPageState.categoryGroups.size + rowGridColumns - 1) /
+                                                    rowGridColumns
+                                            if (rowCount >= AlphabetIndexBuilder.MIN_ROWS_FOR_FAST_SCROLLER) {
+                                                AlphabetIndexBuilder.build(
+                                                    titles = sortedPageState.categoryGroups.map { it.title },
+                                                    columns = rowGridColumns,
+                                                )
+                                            } else {
+                                                AlphabetIndex(emptyList())
+                                            }
+                                        }
+
+                                        else -> AlphabetIndex(emptyList())
+                                    }
+                                }
+                            }
+                            val showFastScroller = alphabetIndex.sections.size >= 2
                             LazyColumn(
                                 state = activeListState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
+                                contentPadding = PaddingValues(
+                                    top = 6.dp,
+                                    bottom = 24.dp,
+                                    end = if (showFastScroller) 18.dp else 0.dp,
+                                ),
                             ) {
                                 when (sortedPageState.screenMode) {
                                     BrowserScreenMode.TREE -> {
@@ -580,6 +652,7 @@ fun BrowserScreen(
                                             tracks = tree?.directTracks.orEmpty(),
                                             activeTrackId = activeTrackId,
                                             isPlaying = isPlaying,
+                                            favoriteStableKeys = sortedPageState.favoriteStableKeys,
                                             isSelectionMode = sortedPageState.isSelectionMode,
                                             selectedKeys = sortedPageState.selectedKeys,
                                             onToggleSelectKey = onToggleSelectKey,
@@ -653,6 +726,7 @@ fun BrowserScreen(
                                             tracks = sortedPageState.activeAlbum?.tracks.orEmpty(),
                                             activeTrackId = activeTrackId,
                                             isPlaying = isPlaying,
+                                            favoriteStableKeys = sortedPageState.favoriteStableKeys,
                                             isSelectionMode = sortedPageState.isSelectionMode,
                                             selectedKeys = sortedPageState.selectedKeys,
                                             onToggleSelectKey = onToggleSelectKey,
@@ -667,6 +741,7 @@ fun BrowserScreen(
                                             tracks = sortedPageState.flatTracks,
                                             activeTrackId = activeTrackId,
                                             isPlaying = isPlaying,
+                                            favoriteStableKeys = sortedPageState.favoriteStableKeys,
                                             isSelectionMode = sortedPageState.isSelectionMode,
                                             selectedKeys = sortedPageState.selectedKeys,
                                             onToggleSelectKey = onToggleSelectKey,
@@ -687,6 +762,7 @@ fun BrowserScreen(
                                                 tracks = favoriteTracks,
                                                 activeTrackId = activeTrackId,
                                                 isPlaying = isPlaying,
+                                                favoriteStableKeys = sortedPageState.favoriteStableKeys,
                                                 isSelectionMode = sortedPageState.isSelectionMode,
                                                 selectedKeys = sortedPageState.selectedKeys,
                                                 onToggleSelectKey = onToggleSelectKey,
@@ -806,6 +882,8 @@ fun BrowserScreen(
                                                         track = track,
                                                         isCurrent = isCurrent,
                                                         isPlaying = isCurrent && isPlaying,
+                                                        isFavorite =
+                                                        track.stableKey in sortedPageState.favoriteStableKeys,
                                                         isSelectionMode = sortedPageState.isSelectionMode,
                                                         isSelected = selKey in sortedPageState.selectedKeys,
                                                         onClick = {
@@ -886,6 +964,8 @@ fun BrowserScreen(
                                                             track = track,
                                                             isCurrent = isCurrent,
                                                             isPlaying = isCurrent && isPlaying,
+                                                            isFavorite = track.stableKey in
+                                                                sortedPageState.favoriteStableKeys,
                                                             isSelectionMode = sortedPageState.isSelectionMode,
                                                             isSelected = itemKey in sortedPageState.selectedKeys,
                                                             trailingBadge = stringResource(
@@ -913,6 +993,7 @@ fun BrowserScreen(
                                                 tracks = historyTracks,
                                                 activeTrackId = activeTrackId,
                                                 isPlaying = isPlaying,
+                                                favoriteStableKeys = sortedPageState.favoriteStableKeys,
                                                 isSelectionMode = sortedPageState.isSelectionMode,
                                                 selectedKeys = sortedPageState.selectedKeys,
                                                 onToggleSelectKey = onToggleSelectKey,
@@ -923,6 +1004,13 @@ fun BrowserScreen(
                                         }
                                     }
                                 }
+                            }
+                            if (showFastScroller) {
+                                AlphabetFastScroller(
+                                    index = alphabetIndex,
+                                    listState = activeListState,
+                                    modifier = Modifier.align(Alignment.CenterEnd),
+                                )
                             }
                         }
                     }
@@ -1394,6 +1482,7 @@ private fun LazyListScope.trackListItems(
     tracks: List<Track>,
     activeTrackId: Long?,
     isPlaying: Boolean,
+    favoriteStableKeys: Set<String>,
     isSelectionMode: Boolean,
     selectedKeys: Set<String>,
     onToggleSelectKey: (String) -> Unit,
@@ -1421,6 +1510,7 @@ private fun LazyListScope.trackListItems(
                             track = track,
                             isCurrent = isCurrent,
                             isPlaying = isCurrent && isPlaying,
+                            isFavorite = track.stableKey in favoriteStableKeys,
                             isSelectionMode = isSelectionMode,
                             isSelected = itemKey in selectedKeys,
                             onClick = {
@@ -1457,6 +1547,7 @@ private fun LazyListScope.trackListItems(
                 track = track,
                 isCurrent = isCurrent,
                 isPlaying = isCurrent && isPlaying,
+                isFavorite = track.stableKey in favoriteStableKeys,
                 isSelectionMode = isSelectionMode,
                 isSelected = itemKey in selectedKeys,
                 onClick = {

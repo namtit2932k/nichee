@@ -594,6 +594,91 @@ class EqualizerAudioSinkTest {
         assertEquals(-12.0, 20.0 * log10(outRms / inRms), 0.35)
     }
 
+    @Test
+    fun `LR balance and mono downmix work with EQ off and bypass bit-exact on USB DAC original quality`() {
+        val sampleRate = 48_000
+        val frames = 2048
+
+        // Build stereo float buffer with 1 kHz sine ONLY in Left channel (Right = 0.0)
+        fun buildLeftOnlyStereo(): ByteBuffer {
+            val buf = ByteBuffer.allocateDirect(frames * 8).order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until frames) {
+                val s = (0.4 * sin(2.0 * PI * 1_000.0 * i / sampleRate.toDouble())).toFloat()
+                buf.putFloat(s)
+                buf.putFloat(0f)
+            }
+            buf.flip()
+            return buf
+        }
+
+        fun channelRms(bytes: ByteArray, channel: Int): Double {
+            val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            var sumSq = 0.0
+            val skip = 256
+            var count = 0
+            for (f in skip until frames) {
+                val v = bb.getFloat(f * 8 + channel * 4).toDouble()
+                sumSq += v * v
+                count++
+            }
+            return sqrt(sumSq / count.coerceAtLeast(1))
+        }
+
+        // 1. Mono downmix (with 10-band EQ OFF): L and R become equal at 0.5 * inputL (-6 dB)
+        run {
+            val fakeSink = RecordingAudioSink()
+            val controller = EqualizerSinkController()
+            val eqSink = EqualizerAudioSink(fakeSink, controller)
+            configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate)
+            controller.update(
+                config = EqualizerConfig(enabled = false, monoEnabled = true),
+                bypassedByOriginalQuality = false,
+            )
+            val src = buildLeftOnlyStereo()
+            val inLeftRms = channelRms(src.toByteArrayCopy(), 0)
+            assertTrue(eqSink.handleBuffer(src, 0L, 1))
+            val outL = channelRms(fakeSink.lastWrittenBytes, 0)
+            val outR = channelRms(fakeSink.lastWrittenBytes, 1)
+            assertEquals("Mono must output equal L and R energy", outL, outR, 1e-4)
+            assertEquals("Mono unity sum should be 0.5x of single active channel", inLeftRms * 0.5, outL, 1e-3)
+        }
+
+        // 2. L/R Balance shifted -50% Left (with 10-band EQ OFF): Left stays 0 dB, Right drops -6 dB
+        run {
+            val fakeSink = RecordingAudioSink()
+            val controller = EqualizerSinkController()
+            val eqSink = EqualizerAudioSink(fakeSink, controller)
+            configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate)
+            controller.update(
+                config = EqualizerConfig(enabled = false, balance = -0.5f),
+                bypassedByOriginalQuality = false,
+            )
+            val src = buildStereoSineFloat(freqHz = 1_000.0, sampleRate = sampleRate, frames = frames, amplitude = 0.4)
+            val inRms = channelRms(src.toByteArrayCopy(), 0)
+            assertTrue(eqSink.handleBuffer(src, 0L, 1))
+            val outL = channelRms(fakeSink.lastWrittenBytes, 0)
+            val outR = channelRms(fakeSink.lastWrittenBytes, 1)
+            assertEquals("Left channel stays unity at -50% balance", inRms, outL, 1e-3)
+            assertEquals("Right channel attenuates to 50% (-6 dB)", inRms * 0.5, outR, 1e-3)
+        }
+
+        // 3. USB-C DAC original quality bypasses both Balance and Mono 100% bit-exact
+        run {
+            val fakeSink = RecordingAudioSink()
+            val controller = EqualizerSinkController()
+            val eqSink = EqualizerAudioSink(fakeSink, controller)
+            configureSink(eqSink, C.ENCODING_PCM_FLOAT, sampleRate)
+            controller.update(
+                config = EqualizerConfig(enabled = false, balance = 0.8f, monoEnabled = true),
+                bypassedByOriginalQuality = true,
+            )
+            val src = buildLeftOnlyStereo()
+            val expected = src.toByteArrayCopy()
+            assertTrue(eqSink.handleBuffer(src, 0L, 1))
+            assertArrayEquals(expected, fakeSink.lastWrittenBytes)
+        }
+    }
+
     private fun encodeStereoSinePhase(
         freqHz: Double,
         sampleRate: Int,

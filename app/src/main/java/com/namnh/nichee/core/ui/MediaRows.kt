@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -298,6 +299,7 @@ fun TrackRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isPlaying: Boolean = false,
+    isFavorite: Boolean = false,
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
@@ -322,12 +324,20 @@ fun TrackRow(
                 cacheKey = track.albumCoverCacheKey(),
             )
         },
-        trailing = if (isCurrent || !trailingBadge.isNullOrBlank()) {
+        trailing = if (isCurrent || isFavorite || !trailingBadge.isNullOrBlank()) {
             {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (isFavorite) {
+                        Icon(
+                            imageVector = Icons.Rounded.Favorite,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
                     if (!trailingBadge.isNullOrBlank()) {
                         Text(
                             text = trailingBadge,

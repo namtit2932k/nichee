@@ -293,6 +293,16 @@
     <string name="queue_feedback_added_single">Added to queue: %1$s</string>
     <string name="queue_feedback_added_multiple">Added %1$d tracks to queue</string>
 
+    <!-- Channel Balance & Mono -->
+    <string name="eq_channel_section_title">Channel balance &amp; Mono</string>
+    <string name="eq_balance_label">L / R Balance</string>
+    <string name="eq_balance_center">Center</string>
+    <string name="eq_balance_left">L %1$d%%</string>
+    <string name="eq_balance_right">R %1$d%%</string>
+    <string name="eq_balance_hint">Shift volume toward one side if your earbuds or hearing feel uneven. Tap value to center.</string>
+    <string name="eq_mono_title">Mono audio</string>
+    <string name="eq_mono_subtitle">Combines left and right channels equally — useful when listening with one earbud</string>
+
     <!-- Android Auto -->
     <string name="auto_tab_recent">Recent</string>
 

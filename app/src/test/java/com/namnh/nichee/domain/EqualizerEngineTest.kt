@@ -82,6 +82,9 @@ class EqualizerEngineTest {
                 bandGainsDb = listOf(3f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
             ).isEffectivelyFlat(),
         )
+        // L/R Balance and Mono are active DSP even when 10-band EQ switch is OFF
+        assertFalse(EqualizerConfig(enabled = false, balance = -0.35f).isEffectivelyFlat())
+        assertFalse(EqualizerConfig(enabled = false, monoEnabled = true).isEffectivelyFlat())
     }
 
     @Test

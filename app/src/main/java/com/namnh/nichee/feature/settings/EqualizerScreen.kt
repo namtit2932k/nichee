@@ -134,6 +134,8 @@ fun EqualizerScreen(
     onSaveCustomPreset: (String) -> Boolean,
     onDeleteCustomPreset: (String) -> Unit,
     onImportAutoEq: (String, String) -> Boolean,
+    onChangeBalance: (Float) -> Unit = {},
+    onToggleMono: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -530,6 +532,126 @@ fun EqualizerScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+
+            // Card 5: Channel Balance (L/R) & Mono Downmix (independent of 10-band EQ switch;
+            // auto-bypassed only when USB-C DAC original quality mode is active).
+            val channelInteractive = !bypassedByOriginalQuality
+            val channelAlpha = if (channelInteractive) 1f else 0.45f
+            val balancePct = (config.normalizedBalance * 100f).roundToInt()
+            val balanceLabel = when {
+                balancePct < 0 -> stringResource(R.string.eq_balance_left, -balancePct)
+                balancePct > 0 -> stringResource(R.string.eq_balance_right, balancePct)
+                else -> stringResource(R.string.eq_balance_center)
+            }
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(channelAlpha),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.eq_channel_section_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = sectionTitleColor,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.eq_balance_label),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable(enabled = channelInteractive && balancePct != 0) {
+                                    onChangeBalance(0f)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = balanceLabel,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (balancePct != 0) {
+                                    sectionTitleColor
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground
+                                },
+                            )
+                        }
+                    }
+                    HorizontalBalanceSlider(
+                        balance = config.normalizedBalance,
+                        enabled = channelInteractive,
+                        onBalanceChange = onChangeBalance,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "L",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        )
+                        Text(
+                            text = stringResource(R.string.eq_balance_center),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        )
+                        Text(
+                            text = "R",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.eq_balance_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.eq_mono_title),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = stringResource(R.string.eq_mono_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = config.monoEnabled,
+                            onCheckedChange = onToggleMono,
+                            enabled = channelInteractive,
+                            colors = nicheeSwitchColors(),
+                        )
+                    }
                 }
             }
 
@@ -1047,6 +1169,104 @@ private fun HorizontalGainSlider(
             )
 
             val norm = ((valueDb - minDb) / totalRange).coerceIn(0f, 1f)
+            val thumbX = leftX + norm * usableW
+            val fillLeft = minOf(zeroX, thumbX)
+            val fillW = abs(thumbX - zeroX)
+            if (fillW > 0.5f) {
+                drawRoundRect(
+                    color = primary,
+                    topLeft = Offset(fillLeft, cy - trackH / 2f),
+                    size = Size(fillW, trackH),
+                    cornerRadius = CornerRadius(trackH / 2f, trackH / 2f),
+                )
+            }
+            drawCircle(color = primary, radius = 9.dp.toPx(), center = Offset(thumbX, cy))
+            drawCircle(color = thumbInner, radius = 3.5.dp.toPx(), center = Offset(thumbX, cy))
+        }
+    }
+}
+
+/**
+ * Custom horizontal L/R Balance slider (-1.0 full Left .. 0.0 Center .. +1.0 full Right)
+ * with 5% haptic detents and magnetic center snap.
+ */
+@Composable
+private fun HorizontalBalanceSlider(
+    balance: Float,
+    enabled: Boolean,
+    onBalanceChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val latestHapticsEnabled by rememberUpdatedState(LocalHapticFeedbackEnabled.current)
+    val primary = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.outlineVariant
+    val zeroTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    val thumbInner = MaterialTheme.colorScheme.onPrimary
+    val latestOnChange by rememberUpdatedState(onBalanceChange)
+
+    Box(
+        modifier = modifier
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                val padPx = 14.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val usable = (size.width - padPx * 2f).coerceAtLeast(1f)
+                    var lastStep = (balance.coerceIn(-1f, 1f) * 20f).roundToInt()
+                    var lastHapticMs = 0L
+
+                    fun updateAtX(x: Float, forceHaptic: Boolean) {
+                        val frac = ((x - padPx) / usable).coerceIn(0f, 1f)
+                        val raw = (frac * 2f - 1f).coerceIn(-1f, 1f)
+                        val step = if (abs(raw) < 0.03f) 0 else (raw * 20f).roundToInt().coerceIn(-20, 20)
+                        if (step != lastStep) {
+                            lastStep = step
+                            val now = SystemClock.uptimeMillis()
+                            if (forceHaptic || step == 0 || now - lastHapticMs >= HAPTIC_MIN_INTERVAL_MS) {
+                                performNicheeHapticTick(view, latestHapticsEnabled)
+                                lastHapticMs = now
+                            }
+                            latestOnChange(step / 20f)
+                        }
+                    }
+
+                    updateAtX(down.position.x, forceHaptic = true)
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed || change.changedToUp()) break
+                        change.consume()
+                        updateAtX(change.position.x, forceHaptic = false)
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val padX = 14.dp.toPx()
+            val leftX = padX
+            val rightX = size.width - padX
+            val usableW = (rightX - leftX).coerceAtLeast(1f)
+            val cy = size.height / 2f
+            val trackH = 6.dp.toPx()
+            val zeroX = leftX + usableW * 0.5f
+
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(leftX, cy - trackH / 2f),
+                size = Size(usableW, trackH),
+                cornerRadius = CornerRadius(trackH / 2f, trackH / 2f),
+            )
+            drawLine(
+                color = zeroTickColor,
+                start = Offset(zeroX, cy - 8.dp.toPx()),
+                end = Offset(zeroX, cy + 8.dp.toPx()),
+                strokeWidth = 2f,
+            )
+
+            val norm = ((balance.coerceIn(-1f, 1f) + 1f) * 0.5f).coerceIn(0f, 1f)
             val thumbX = leftX + norm * usableW
             val fillLeft = minOf(zeroX, thumbX)
             val fillW = abs(thumbX - zeroX)

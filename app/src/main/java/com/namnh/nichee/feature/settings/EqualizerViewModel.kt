@@ -67,6 +67,26 @@ class EqualizerViewModel(
         updateConfig(immediatePersist = true) { it.copy(mode = mode) }
     }
 
+    fun setBalance(balance: Float) {
+        val clamped = balance.coerceIn(-1f, 1f)
+        val snapped = if (kotlin.math.abs(clamped) < 0.03f) {
+            0f
+        } else {
+            (clamped * 20f).roundToInt() / 20f // Crisp 5% increments (-100%..+100%)
+        }
+        updateConfig(immediatePersist = false) { current ->
+            if (current.balance == snapped) return@updateConfig current
+            current.copy(balance = snapped)
+        }
+    }
+
+    fun setMonoEnabled(enabled: Boolean) {
+        updateConfig(immediatePersist = true) { current ->
+            if (current.monoEnabled == enabled) return@updateConfig current
+            current.copy(monoEnabled = enabled)
+        }
+    }
+
     fun setPreampDb(preampDb: Float) {
         updateConfig(immediatePersist = false) { current ->
             if (current.mode == EqualizerMode.PARAMETRIC) {

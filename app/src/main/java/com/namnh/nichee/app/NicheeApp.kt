@@ -398,6 +398,7 @@ private fun NicheeMainContent(
 
                     MainTab.SEARCH -> SearchTabHost(
                         searchViewModel = searchViewModel,
+                        favoritesFlow = container.favoritesRepository.favoriteKeysFlow,
                         activeTrackId = playbackState.currentTrack?.id,
                         isPlaying = foregroundListPlaying,
                         isCompactHeight = isCompactHeight,
@@ -632,12 +633,15 @@ private fun EqualizerTabHost(
         onSaveCustomPreset = equalizerViewModel::saveCustomPreset,
         onDeleteCustomPreset = equalizerViewModel::deleteCustomPreset,
         onImportAutoEq = equalizerViewModel::importAutoEqText,
+        onChangeBalance = equalizerViewModel::setBalance,
+        onToggleMono = equalizerViewModel::setMonoEnabled,
     )
 }
 
 @Composable
 private fun SearchTabHost(
     searchViewModel: SearchViewModel,
+    favoritesFlow: kotlinx.coroutines.flow.Flow<Set<String>>,
     activeTrackId: Long?,
     isPlaying: Boolean,
     isCompactHeight: Boolean,
@@ -646,11 +650,13 @@ private fun SearchTabHost(
 ) {
     val searchQuery by searchViewModel.query.collectAsStateWithLifecycle()
     val searchResult by searchViewModel.uiState.collectAsStateWithLifecycle()
+    val favoriteKeys by favoritesFlow.collectAsStateWithLifecycle(initialValue = emptySet())
     SearchScreen(
         query = searchQuery,
         result = searchResult,
         activeTrackId = activeTrackId,
         isPlaying = isPlaying,
+        favoriteStableKeys = favoriteKeys,
         isCompactHeight = isCompactHeight,
         onQueryChange = searchViewModel::updateQuery,
         onClearQuery = searchViewModel::clearQuery,

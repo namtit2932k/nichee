@@ -1,0 +1,206 @@
+package com.namnh.nichee.core.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.namnh.nichee.domain.AlphabetIndex
+import kotlinx.coroutines.launch
+
+/**
+ * High-refresh-rate (120fps) A-Z fast scroller rail for long Library lists (`All tracks`,
+ * `Albums`, `Artists`). Reads active letter via [derivedStateOf] so scrolling within a section
+ * causes zero recompositions, and positions the drag bubble strictly in [graphicsLayer].
+ */
+@Composable
+fun AlphabetFastScroller(index: AlphabetIndex, listState: LazyListState, modifier: Modifier = Modifier) {
+    val sections = index.sections
+    if (sections.size < 2) return
+
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val hapticEnabled by rememberUpdatedState(LocalHapticFeedbackEnabled.current)
+    val latestSections by rememberUpdatedState(sections)
+    val latestListState by rememberUpdatedState(listState)
+
+    val visibleLetter by remember(index, listState) {
+        derivedStateOf { index.letterForRow(listState.firstVisibleItemIndex) }
+    }
+
+    var isDragging by remember { mutableStateOf(false) }
+    var dragSectionIndex by remember { mutableIntStateOf(0) }
+    var dragYFraction by remember { mutableFloatStateOf(0f) }
+
+    val highlightedLetter = if (isDragging) {
+        sections.getOrNull(dragSectionIndex)?.letter ?: visibleLetter
+    } else {
+        visibleLetter
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxHeight()
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        val density = LocalDensity.current
+        val railHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val bubbleSizePx = with(density) { 54.dp.toPx() }
+        val thinOutLabels = maxHeight < 380.dp && sections.size > 16
+
+        // Floating letter indicator positioned strictly in graphicsLayer (0 layout passes during drag)
+        AnimatedVisibility(
+            visible = isDragging,
+            enter = fadeIn(tween(100, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(160, easing = FastOutSlowInEasing)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = 36.dp)
+                .graphicsLayer {
+                    val maxTravel = (railHeightPx - bubbleSizePx).coerceAtLeast(0f)
+                    translationY = (dragYFraction * railHeightPx - bubbleSizePx * 0.5f)
+                        .coerceIn(0f, maxTravel)
+                },
+        ) {
+            val letter = sections.getOrNull(dragSectionIndex)?.letter ?: '#'
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                shadowElevation = 6.dp,
+                modifier = Modifier.size(54.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = letter.toString(),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+            }
+        }
+
+        // Right-edge touch rail
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(26.dp)
+                .pointerInput(sections.size) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val count = latestSections.size
+                        if (count <= 0) return@awaitEachGesture
+                        val height = size.height.toFloat().coerceAtLeast(1f)
+
+                        fun jumpToY(yPx: Float, forceHaptic: Boolean) {
+                            val frac = (yPx / height).coerceIn(0f, 1f)
+                            val idx = (frac * (count - 1)).toInt().coerceIn(0, count - 1)
+                            val changed = !isDragging || idx != dragSectionIndex
+                            dragYFraction = frac
+                            dragSectionIndex = idx
+                            if (changed) {
+                                if (forceHaptic || isDragging) {
+                                    performNicheeHapticTick(view, hapticEnabled)
+                                }
+                                val targetRow = latestSections[idx].rowIndex
+                                scope.launch {
+                                    latestListState.scrollToItem(targetRow)
+                                }
+                            }
+                        }
+
+                        isDragging = true
+                        down.consume()
+                        jumpToY(down.position.y, forceHaptic = true)
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.changedToUp() || !change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            change.consume()
+                            jumpToY(change.position.y, forceHaptic = false)
+                        }
+                        isDragging = false
+                    }
+                },
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(20.dp)
+                    .padding(end = 2.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        if (isDragging) {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                        } else {
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.34f)
+                        },
+                    )
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                sections.forEachIndexed { i, section ->
+                    val isSelected = section.letter == highlightedLetter
+                    val showChar = !thinOutLabels || isSelected || i == 0 || i == sections.lastIndex || i % 2 == 0
+                    Text(
+                        text = if (showChar) section.letter.toString() else "·",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = if (isSelected) 10.sp else 8.5.sp,
+                            lineHeight = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isDragging) 0.92f else 0.65f)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}

@@ -47,7 +47,17 @@ data class EqualizerConfig(
     val parametricProfileName: String = "",
     val parametricPreampDb: Float = 0f,
     val parametricBands: List<EqualizerBand> = emptyList(),
+    val balance: Float = 0f,
+    val monoEnabled: Boolean = false,
 ) {
+    val normalizedBalance: Float
+        get() = balance.coerceIn(-1f, 1f).let { if (abs(it) < 0.005f) 0f else it }
+
+    val hasChannelDsp: Boolean
+        get() = monoEnabled || abs(normalizedBalance) >= 0.005f
+
+    val hasToneDsp: Boolean
+        get() = enabled && (abs(activePreampDb) >= 0.05f || activeBands().any { abs(it.gainDb) >= 0.05f })
     val activePreampDb: Float
         get() = when (mode) {
             EqualizerMode.GRAPHIC_10_BAND -> preampDb.coerceIn(
@@ -84,13 +94,10 @@ data class EqualizerConfig(
     }
 
     /**
-     * True when EQ has zero net effect and can be bypassed with 0 CPU overhead and bit-exact pass-through.
+     * True when EQ, L/R Balance, and Mono all have zero net effect and can be bypassed with
+     * 0 CPU overhead and 100% bit-exact pass-through.
      */
-    fun isEffectivelyFlat(): Boolean {
-        if (!enabled) return true
-        if (abs(activePreampDb) >= 0.05f) return false
-        return activeBands().all { abs(it.gainDb) < 0.05f }
-    }
+    fun isEffectivelyFlat(): Boolean = !hasToneDsp && !hasChannelDsp
 }
 
 object EqualizerDefaults {
@@ -310,6 +317,16 @@ class EqualizerDspBank {
     private var targetPreampLinear: Double = 1.0
     private var preampStepPerFrame: Double = 0.0
     private var preampRampFramesRemaining: Int = 0
+    private var leftGain: Double = 1.0
+    private var targetLeftGain: Double = 1.0
+    private var leftGainStep: Double = 0.0
+    private var rightGain: Double = 1.0
+    private var targetRightGain: Double = 1.0
+    private var rightGainStep: Double = 0.0
+    private var monoMix: Double = 0.0
+    private var targetMonoMix: Double = 0.0
+    private var monoMixStep: Double = 0.0
+    private var channelRampFramesRemaining: Int = 0
     private var activeFilters: Array<BiquadCoefficients> = emptyArray()
     private var z1: DoubleArray = DoubleArray(0)
     private var z2: DoubleArray = DoubleArray(0)
@@ -317,11 +334,16 @@ class EqualizerDspBank {
     fun configure(sampleRateHz: Int, channelCount: Int, config: EqualizerConfig, resetStates: Boolean) {
         val safeRate = sampleRateHz.coerceAtLeast(8_000)
         val safeChannels = channelCount.coerceIn(1, 8)
-        // Keep every band pinned to its fixed slot index (0 dB -> IDENTITY) so dragging a slider
-        // across 0 dB never changes filter count, shifts slot indices, or resets active z1/z2 states.
-        val filters = config.activeBands()
-            .map { BiquadCoefficients.design(it, safeRate) }
-            .toTypedArray()
+        // Keep every band pinned to its fixed slot index (0 dB -> IDENTITY) when EQ is enabled so
+        // dragging a slider across 0 dB never shifts slot indices or resets active z1/z2 states.
+        // When EQ is disabled (e.g. only Balance/Mono active), run zero tone filters at 0 dB preamp.
+        val filters = if (config.enabled) {
+            config.activeBands()
+                .map { BiquadCoefficients.design(it, safeRate) }
+                .toTypedArray()
+        } else {
+            emptyArray()
+        }
 
         val layoutChanged = safeRate != this.sampleRateHz ||
             safeChannels != this.channelCount ||
@@ -329,7 +351,15 @@ class EqualizerDspBank {
 
         this.sampleRateHz = safeRate
         this.channelCount = safeChannels
-        val desiredPreamp = 10.0.pow(config.activePreampDb.toDouble() / 20.0)
+        val desiredPreamp = if (config.enabled) {
+            10.0.pow(config.activePreampDb.toDouble() / 20.0)
+        } else {
+            1.0
+        }
+        val bal = config.normalizedBalance.toDouble()
+        val desiredLeftGain = if (bal > 0.0) (1.0 - bal).coerceIn(0.0, 1.0) else 1.0
+        val desiredRightGain = if (bal < 0.0) (1.0 + bal).coerceIn(0.0, 1.0) else 1.0
+        val desiredMonoMix = if (config.monoEnabled) 1.0 else 0.0
         this.activeFilters = filters
 
         if (layoutChanged || resetStates) {
@@ -337,20 +367,56 @@ class EqualizerDspBank {
             this.targetPreampLinear = desiredPreamp
             this.preampStepPerFrame = 0.0
             this.preampRampFramesRemaining = 0
+            this.leftGain = desiredLeftGain
+            this.targetLeftGain = desiredLeftGain
+            this.leftGainStep = 0.0
+            this.rightGain = desiredRightGain
+            this.targetRightGain = desiredRightGain
+            this.rightGainStep = 0.0
+            this.monoMix = desiredMonoMix
+            this.targetMonoMix = desiredMonoMix
+            this.monoMixStep = 0.0
+            this.channelRampFramesRemaining = 0
             val totalSlots = filters.size * safeChannels
             z1 = DoubleArray(totalSlots)
             z2 = DoubleArray(totalSlots)
-        } else if (abs(desiredPreamp - this.preampLinear) > 1e-6) {
-            // Smooth ~5 ms linear preamp slew on live preset/preamp changes to avoid audible step clicks.
-            val rampFrames = (safeRate / 200).coerceIn(64, 1024)
-            this.targetPreampLinear = desiredPreamp
-            this.preampStepPerFrame = (desiredPreamp - this.preampLinear) / rampFrames.toDouble()
-            this.preampRampFramesRemaining = rampFrames
         } else {
-            this.preampLinear = desiredPreamp
-            this.targetPreampLinear = desiredPreamp
-            this.preampStepPerFrame = 0.0
-            this.preampRampFramesRemaining = 0
+            val rampFrames = (safeRate / 200).coerceIn(64, 1024)
+            if (abs(desiredPreamp - this.preampLinear) > 1e-6) {
+                // Smooth ~5 ms linear preamp slew on live preset/preamp changes to avoid audible step clicks.
+                this.targetPreampLinear = desiredPreamp
+                this.preampStepPerFrame = (desiredPreamp - this.preampLinear) / rampFrames.toDouble()
+                this.preampRampFramesRemaining = rampFrames
+            } else {
+                this.preampLinear = desiredPreamp
+                this.targetPreampLinear = desiredPreamp
+                this.preampStepPerFrame = 0.0
+                this.preampRampFramesRemaining = 0
+            }
+
+            val channelChanged = abs(desiredLeftGain - this.leftGain) > 1e-6 ||
+                abs(desiredRightGain - this.rightGain) > 1e-6 ||
+                abs(desiredMonoMix - this.monoMix) > 1e-6
+            if (channelChanged) {
+                this.targetLeftGain = desiredLeftGain
+                this.targetRightGain = desiredRightGain
+                this.targetMonoMix = desiredMonoMix
+                this.leftGainStep = (desiredLeftGain - this.leftGain) / rampFrames.toDouble()
+                this.rightGainStep = (desiredRightGain - this.rightGain) / rampFrames.toDouble()
+                this.monoMixStep = (desiredMonoMix - this.monoMix) / rampFrames.toDouble()
+                this.channelRampFramesRemaining = rampFrames
+            } else {
+                this.leftGain = desiredLeftGain
+                this.targetLeftGain = desiredLeftGain
+                this.rightGain = desiredRightGain
+                this.targetRightGain = desiredRightGain
+                this.monoMix = desiredMonoMix
+                this.targetMonoMix = desiredMonoMix
+                this.leftGainStep = 0.0
+                this.rightGainStep = 0.0
+                this.monoMixStep = 0.0
+                this.channelRampFramesRemaining = 0
+            }
         }
     }
 
@@ -360,10 +426,17 @@ class EqualizerDspBank {
         preampLinear = targetPreampLinear
         preampStepPerFrame = 0.0
         preampRampFramesRemaining = 0
+        leftGain = targetLeftGain
+        rightGain = targetRightGain
+        monoMix = targetMonoMix
+        leftGainStep = 0.0
+        rightGainStep = 0.0
+        monoMixStep = 0.0
+        channelRampFramesRemaining = 0
     }
 
-    fun processSample(input: Double, channel: Int): Double {
-        if (channel == 0 && preampRampFramesRemaining > 0) {
+    private fun advanceFrameRamps() {
+        if (preampRampFramesRemaining > 0) {
             preampRampFramesRemaining--
             preampLinear = if (preampRampFramesRemaining == 0) {
                 targetPreampLinear
@@ -371,8 +444,60 @@ class EqualizerDspBank {
                 preampLinear + preampStepPerFrame
             }
         }
-        var x = input * preampLinear
+        if (channelRampFramesRemaining > 0) {
+            channelRampFramesRemaining--
+            if (channelRampFramesRemaining == 0) {
+                leftGain = targetLeftGain
+                rightGain = targetRightGain
+                monoMix = targetMonoMix
+            } else {
+                leftGain += leftGainStep
+                rightGain += rightGainStep
+                monoMix += monoMixStep
+            }
+        }
+    }
+
+    /**
+     * Processes a stereo frame `(inputL, inputR)` through 64-bit biquad tone filtering,
+     * optional unity-gain Mono downmix (`0.5 * (L + R)`), and attenuation-only L/R Balance.
+     * Writes `[outL, outR]` into [outPair] with zero heap allocations.
+     */
+    fun processStereoFrame(inputL: Double, inputR: Double, outPair: DoubleArray) {
+        advanceFrameRamps()
+        var outL = applyToneChain(inputL, channel = 0)
+        var outR = applyToneChain(inputR, channel = 1)
+        val m = monoMix
+        if (m > 0.0) {
+            val mid = 0.5 * (outL + outR)
+            if (m >= 1.0) {
+                outL = mid
+                outR = mid
+            } else {
+                outL += (mid - outL) * m
+                outR += (mid - outR) * m
+            }
+        }
+        outPair[0] = outL * leftGain
+        outPair[1] = outR * rightGain
+    }
+
+    fun processSample(input: Double, channel: Int): Double {
+        if (channel == 0) {
+            advanceFrameRamps()
+        }
+        val toned = applyToneChain(input, channel)
+        return when {
+            channelCount >= 2 && channel == 0 -> toned * leftGain
+            channelCount >= 2 && channel == 1 -> toned * rightGain
+            else -> toned
+        }
+    }
+
+    private fun applyToneChain(input: Double, channel: Int): Double {
         val filters = activeFilters
+        if (filters.isEmpty() && preampLinear == 1.0) return input
+        var x = input * preampLinear
         val chCount = channelCount
         val ch = if (channel < chCount) channel else 0
         for (i in filters.indices) {

@@ -44,6 +44,7 @@ fun SearchScreen(
     result: LibrarySearchResult,
     activeTrackId: Long?,
     isPlaying: Boolean = false,
+    favoriteStableKeys: Set<String> = emptySet(),
     isCompactHeight: Boolean = false,
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
@@ -150,6 +151,7 @@ fun SearchScreen(
                                     track = track,
                                     isCurrent = isCurrent,
                                     isPlaying = isCurrent && isPlaying,
+                                    isFavorite = track.stableKey in favoriteStableKeys,
                                     onClick = { onPlayTracks(result.tracks, index) },
                                 )
                             }

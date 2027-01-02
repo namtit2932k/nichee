@@ -47,6 +47,8 @@ class BackupPayloadCodecTest {
                         EqualizerBand(105.0, 2.5f, 0.71, BiquadFilterType.LOW_SHELF),
                         EqualizerBand(3200.0, -1.8f, 2.4, BiquadFilterType.PEAKING),
                     ),
+                    balance = -0.25f,
+                    monoEnabled = true,
                 ),
                 customPresets = listOf(
                     EqualizerPreset(
@@ -130,6 +132,8 @@ class BackupPayloadCodecTest {
         assertEquals(original.equalizer.config.preampDb, decoded.equalizer.config.preampDb, 0.01f)
         assertEquals(original.equalizer.config.parametricProfileName, decoded.equalizer.config.parametricProfileName)
         assertEquals(original.equalizer.config.parametricBands.size, decoded.equalizer.config.parametricBands.size)
+        assertEquals(original.equalizer.config.balance, decoded.equalizer.config.balance, 0.01f)
+        assertEquals(original.equalizer.config.monoEnabled, decoded.equalizer.config.monoEnabled)
         assertEquals(original.equalizer.customPresets, decoded.equalizer.customPresets)
         assertEquals(original.folderAliases, decoded.folderAliases)
         assertEquals(original.trackOverrides, decoded.trackOverrides)

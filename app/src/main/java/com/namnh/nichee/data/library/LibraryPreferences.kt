@@ -132,6 +132,8 @@ class LibraryPreferences(private val context: Context) {
         val parametricName = prefs[KEY_EQ_PARAMETRIC_NAME].orEmpty()
         val parametricPreamp = (prefs[KEY_EQ_PARAMETRIC_PREAMP_X10] ?: 0) / 10f
         val parametricBands = decodeParametricBands(prefs[KEY_EQ_PARAMETRIC_BANDS].orEmpty())
+        val balance = ((prefs[KEY_EQ_BALANCE_X100] ?: 0) / 100f).coerceIn(-1f, 1f)
+        val monoEnabled = prefs[KEY_EQ_MONO] ?: false
         EqualizerConfig(
             enabled = enabled,
             mode = mode,
@@ -141,6 +143,8 @@ class LibraryPreferences(private val context: Context) {
             parametricProfileName = parametricName,
             parametricPreampDb = parametricPreamp,
             parametricBands = parametricBands,
+            balance = balance,
+            monoEnabled = monoEnabled,
         )
     }.distinctUntilChanged()
 
@@ -269,6 +273,8 @@ class LibraryPreferences(private val context: Context) {
         prefs[KEY_EQ_PARAMETRIC_NAME] = config.parametricProfileName
         prefs[KEY_EQ_PARAMETRIC_PREAMP_X10] = (config.parametricPreampDb * 10f).roundToInt()
         prefs[KEY_EQ_PARAMETRIC_BANDS] = encodeParametricBands(config.parametricBands)
+        prefs[KEY_EQ_BALANCE_X100] = (config.normalizedBalance * 100f).roundToInt().coerceIn(-100, 100)
+        prefs[KEY_EQ_MONO] = config.monoEnabled
     }
 
     suspend fun setExcludedFolders(paths: Set<String>) {
@@ -414,6 +420,8 @@ class LibraryPreferences(private val context: Context) {
         private val KEY_EQ_PARAMETRIC_PREAMP_X10 = intPreferencesKey("eq_parametric_preamp_x10")
         private val KEY_EQ_PARAMETRIC_BANDS = stringPreferencesKey("eq_parametric_bands")
         private val KEY_EQ_CUSTOM_PRESETS = stringSetPreferencesKey("eq_custom_presets")
+        private val KEY_EQ_BALANCE_X100 = intPreferencesKey("eq_balance_x100")
+        private val KEY_EQ_MONO = booleanPreferencesKey("eq_mono_enabled")
 
         private fun encodeParametricBands(bands: List<EqualizerBand>): String = bands.joinToString(";") { b ->
             String.format(

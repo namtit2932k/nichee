@@ -224,6 +224,8 @@ object BackupPayloadCodec {
                 "parametricProfileName" to JsonValue.Str(c.parametricProfileName),
                 "parametricPreampDb" to floatNum(c.parametricPreampDb),
                 "parametricBands" to JsonValue.Arr(c.parametricBands.map(::encodeParametricBand)),
+                "balance" to floatNum(c.normalizedBalance),
+                "monoEnabled" to JsonValue.Bool(c.monoEnabled),
                 "customPresets" to JsonValue.Arr(eq.customPresets.map(::encodeCustomPreset)),
             ),
         )
@@ -251,6 +253,8 @@ object BackupPayloadCodec {
             parametricPreampDb = obj.floatOrDefault("parametricPreampDb", 0f)
                 .coerceIn(EqualizerDefaults.PARAMETRIC_MIN_PREAMP_DB, EqualizerDefaults.MAX_GAIN_DB),
             parametricBands = parametricBands,
+            balance = obj.floatOrDefault("balance", 0f).coerceIn(-1f, 1f),
+            monoEnabled = obj.boolOrDefault("monoEnabled", false),
         )
         return BackupEqualizer(config = config, customPresets = customPresets)
     }

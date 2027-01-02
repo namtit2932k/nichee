@@ -293,6 +293,16 @@
     <string name="queue_feedback_added_single">Đã thêm vào hàng đợi: %1$s</string>
     <string name="queue_feedback_added_multiple">Đã thêm %1$d bài vào hàng đợi</string>
 
+    <!-- Channel Balance & Mono -->
+    <string name="eq_channel_section_title">Cân bằng kênh &amp; Mono</string>
+    <string name="eq_balance_label">Cân bằng Trái / Phải</string>
+    <string name="eq_balance_center">Giữa</string>
+    <string name="eq_balance_left">Trái %1$d%%</string>
+    <string name="eq_balance_right">Phải %1$d%%</string>
+    <string name="eq_balance_hint">Chỉnh âm lượng lệch sang một bên nếu tai nghe hoặc cảm nhận hai tai không đều. Chạm nhãn để về giữa.</string>
+    <string name="eq_mono_title">Âm thanh Mono</string>
+    <string name="eq_mono_subtitle">Gộp đều hai kênh trái và phải — tiện khi chỉ đeo một bên tai nghe</string>
+
     <!-- Android Auto -->
     <string name="auto_tab_recent">Gần đây</string>
 

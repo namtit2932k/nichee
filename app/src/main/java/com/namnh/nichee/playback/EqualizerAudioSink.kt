@@ -118,6 +118,7 @@ class EqualizerAudioSink(delegate: AudioSink, private val controller: EqualizerS
     ForwardingAudioSink(delegate) {
 
     private val dspBank = EqualizerDspBank()
+    private val stereoOut = DoubleArray(2)
     private var sampleRateHz: Int = 48_000
     private var channelCount: Int = 2
     private var pcmEncoding: Int = C.ENCODING_INVALID
@@ -348,6 +349,10 @@ class EqualizerAudioSink(delegate: AudioSink, private val controller: EqualizerS
         } else {
             src.duplicate().order(ByteOrder.LITTLE_ENDIAN)
         }
+        if (channels == 2) {
+            processStereoPcmBuffer(leSrc, dst, encoding)
+            return
+        }
         val start = leSrc.position()
         val limit = leSrc.limit()
         var pos = start
@@ -445,6 +450,138 @@ class EqualizerAudioSink(delegate: AudioSink, private val controller: EqualizerS
             }
         }
         // Copy any trailing partial bytes unmodified if present
+        while (pos < limit) {
+            dst.put(leSrc.get(pos))
+            pos++
+        }
+    }
+
+    /**
+     * Stereo fast-path supporting 64-bit biquads, unity-gain Mono downmix, and L/R Balance
+     * across 16/24/32-bit integer and 32-bit float PCM with zero audio-thread allocations.
+     */
+    private fun processStereoPcmBuffer(leSrc: ByteBuffer, dst: ByteBuffer, encoding: Int) {
+        val limit = leSrc.limit()
+        var pos = leSrc.position()
+        val pair = stereoOut
+
+        when (encoding) {
+            C.ENCODING_PCM_FLOAT -> {
+                while (pos + 8 <= limit) {
+                    val wetMix = currentFrameWetMix()
+                    val dryL = leSrc.getFloat(pos).toDouble()
+                    val dryR = leSrc.getFloat(pos + 4).toDouble()
+                    if (wetMix <= 0.0) {
+                        dst.putFloat(dryL.toFloat())
+                        dst.putFloat(dryR.toFloat())
+                    } else {
+                        dspBank.processStereoFrame(dryL, dryR, pair)
+                        val outL = if (wetMix >= 1.0) pair[0] else dryL + (pair[0] - dryL) * wetMix
+                        val outR = if (wetMix >= 1.0) pair[1] else dryR + (pair[1] - dryR) * wetMix
+                        dst.putFloat(outL.toFloat())
+                        dst.putFloat(outR.toFloat())
+                    }
+                    pos += 8
+                    advanceRampFrame()
+                }
+            }
+
+            C.ENCODING_PCM_16BIT -> {
+                while (pos + 4 <= limit) {
+                    val wetMix = currentFrameWetMix()
+                    val rawL = leSrc.getShort(pos).toInt()
+                    val rawR = leSrc.getShort(pos + 2).toInt()
+                    if (wetMix <= 0.0) {
+                        dst.putShort(rawL.toShort())
+                        dst.putShort(rawR.toShort())
+                    } else {
+                        val dryL = rawL / INT16_SCALE
+                        val dryR = rawR / INT16_SCALE
+                        dspBank.processStereoFrame(dryL, dryR, pair)
+                        val outL = if (wetMix >= 1.0) pair[0] else dryL + (pair[0] - dryL) * wetMix
+                        val outR = if (wetMix >= 1.0) pair[1] else dryR + (pair[1] - dryR) * wetMix
+                        dst.putShort(
+                            (outL * INT16_MAX).roundToInt()
+                                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                                .toShort(),
+                        )
+                        dst.putShort(
+                            (outR * INT16_MAX).roundToInt()
+                                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                                .toShort(),
+                        )
+                    }
+                    pos += 4
+                    advanceRampFrame()
+                }
+            }
+
+            C.ENCODING_PCM_24BIT -> {
+                while (pos + 6 <= limit) {
+                    val wetMix = currentFrameWetMix()
+                    val l0 = leSrc.get(pos).toInt() and 0xFF
+                    val l1 = leSrc.get(pos + 1).toInt() and 0xFF
+                    val l2 = leSrc.get(pos + 2).toInt()
+                    val r0 = leSrc.get(pos + 3).toInt() and 0xFF
+                    val r1 = leSrc.get(pos + 4).toInt() and 0xFF
+                    val r2 = leSrc.get(pos + 5).toInt()
+                    if (wetMix <= 0.0) {
+                        dst.put(l0.toByte())
+                        dst.put(l1.toByte())
+                        dst.put(l2.toByte())
+                        dst.put(r0.toByte())
+                        dst.put(r1.toByte())
+                        dst.put(r2.toByte())
+                    } else {
+                        val dryL = ((l2 shl 16) or (l1 shl 8) or l0) / INT24_SCALE
+                        val dryR = ((r2 shl 16) or (r1 shl 8) or r0) / INT24_SCALE
+                        dspBank.processStereoFrame(dryL, dryR, pair)
+                        val outL = if (wetMix >= 1.0) pair[0] else dryL + (pair[0] - dryL) * wetMix
+                        val outR = if (wetMix >= 1.0) pair[1] else dryR + (pair[1] - dryR) * wetMix
+                        val intL = (outL * INT24_MAX).roundToInt().coerceIn(-8_388_608, 8_388_607)
+                        val intR = (outR * INT24_MAX).roundToInt().coerceIn(-8_388_608, 8_388_607)
+                        dst.put((intL and 0xFF).toByte())
+                        dst.put(((intL ushr 8) and 0xFF).toByte())
+                        dst.put(((intL ushr 16) and 0xFF).toByte())
+                        dst.put((intR and 0xFF).toByte())
+                        dst.put(((intR ushr 8) and 0xFF).toByte())
+                        dst.put(((intR ushr 16) and 0xFF).toByte())
+                    }
+                    pos += 6
+                    advanceRampFrame()
+                }
+            }
+
+            C.ENCODING_PCM_32BIT -> {
+                while (pos + 8 <= limit) {
+                    val wetMix = currentFrameWetMix()
+                    val rawL = leSrc.getInt(pos)
+                    val rawR = leSrc.getInt(pos + 4)
+                    if (wetMix <= 0.0) {
+                        dst.putInt(rawL)
+                        dst.putInt(rawR)
+                    } else {
+                        val dryL = rawL / INT32_SCALE
+                        val dryR = rawR / INT32_SCALE
+                        dspBank.processStereoFrame(dryL, dryR, pair)
+                        val outL = if (wetMix >= 1.0) pair[0] else dryL + (pair[0] - dryL) * wetMix
+                        val outR = if (wetMix >= 1.0) pair[1] else dryR + (pair[1] - dryR) * wetMix
+                        dst.putInt(
+                            (outL * INT32_MAX).toLong()
+                                .coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())
+                                .toInt(),
+                        )
+                        dst.putInt(
+                            (outR * INT32_MAX).toLong()
+                                .coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())
+                                .toInt(),
+                        )
+                    }
+                    pos += 8
+                    advanceRampFrame()
+                }
+            }
+        }
         while (pos < limit) {
             dst.put(leSrc.get(pos))
             pos++
