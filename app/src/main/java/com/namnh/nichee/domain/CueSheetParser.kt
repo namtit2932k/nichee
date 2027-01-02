@@ -1,9 +1,11 @@
 package com.namnh.nichee.domain
 
+import com.namnh.nichee.data.scanner.FlacHeaderParser
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 
 data class CueTrackEntry(
     val trackNumber: Int,
@@ -124,11 +126,11 @@ object CueSheetParser {
             val line = rawLine.trim()
             if (line.isEmpty()) continue
 
-            val upper = line.uppercase()
+            val upper = line.uppercase(Locale.ROOT)
             when {
                 upper.startsWith("REM ") -> {
                     val rest = line.substring(4).trim()
-                    val remUpper = rest.uppercase()
+                    val remUpper = rest.uppercase(Locale.ROOT)
                     when {
                         remUpper.startsWith("GENRE ") -> {
                             if (genre.isEmpty()) genre = unquoteCueValue(rest.substring(6))
@@ -149,16 +151,18 @@ object CueSheetParser {
                             }
                         }
                         remUpper.startsWith("REPLAYGAIN_ALBUM_GAIN ") -> {
-                            rgAlbumDb = parseReplayGainDb(unquoteCueValue(rest.substring(22)))
+                            rgAlbumDb = FlacHeaderParser.parseReplayGainDb(unquoteCueValue(rest.substring(22)))
                         }
                         remUpper.startsWith("REPLAYGAIN_ALBUM_PEAK ") -> {
-                            rgAlbumPeak = parseFloatPositive(unquoteCueValue(rest.substring(22)))
+                            rgAlbumPeak = FlacHeaderParser.parseFloatSafe(unquoteCueValue(rest.substring(22)))
                         }
                         remUpper.startsWith("REPLAYGAIN_TRACK_GAIN ") -> {
-                            currentTrack?.rgTrackDb = parseReplayGainDb(unquoteCueValue(rest.substring(22)))
+                            currentTrack?.rgTrackDb =
+                                FlacHeaderParser.parseReplayGainDb(unquoteCueValue(rest.substring(22)))
                         }
                         remUpper.startsWith("REPLAYGAIN_TRACK_PEAK ") -> {
-                            currentTrack?.rgTrackPeak = parseFloatPositive(unquoteCueValue(rest.substring(22)))
+                            currentTrack?.rgTrackPeak =
+                                FlacHeaderParser.parseFloatSafe(unquoteCueValue(rest.substring(22)))
                         }
                     }
                 }
@@ -226,7 +230,8 @@ object CueSheetParser {
         if (rawTracks.isEmpty()) return null
 
         // Filter tracks to the target audio file if requested and the CUE references multiple FILE blocks
-        val distinctFiles = rawTracks.map { it.fileRef }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        val distinctFiles = rawTracks.map { it.fileRef }.filter { it.isNotBlank() }
+            .distinctBy { it.lowercase(Locale.ROOT) }
         val filteredTracks = if (!targetFileName.isNullOrBlank() && distinctFiles.size > 1) {
             rawTracks.filter { matchesAudioFileName(it.fileRef, targetFileName) }
         } else {
@@ -366,17 +371,4 @@ object CueSheetParser {
         }
         return trimmed
     }
-
-    private fun parseReplayGainDb(raw: String): Float? = raw
-        .replace("dB", "", ignoreCase = true)
-        .replace(',', '.')
-        .trim()
-        .toFloatOrNull()
-        ?.takeIf { it.isFinite() }
-
-    private fun parseFloatPositive(raw: String): Float? = raw
-        .replace(',', '.')
-        .trim()
-        .toFloatOrNull()
-        ?.takeIf { it.isFinite() && it > 0f }
 }

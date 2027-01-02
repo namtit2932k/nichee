@@ -1,6 +1,7 @@
 package com.namnh.nichee.domain
 
 import com.namnh.nichee.data.scanner.PathNormalizer
+import java.util.Locale
 
 /**
  * Pure-Kotlin rules for selecting album cover images stored alongside audio files in a folder
@@ -12,6 +13,7 @@ import com.namnh.nichee.data.scanner.PathNormalizer
 object FolderCoverMatcher {
 
     private val SUPPORTED_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+    private val TOKEN_SPLIT_REGEX = Regex("[\\s._-]+")
 
     // Common non-front scans to deprioritize when a folder contains multiple unrelated images.
     private val NON_FRONT_STEM_TOKENS = setOf(
@@ -32,7 +34,7 @@ object FolderCoverMatcher {
         if (trimmed.isEmpty() || trimmed.startsWith(".")) return false
         val dotIndex = trimmed.lastIndexOf('.')
         if (dotIndex <= 0 || dotIndex == trimmed.lastIndex) return false
-        val ext = trimmed.substring(dotIndex + 1).lowercase()
+        val ext = trimmed.substring(dotIndex + 1).lowercase(Locale.ROOT)
         return ext in SUPPORTED_EXTENSIONS
     }
 
@@ -102,7 +104,7 @@ object FolderCoverMatcher {
     }
 
     private fun rankExplicitCover(fileName: String): Int? {
-        val stem = fileName.trim().substringBeforeLast('.').lowercase()
+        val stem = fileName.trim().substringBeforeLast('.').lowercase(Locale.ROOT)
         return when {
             stem == "cover" -> 0
             stem == "folder" -> 1
@@ -115,8 +117,8 @@ object FolderCoverMatcher {
     }
 
     private fun isLikelyNonFrontScan(fileName: String): Boolean {
-        val stem = fileName.trim().substringBeforeLast('.').lowercase()
-        val tokens = stem.split(Regex("[\\s._-]+")).filter { it.isNotEmpty() }
+        val stem = fileName.trim().substringBeforeLast('.').lowercase(Locale.ROOT)
+        val tokens = stem.split(TOKEN_SPLIT_REGEX).filter { it.isNotEmpty() }
         return tokens.any { it in NON_FRONT_STEM_TOKENS }
     }
 
@@ -127,10 +129,11 @@ object FolderCoverMatcher {
         return NaturalSort.compare(a, b)
     }
 
-    private fun extensionPriority(fileName: String): Int = when (fileName.substringAfterLast('.').lowercase()) {
-        "jpg", "jpeg" -> 0
-        "png" -> 1
-        "webp" -> 2
-        else -> 3
-    }
+    private fun extensionPriority(fileName: String): Int =
+        when (fileName.substringAfterLast('.').lowercase(Locale.ROOT)) {
+            "jpg", "jpeg" -> 0
+            "png" -> 1
+            "webp" -> 2
+            else -> 3
+        }
 }

@@ -5,7 +5,9 @@ import com.namnh.nichee.data.db.LyricsDao
 import com.namnh.nichee.data.db.LyricsEntity
 import com.namnh.nichee.domain.LyricsParser
 import com.namnh.nichee.domain.LyricsSyncTier
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -177,6 +179,58 @@ class LyricsRepositoryTest {
         assertNotNull(result)
         assertEquals(LyricsSyncTier.WORD_SYNCED, result?.tier)
         assertEquals("NetEase YRC", result?.source)
+    }
+
+    @Test
+    fun `concurrent loadLyrics requests for same stableKey deduplicate into a single network fetch`() = runTest {
+        val dao = FakeLyricsDao()
+        val gate = CompletableDeferred<Unit>()
+        val sampleDoc = LyricsParser.parse("[00:02.00]Deduped line", "LRCLIB")!!
+        var lookupCalls = 0
+        val repository = LyricsRepository(
+            lyricsDao = dao,
+            readLocalLrc = { null },
+            readEmbeddedFlac = { null },
+            isOnlineEnabled = { true },
+            isNetEaseEnabled = { false },
+            ioDispatcher = Dispatchers.Unconfined,
+            lrcLibLookupOverride = {
+                lookupCalls++
+                gate.await()
+                OnlineLyricsResult.Found(sampleDoc)
+            },
+        )
+        val track = sampleTrack(id = 301L)
+        val first = async { repository.loadLyrics(track) }
+        val second = async { repository.loadLyrics(track) }
+        gate.complete(Unit)
+
+        assertEquals("[00:02.00]Deduped line", first.await()?.rawContent)
+        assertEquals("[00:02.00]Deduped line", second.await()?.rawContent)
+        assertEquals(1, lookupCalls)
+    }
+
+    @Test
+    fun `blank artist skips exact lrclib api get and queries search directly`() = runTest {
+        val dao = FakeLyricsDao()
+        val requestedUrls = mutableListOf<String>()
+        val repository = LyricsRepository(
+            lyricsDao = dao,
+            readLocalLrc = { null },
+            readEmbeddedFlac = { null },
+            isOnlineEnabled = { true },
+            isNetEaseEnabled = { false },
+            ioDispatcher = Dispatchers.Unconfined,
+            httpGet = { url, _ ->
+                requestedUrls.add(url)
+                HttpFetchResult.NotFound
+            },
+        )
+        val untaggedTrack = sampleTrack(id = 302L).copy(artist = "", albumArtist = "")
+        assertNull(repository.loadLyrics(untaggedTrack))
+        assertEquals(1, requestedUrls.size)
+        assertTrue(requestedUrls.single().contains("/api/search?"))
+        assertFalse(requestedUrls.single().contains("/api/get?"))
     }
 
     private fun sampleTrack(id: Long): Track = Track(

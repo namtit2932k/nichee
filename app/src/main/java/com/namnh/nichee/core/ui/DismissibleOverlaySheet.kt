@@ -285,21 +285,18 @@ fun DismissibleOverlaySheet(
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        val downSpan = (state.dismissDownThresholdPx * DISMISS_PROGRESS_MULTIPLIER).coerceAtLeast(1f)
-        val edgeSpan = (state.edgeDismissThresholdPx * DISMISS_PROGRESS_MULTIPLIER).coerceAtLeast(1f)
-
         // Dimming backdrop fades cleanly as the card moves away to reveal the previous screen
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val y = state.dragOffsetY.floatValue
-                    val x = state.edgeOffsetX.floatValue
-                    val progress = maxOf(
-                        (y.coerceAtLeast(0f) / downSpan).coerceIn(0f, 1f),
-                        (x.coerceAtLeast(0f) / edgeSpan).coerceIn(0f, 1f),
+                    val transform = computeSheetDragTransform(
+                        offsetYPx = state.dragOffsetY.floatValue,
+                        offsetXPx = state.edgeOffsetX.floatValue,
+                        dismissDownThresholdPx = state.dismissDownThresholdPx,
+                        edgeDismissThresholdPx = state.edgeDismissThresholdPx,
                     )
-                    alpha = (1f - progress) * MAX_SCRIM_ALPHA
+                    alpha = transform.scrimAlpha
                 }
                 .background(Color.Black),
         )
@@ -311,16 +308,17 @@ fun DismissibleOverlaySheet(
                 .graphicsLayer {
                     val y = state.dragOffsetY.floatValue
                     val x = state.edgeOffsetX.floatValue
-                    val progress = maxOf(
-                        (y.coerceAtLeast(0f) / downSpan).coerceIn(0f, 1f),
-                        (x.coerceAtLeast(0f) / edgeSpan).coerceIn(0f, 1f),
+                    val transform = computeSheetDragTransform(
+                        offsetYPx = y,
+                        offsetXPx = x,
+                        dismissDownThresholdPx = state.dismissDownThresholdPx,
+                        edgeDismissThresholdPx = state.edgeDismissThresholdPx,
                     )
-                    val scale = 1f - progress * MAX_DRAG_SCALE_REDUCTION
                     translationY = if (y > 0f) y else y * UPWARD_DRAG_DAMPING
                     translationX = x
-                    scaleX = scale
-                    scaleY = scale
-                    val bucket = (progress * MAX_CORNER_SHAPE_BUCKETS).roundToInt()
+                    scaleX = transform.scale
+                    scaleY = transform.scale
+                    val bucket = transform.cornerRadiusDp.roundToInt()
                         .coerceIn(0, MAX_CORNER_SHAPE_BUCKETS)
                     if (bucket > 0) {
                         shape = CACHED_CORNER_SHAPES[bucket]

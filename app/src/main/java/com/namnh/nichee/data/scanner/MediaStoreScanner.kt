@@ -14,9 +14,11 @@ import com.namnh.nichee.data.library.MediaStoreSyncStamp
 import com.namnh.nichee.domain.CueSheet
 import com.namnh.nichee.domain.CueSheetParser
 import java.io.ByteArrayOutputStream
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -64,6 +66,7 @@ class MediaStoreScanner(
             val rawItems = queryMediaStore()
             val sidecarCuesByFolder = querySidecarCueFiles()
             val cueTextCache = HashMap<Long, String>()
+            val parsedCueCache = HashMap<Long, CueSheet?>()
 
             val total = rawItems.size
             if (showProgress) {
@@ -79,18 +82,20 @@ class MediaStoreScanner(
                     item = item,
                     folderCues = sidecarCuesByFolder[item.volumeName to item.relativeFolderPath].orEmpty(),
                     cueTextCache = cueTextCache,
+                    parsedCueCache = parsedCueCache,
                 )
                 val effectiveModSec = maxOf(item.dateModifiedSec, matchingCue?.dateModifiedSec ?: 0L)
                 val cachedRows = snapshotsByMediaId[item.id].orEmpty()
-                val hasVirtualRows = cachedRows.any { it.sourceMediaId > 0L }
-                val isUnchanged = !forceMetadataRefresh &&
-                    cachedRows.isNotEmpty() &&
-                    cachedRows.all {
-                        it.dateModifiedSec == effectiveModSec &&
-                            it.sizeBytes == item.sizeBytes &&
-                            it.volumeName == item.volumeName
-                    } &&
-                    (matchingCue != null) == hasVirtualRows
+                val isUnchanged = isTrackUnchanged(
+                    cachedRows = cachedRows,
+                    effectiveModSec = effectiveModSec,
+                    sizeBytes = item.sizeBytes,
+                    volumeName = item.volumeName,
+                    hasMatchingMultiTrackSidecarCue = matchingCue != null,
+                    isFlac = item.fileName.endsWith(".flac", ignoreCase = true) ||
+                        item.mimeType.contains("flac", ignoreCase = true),
+                    forceMetadataRefresh = forceMetadataRefresh,
+                )
                 if (!isUnchanged) {
                     changedItems.add(item to matchingCue)
                 }
@@ -111,6 +116,15 @@ class MediaStoreScanner(
             }
 
             val allToUpsert = ArrayList<TrackEntity>(changedItems.size)
+            val primaryStableKeys = HashSet<String>(rawItems.size)
+            for (raw in rawItems) {
+                if (raw.volumeName.isEmpty()) {
+                    primaryStableKeys.add(
+                        PathNormalizer.buildTrackStableKey(raw.relativeFolderPath, raw.fileName, ""),
+                    )
+                }
+            }
+            val stableKeyRenames = ArrayList<Pair<String, String>>()
             var processed = 0
             val progressTarget = if (showProgress) total else changedItems.size
             val emitChangedProgress = showProgress || changedItems.size >= SILENT_CHANGE_THRESHOLD
@@ -119,13 +133,23 @@ class MediaStoreScanner(
             }
 
             for ((item, matchingCue) in changedItems) {
+                coroutineContext.ensureActive()
                 val cueText = matchingCue?.let { readSidecarCueText(it, cueTextCache) }
                 val entities = buildTrackEntities(item, matchingCue, cueText)
                 if (entities.isNotEmpty()) {
-                    val newIds = entities.mapTo(HashSet(entities.size)) { it.id }
+                    val newById = entities.associateBy { it.id }
                     snapshotsByMediaId[item.id]?.forEach { oldSnap ->
-                        if (oldSnap.id !in newIds) {
+                        val updated = newById[oldSnap.id]
+                        if (updated == null) {
                             deletedIds.add(oldSnap.id)
+                        } else if (
+                            oldSnap.volumeName.isEmpty() &&
+                            updated.volumeName.isNotEmpty() &&
+                            oldSnap.stableKey.isNotBlank() &&
+                            oldSnap.stableKey != updated.stableKey &&
+                            oldSnap.stableKey !in primaryStableKeys
+                        ) {
+                            stableKeyRenames.add(oldSnap.stableKey to updated.stableKey)
                         }
                     }
                     allToUpsert.addAll(entities)
@@ -143,12 +167,13 @@ class MediaStoreScanner(
                 }
             }
 
-            if (allToUpsert.isNotEmpty() || deletedIds.isNotEmpty()) {
+            if (allToUpsert.isNotEmpty() || deletedIds.isNotEmpty() || stableKeyRenames.isNotEmpty()) {
                 trackDao.applyScanChanges(
                     upserts = allToUpsert,
                     deleteIds = deletedIds,
                     upsertChunkSize = BATCH_SIZE,
                     deleteChunkSize = DELETE_CHUNK_SIZE,
+                    stableKeyRenames = stableKeyRenames,
                 )
             }
 
@@ -254,21 +279,30 @@ class MediaStoreScanner(
         item: RawMediaItem,
         folderCues: List<SidecarCueFile>,
         cueTextCache: HashMap<Long, String>,
+        parsedCueCache: HashMap<Long, CueSheet?>,
     ): SidecarCueFile? {
         if (folderCues.isEmpty()) return null
         val audioStem = item.fileName.substringBeforeLast('.', item.fileName)
-        // Fast path: exact stem match (e.g. "Album.cue" <-> "Album.flac")
+
+        fun cueSplitsFileIntoMultipleTracks(cue: SidecarCueFile): Boolean {
+            val parsed = parsedCueCache.getOrPut(cue.id) {
+                readSidecarCueText(cue, cueTextCache)?.let { CueSheetParser.parse(it) }
+            } ?: return false
+            val matchingCount = parsed.tracks.count {
+                it.fileNameRef.isBlank() || CueSheetParser.matchesAudioFileName(it.fileNameRef, item.fileName)
+            }
+            return matchingCount >= 2
+        }
+
+        // Fast path: exact stem match (e.g. "Album.cue" <-> "Album.flac") that actually splits into >= 2 tracks
         folderCues.firstOrNull { cue ->
-            cue.fileName.substringBeforeLast('.', cue.fileName).equals(audioStem, ignoreCase = true)
+            cue.fileName.substringBeforeLast('.', cue.fileName).equals(audioStem, ignoreCase = true) &&
+                cueSplitsFileIntoMultipleTracks(cue)
         }?.let { return it }
 
-        // Fallback: inspect FILE "..." directive inside any .cue in the same folder
+        // Fallback: inspect cached parsed CUE sheets in the same folder (O(1) per cue, skips EAC 1-track-per-file cues)
         for (cue in folderCues) {
-            val text = readSidecarCueText(cue, cueTextCache) ?: continue
-            val parsed = CueSheetParser.parse(text, targetFileName = item.fileName)
-            if (parsed != null &&
-                parsed.tracks.any { CueSheetParser.matchesAudioFileName(it.fileNameRef, item.fileName) }
-            ) {
+            if (cueSplitsFileIntoMultipleTracks(cue)) {
                 return cue
             }
         }
@@ -549,6 +583,36 @@ class MediaStoreScanner(
         private const val PROGRESS_STEP = 50
         private const val SILENT_CHANGE_THRESHOLD = 10
         private const val MAX_CUE_FILE_BYTES = 256 * 1024
+
+        /**
+         * Determines whether a physical MediaStore audio item can skip metadata re-parsing cleanly.
+         * Allows embedded-CUE FLAC files (`hasMatchingMultiTrackSidecarCue == false`, `hasVirtualRows == true`,
+         * `isFlac == true`) to stabilize without infinite rescans, while ensuring newly added or removed
+         * sidecar `.cue` sheets still trigger re-expansion/collapse.
+         */
+        internal fun isTrackUnchanged(
+            cachedRows: List<TrackCacheSnapshot>,
+            effectiveModSec: Long,
+            sizeBytes: Long,
+            volumeName: String,
+            hasMatchingMultiTrackSidecarCue: Boolean,
+            isFlac: Boolean,
+            forceMetadataRefresh: Boolean,
+        ): Boolean {
+            if (forceMetadataRefresh || cachedRows.isEmpty()) return false
+            val statsMatch = cachedRows.all {
+                it.dateModifiedSec == effectiveModSec &&
+                    it.sizeBytes == sizeBytes &&
+                    it.volumeName == volumeName
+            }
+            if (!statsMatch) return false
+            val hasVirtualRows = cachedRows.any { it.sourceMediaId > 0L }
+            return when {
+                hasMatchingMultiTrackSidecarCue -> hasVirtualRows
+                hasVirtualRows -> isFlac
+                else -> true
+            }
+        }
 
         /**
          * Resolves CUE metadata with clear priority:

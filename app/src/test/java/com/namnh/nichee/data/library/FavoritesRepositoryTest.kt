@@ -82,6 +82,8 @@ class FavoritesRepositoryTest {
         override suspend fun getAllOnce(): List<FavoriteTrackEntity> =
             store.value.values.sortedByDescending { it.addedAtMs }
 
+        override suspend fun count(): Int = store.value.size
+
         override suspend fun isFavorite(stableKey: String): Boolean = stableKey in store.value
 
         override suspend fun upsert(entity: FavoriteTrackEntity) {

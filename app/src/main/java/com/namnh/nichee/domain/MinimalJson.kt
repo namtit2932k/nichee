@@ -28,14 +28,14 @@ object MinimalJson {
         return value
     }
 
-    fun stringify(value: JsonValue, indentStep: Int = 2): String {
+    fun stringify(value: JsonValue, indentStep: Int = 2, pretty: Boolean = true): String {
         val sb = StringBuilder(512)
-        writeValue(sb, value, indent = 0, indentStep = indentStep)
-        sb.append('\n')
+        writeValue(sb, value, indent = 0, indentStep = indentStep, pretty = pretty)
+        if (pretty) sb.append('\n')
         return sb.toString()
     }
 
-    private fun writeValue(sb: StringBuilder, value: JsonValue, indent: Int, indentStep: Int) {
+    private fun writeValue(sb: StringBuilder, value: JsonValue, indent: Int, indentStep: Int, pretty: Boolean) {
         when (value) {
             is JsonValue.Null -> sb.append("null")
             is JsonValue.Bool -> sb.append(if (value.value) "true" else "false")
@@ -52,11 +52,20 @@ object MinimalJson {
                     sb.append("[]")
                     return
                 }
+                if (!pretty) {
+                    sb.append('[')
+                    for (idx in value.items.indices) {
+                        if (idx > 0) sb.append(',')
+                        writeValue(sb, value.items[idx], indent = 0, indentStep = 0, pretty = false)
+                    }
+                    sb.append(']')
+                    return
+                }
                 sb.append("[\n")
                 val childIndent = indent + indentStep
                 value.items.forEachIndexed { idx, item ->
                     appendIndent(sb, childIndent)
-                    writeValue(sb, item, childIndent, indentStep)
+                    writeValue(sb, item, childIndent, indentStep, pretty = true)
                     if (idx < value.items.lastIndex) sb.append(',')
                     sb.append('\n')
                 }
@@ -68,15 +77,29 @@ object MinimalJson {
                     sb.append("{}")
                     return
                 }
+                if (!pretty) {
+                    sb.append('{')
+                    var first = true
+                    for ((k, v) in value.fields) {
+                        if (!first) sb.append(',')
+                        first = false
+                        writeEscapedString(sb, k)
+                        sb.append(':')
+                        writeValue(sb, v, indent = 0, indentStep = 0, pretty = false)
+                    }
+                    sb.append('}')
+                    return
+                }
                 sb.append("{\n")
                 val childIndent = indent + indentStep
-                val entries = value.fields.entries.toList()
-                entries.forEachIndexed { idx, (k, v) ->
+                var remaining = value.fields.size
+                for ((k, v) in value.fields) {
+                    remaining--
                     appendIndent(sb, childIndent)
                     writeEscapedString(sb, k)
                     sb.append(": ")
-                    writeValue(sb, v, childIndent, indentStep)
-                    if (idx < entries.lastIndex) sb.append(',')
+                    writeValue(sb, v, childIndent, indentStep, pretty = true)
+                    if (remaining > 0) sb.append(',')
                     sb.append('\n')
                 }
                 appendIndent(sb, indent)

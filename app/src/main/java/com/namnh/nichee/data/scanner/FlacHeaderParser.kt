@@ -2,6 +2,7 @@ package com.namnh.nichee.data.scanner
 
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 
 data class AudioTechnicalMetadata(
     val title: String? = null,
@@ -243,7 +244,7 @@ object FlacHeaderParser {
             offset += entryLen
             val eq = entry.indexOf('=')
             if (eq > 0 && eq < entry.length - 1) {
-                val key = entry.substring(0, eq).trim().uppercase()
+                val key = entry.substring(0, eq).trim().uppercase(Locale.ROOT)
                 val value = entry.substring(eq + 1).trim()
                 if (value.isNotEmpty() && !map.containsKey(key)) {
                     map[key] = value

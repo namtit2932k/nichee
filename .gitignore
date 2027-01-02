@@ -14,6 +14,7 @@ app/build/
 
 # Gradle files
 .gradle/
+.kotlin/
 **/build/
 
 # Local configuration (SDK path, etc.)

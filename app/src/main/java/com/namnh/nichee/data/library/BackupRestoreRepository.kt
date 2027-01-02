@@ -117,42 +117,44 @@ class BackupRestoreRepository(
 
     private suspend fun buildCurrentPayload(): NicheeBackupPayload {
         val (settings, equalizer) = preferences.readBackupSettingsAndEqualizer()
-        val folderAliases = database.metadataOverrideDao().getAllFolderAliasesOnce()
-        val trackOverrides = database.metadataOverrideDao().getAllTrackOverridesOnce()
-        val rawPlaylists = database.playlistDao().getAllPlaylistsOnce()
-        val rawPlaylistTracks = database.playlistDao().getAllPlaylistTracksOnce()
-        val tracksByPlaylistId = rawPlaylistTracks.groupBy { it.playlistId }
-        val playlists = rawPlaylists.map { pl ->
-            val items = tracksByPlaylistId[pl.id].orEmpty().mapIndexed { idx, item ->
-                BackupPlaylistTrack(
-                    stableKey = item.stableKey,
-                    displayTitle = item.displayTitle,
-                    displaySubtitle = item.displaySubtitle,
-                    position = idx,
-                    addedAtMs = item.addedAtMs,
+        return database.withTransaction {
+            val folderAliases = database.metadataOverrideDao().getAllFolderAliasesOnce()
+            val trackOverrides = database.metadataOverrideDao().getAllTrackOverridesOnce()
+            val rawPlaylists = database.playlistDao().getAllPlaylistsOnce()
+            val rawPlaylistTracks = database.playlistDao().getAllPlaylistTracksOnce()
+            val tracksByPlaylistId = rawPlaylistTracks.groupBy { it.playlistId }
+            val playlists = rawPlaylists.map { pl ->
+                val items = tracksByPlaylistId[pl.id].orEmpty().mapIndexed { idx, item ->
+                    BackupPlaylistTrack(
+                        stableKey = item.stableKey,
+                        displayTitle = item.displayTitle,
+                        displaySubtitle = item.displaySubtitle,
+                        position = idx,
+                        addedAtMs = item.addedAtMs,
+                    )
+                }
+                BackupPlaylist(
+                    name = pl.name,
+                    createdAtMs = pl.createdAtMs,
+                    updatedAtMs = pl.updatedAtMs,
+                    tracks = items,
                 )
             }
-            BackupPlaylist(
-                name = pl.name,
-                createdAtMs = pl.createdAtMs,
-                updatedAtMs = pl.updatedAtMs,
-                tracks = items,
+            val playHistory = database.playHistoryDao().getAllOnce()
+            val favorites = database.favoriteDao().getAllOnce()
+
+            NicheeBackupPayload(
+                schemaVersion = BackupPayloadCodec.CURRENT_SCHEMA_VERSION,
+                exportedAtMs = System.currentTimeMillis(),
+                settings = settings,
+                equalizer = equalizer,
+                folderAliases = folderAliases,
+                trackOverrides = trackOverrides,
+                playlists = playlists,
+                playHistory = playHistory,
+                favorites = favorites,
             )
         }
-        val playHistory = database.playHistoryDao().getAllOnce()
-        val favorites = database.favoriteDao().getAllOnce()
-
-        return NicheeBackupPayload(
-            schemaVersion = BackupPayloadCodec.CURRENT_SCHEMA_VERSION,
-            exportedAtMs = System.currentTimeMillis(),
-            settings = settings,
-            equalizer = equalizer,
-            folderAliases = folderAliases,
-            trackOverrides = trackOverrides,
-            playlists = playlists,
-            playHistory = playHistory,
-            favorites = favorites,
-        )
     }
 
     private fun readUtf8Bounded(uri: Uri): String {
@@ -167,7 +169,7 @@ class BackupRestoreRepository(
                 if (read <= 0) break
                 total += read
                 if (total > MAX_BACKUP_FILE_BYTES) {
-                    throw IllegalArgumentException("Backup file exceeds 10 MB safety limit")
+                    throw IllegalArgumentException("Backup file exceeds 32 MB safety limit")
                 }
                 out.write(buf, 0, read)
             }
@@ -177,6 +179,6 @@ class BackupRestoreRepository(
     }
 
     companion object {
-        private const val MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024
+        private const val MAX_BACKUP_FILE_BYTES = 32 * 1024 * 1024
     }
 }

@@ -33,6 +33,7 @@ import com.namnh.nichee.core.ui.TrackRow
 import com.namnh.nichee.core.ui.theme.NicheeDimens
 import com.namnh.nichee.core.ui.theme.NicheeTheme
 import com.namnh.nichee.data.library.AppThemeMode
+import com.namnh.nichee.domain.AlphabetIndexBuilder
 import com.namnh.nichee.domain.HistoryTab
 import com.namnh.nichee.domain.LibraryBrowseMode
 import com.namnh.nichee.domain.LibraryCategoryGroup
@@ -270,6 +271,7 @@ class ResponsiveLayoutComposeTest {
                                 trackCount = alphabetTracks.size,
                                 totalDurationMs = alphabetTracks.sumOf { it.durationMs },
                                 flatTracks = alphabetTracks,
+                                baseAlphabetIndex = AlphabetIndexBuilder.build(alphabetTracks) { it.title },
                             ),
                             activeTrackId = null,
                             isCompactHeight = true,

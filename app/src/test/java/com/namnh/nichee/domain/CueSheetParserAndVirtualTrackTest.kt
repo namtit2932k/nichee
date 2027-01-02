@@ -1,5 +1,6 @@
 package com.namnh.nichee.domain
 
+import com.namnh.nichee.data.db.TrackCacheSnapshot
 import com.namnh.nichee.data.db.TrackEntity
 import com.namnh.nichee.data.scanner.FlacHeaderParser
 import com.namnh.nichee.data.scanner.MediaStoreScanner
@@ -369,6 +370,69 @@ class CueSheetParserAndVirtualTrackTest {
         out.write((value ushr 8) and 0xFF)
         out.write((value ushr 16) and 0xFF)
         out.write((value ushr 24) and 0xFF)
+    }
+
+    @Test
+    fun `isTrackUnchanged stabilizes embedded-CUE FLACs while still rescanning sidecar CUE changes`() {
+        val virtualSnap = listOf(
+            TrackCacheSnapshot(id = -10_001L, sourceMediaId = 10L, dateModifiedSec = 500L, sizeBytes = 40_000L),
+            TrackCacheSnapshot(id = -10_002L, sourceMediaId = 10L, dateModifiedSec = 500L, sizeBytes = 40_000L),
+        )
+        val physicalSnap = listOf(
+            TrackCacheSnapshot(id = 10L, sourceMediaId = 0L, dateModifiedSec = 500L, sizeBytes = 40_000L),
+        )
+
+        // Embedded-CUE FLAC has no sidecar .cue but already holds virtual rows -> stays unchanged (no rescan loop)
+        assertTrue(
+            MediaStoreScanner.isTrackUnchanged(
+                cachedRows = virtualSnap,
+                effectiveModSec = 500L,
+                sizeBytes = 40_000L,
+                volumeName = "",
+                hasMatchingMultiTrackSidecarCue = false,
+                isFlac = true,
+                forceMetadataRefresh = false,
+            ),
+        )
+
+        // Non-FLAC with deleted sidecar .cue MUST rescan to collapse virtual rows back to physical file
+        assertFalse(
+            MediaStoreScanner.isTrackUnchanged(
+                cachedRows = virtualSnap,
+                effectiveModSec = 500L,
+                sizeBytes = 40_000L,
+                volumeName = "",
+                hasMatchingMultiTrackSidecarCue = false,
+                isFlac = false,
+                forceMetadataRefresh = false,
+            ),
+        )
+
+        // Newly added multi-track sidecar .cue next to a physical row MUST rescan to expand virtual tracks
+        assertFalse(
+            MediaStoreScanner.isTrackUnchanged(
+                cachedRows = physicalSnap,
+                effectiveModSec = 500L,
+                sizeBytes = 40_000L,
+                volumeName = "",
+                hasMatchingMultiTrackSidecarCue = true,
+                isFlac = true,
+                forceMetadataRefresh = false,
+            ),
+        )
+
+        // SD-card volume transition ("") -> ("1234-5678") MUST trigger rescan & re-keying
+        assertFalse(
+            MediaStoreScanner.isTrackUnchanged(
+                cachedRows = physicalSnap,
+                effectiveModSec = 500L,
+                sizeBytes = 40_000L,
+                volumeName = "1234-5678",
+                hasMatchingMultiTrackSidecarCue = false,
+                isFlac = true,
+                forceMetadataRefresh = false,
+            ),
+        )
     }
 
     private fun writeLongBe(out: ByteArrayOutputStream, value: Long) {

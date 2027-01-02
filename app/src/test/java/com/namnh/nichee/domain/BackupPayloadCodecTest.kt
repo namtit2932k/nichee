@@ -116,6 +116,7 @@ class BackupPayloadCodecTest {
         )
 
         val encoded = BackupPayloadCodec.encode(original)
+        assertFalse("Default backup JSON must be compact to minimize file size", encoded.contains("\n  "))
 
         // Strictly no device-identifying keys in exported JSON
         val lower = encoded.lowercase()

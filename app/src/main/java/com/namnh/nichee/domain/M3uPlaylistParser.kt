@@ -59,9 +59,13 @@ object M3uPlaylistParser {
 
         for (track in tracks) {
             val key = track.stableKey
+            val relKey = key.substringAfter("://", key)
             byStableKey.putIfAbsent(key, track)
-            if (normRoot.isNotEmpty() && key.startsWith("$normRoot/")) {
-                byRelativeUnderRoot.putIfAbsent(key.removePrefix("$normRoot/"), track)
+            if (relKey != key) {
+                byStableKey.putIfAbsent(relKey, track)
+            }
+            if (normRoot.isNotEmpty() && relKey.startsWith("$normRoot/")) {
+                byRelativeUnderRoot.putIfAbsent(relKey.removePrefix("$normRoot/"), track)
             }
             val fileKey = track.fileName.trim().lowercase(Locale.ROOT)
             if (fileKey.isNotEmpty()) {
@@ -117,15 +121,15 @@ object M3uPlaylistParser {
         // Only match by suffix when path hierarchy matches the library track's relative path;
         // never blindly match an unrelated folder that happens to share the same filename.
         val exactHierarchyMatches = sameFileCandidates.filter { track ->
-            val key = track.stableKey
-            val relUnderRoot = if (normRoot.isNotEmpty() && key.startsWith("$normRoot/")) {
-                key.removePrefix("$normRoot/")
+            val relKey = track.stableKey.substringAfter("://", track.stableKey)
+            val relUnderRoot = if (normRoot.isNotEmpty() && relKey.startsWith("$normRoot/")) {
+                relKey.removePrefix("$normRoot/")
             } else {
-                key
+                relKey
             }
-            candidate.endsWith("/$key") ||
+            candidate.endsWith("/$relKey") ||
                 candidate.endsWith("/$relUnderRoot") ||
-                (candidate.contains('/') && key.endsWith("/$candidate"))
+                (candidate.contains('/') && relKey.endsWith("/$candidate"))
         }
         return exactHierarchyMatches.singleOrNull()
             ?: exactHierarchyMatches.maxByOrNull { it.stableKey.length }

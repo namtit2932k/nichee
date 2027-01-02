@@ -1,12 +1,14 @@
 package com.namnh.nichee.data.library
 
 import android.os.SystemClock
+import android.util.Log
 import com.namnh.nichee.data.db.PlayHistoryDao
 import com.namnh.nichee.data.db.PlayHistoryEntity
 import com.namnh.nichee.domain.ListeningStatsAssembler
 import com.namnh.nichee.domain.ListeningStatsSummary
 import com.namnh.nichee.domain.LiveListeningSession
 import com.namnh.nichee.domain.PlayCommitEvent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +77,10 @@ class PlayHistoryRepository(
         scope.launch(ioDispatcher) {
             try {
                 applyCommitEvent(event)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("PlayHistoryRepository", "Failed to persist play history event: ${e.message}")
             } finally {
                 if (delta > 0L) {
                     _inFlightDeltaMs.update { (it - delta).coerceAtLeast(0L) }

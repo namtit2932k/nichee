@@ -147,9 +147,15 @@ object LibrarySearchEngine {
             .lowercase(java.util.Locale.ROOT)
     }
 
-    private fun trackSearchBlob(track: Track): String = normalizeForSearch(
-        "${track.title} ${track.artist} ${track.albumArtist} ${track.album} ${track.relativeFolderPath}",
-    )
+    private fun trackSearchBlob(track: Track): String = if (
+        track.albumArtist.isBlank() || track.albumArtist.equals(track.artist, ignoreCase = true)
+    ) {
+        normalizeForSearch("${track.title} ${track.artist} ${track.album} ${track.relativeFolderPath}")
+    } else {
+        normalizeForSearch(
+            "${track.title} ${track.artist} ${track.albumArtist} ${track.album} ${track.relativeFolderPath}",
+        )
+    }
 
     private fun matchesAllTokens(haystack: String, tokens: List<String>): Boolean =
         tokens.all { token -> haystack.contains(token) }

@@ -28,6 +28,9 @@ interface FavoriteDao {
     @Query("SELECT * FROM favorite_tracks ORDER BY addedAtMs DESC")
     suspend fun getAllOnce(): List<FavoriteTrackEntity>
 
+    @Query("SELECT COUNT(*) FROM favorite_tracks")
+    suspend fun count(): Int
+
     @Query("SELECT EXISTS(SELECT 1 FROM favorite_tracks WHERE stableKey = :stableKey)")
     suspend fun isFavorite(stableKey: String): Boolean
 

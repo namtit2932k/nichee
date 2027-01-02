@@ -2,6 +2,7 @@ package com.namnh.nichee.domain
 
 import com.namnh.nichee.core.model.Track
 import com.namnh.nichee.data.scanner.PathNormalizer
+import java.util.Locale
 
 enum class FolderSelectionState {
     INCLUDED,
@@ -131,23 +132,28 @@ object FolderExclusionHelper {
             return allNodes.associate { it.path to FolderSelectionState.INCLUDED }
         }
         val excludedLower = excludedPaths
-            .map { PathNormalizer.normalizeRelativePath(it).lowercase() }
+            .map { PathNormalizer.normalizeRelativePath(it).lowercase(Locale.ROOT) }
             .filter { it.isNotEmpty() }
             .toHashSet()
         if (excludedLower.isEmpty()) {
             return allNodes.associate { it.path to FolderSelectionState.INCLUDED }
         }
 
-        // Top-down pass (pre-order guarantees parent appears before child)
+        // Top-down pass (pre-order guarantees parent appears before child; only depth-0 nodes can
+        // inherit an exclusion from an ancestor outside the rendered tree).
         val directlyOrAncestorExcluded = HashMap<String, Boolean>(allNodes.size)
         for (node in allNodes) {
-            val normLower = PathNormalizer.normalizeRelativePath(node.path).lowercase()
             val parentExcluded = node.parentPath?.let { directlyOrAncestorExcluded[it] } == true
-            val isEx = parentExcluded ||
+            val isEx = if (parentExcluded) {
+                true
+            } else {
+                val normLower = PathNormalizer.normalizeRelativePath(node.path).lowercase(Locale.ROOT)
                 normLower in excludedLower ||
-                excludedLower.any { ex ->
-                    PathNormalizer.isUnderNormalizedRoot(normLower, ex)
-                }
+                    (
+                        node.parentPath == null &&
+                            excludedLower.any { ex -> PathNormalizer.isUnderNormalizedRoot(normLower, ex) }
+                        )
+            }
             directlyOrAncestorExcluded[node.path] = isEx
         }
 

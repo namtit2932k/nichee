@@ -2,6 +2,7 @@ package com.namnh.nichee.domain
 
 import com.namnh.nichee.core.model.Album
 import com.namnh.nichee.core.model.Track
+import java.util.Locale
 
 enum class LibraryBrowseMode {
     FOLDERS,
@@ -71,7 +72,7 @@ object LibraryCategoryBuilder {
 
     fun artistGroupIdFor(track: Track): String {
         val raw = track.effectiveArtist.trim()
-        val key = if (raw.isEmpty()) UNKNOWN_KEY else raw.lowercase()
+        val key = if (raw.isEmpty()) UNKNOWN_KEY else raw.lowercase(Locale.ROOT)
         return "artist:$key"
     }
 
@@ -80,7 +81,7 @@ object LibraryCategoryBuilder {
         val displayNames = HashMap<String, String>()
         for (track in tracks) {
             val raw = track.effectiveArtist.trim()
-            val key = if (raw.isEmpty()) UNKNOWN_KEY else raw.lowercase()
+            val key = if (raw.isEmpty()) UNKNOWN_KEY else raw.lowercase(Locale.ROOT)
             displayNames.putIfAbsent(key, raw.ifEmpty { unknownLabel })
             buckets.getOrPut(key) { ArrayList() }.add(track)
         }
@@ -110,7 +111,7 @@ object LibraryCategoryBuilder {
                 buckets.getOrPut(UNKNOWN_KEY) { ArrayList() }.add(track)
             } else {
                 for (g in genres) {
-                    val key = g.lowercase()
+                    val key = g.lowercase(Locale.ROOT)
                     displayNames.putIfAbsent(key, g)
                     buckets.getOrPut(key) { ArrayList() }.add(track)
                 }
@@ -174,7 +175,7 @@ object LibraryCategoryBuilder {
         return trimmed.split(';', '/', '|')
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-            .distinctBy { it.lowercase() }
+            .distinctBy { it.lowercase(Locale.ROOT) }
     }
 
     private fun toCategoryGroup(

@@ -9,7 +9,6 @@ import com.namnh.nichee.data.db.TrackOverrideEntity
 import com.namnh.nichee.data.scanner.MediaStoreScanner
 import com.namnh.nichee.data.scanner.PathNormalizer
 import com.namnh.nichee.domain.FolderExclusionHelper
-import com.namnh.nichee.domain.FolderFilterNode
 import com.namnh.nichee.domain.LibrarySortMode
 import com.namnh.nichee.domain.LibrarySortScope
 import com.namnh.nichee.domain.MetadataOverrideApplier
@@ -112,20 +111,6 @@ class LibraryRepository(
         .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
 
     /**
-     * Full navigable subfolder tree under the selected root folder (including currently excluded folders)
-     * so the Settings folder picker lets users toggle any folder or subfolder cleanly.
-     */
-    val folderFilterTreeFlow: Flow<List<FolderFilterNode>> = combine(
-        allTracksFlow,
-        rootFolderFlow,
-    ) { allTracks, rootFolder ->
-        FolderExclusionHelper.buildFolderTreeNodes(
-            tracksInRoot = allTracks,
-            rootFolder = rootFolder,
-        )
-    }.flowOn(defaultDispatcher)
-
-    /**
      * Distinct top-level folders present in MediaStore so the user can switch the root folder cleanly.
      */
     val availableRootFoldersFlow: Flow<List<String>> = allTracksFlow.map { tracks ->
@@ -175,7 +160,7 @@ class LibraryRepository(
     }
 
     companion object {
-        private const val CURRENT_METADATA_SCHEMA_VERSION = 3
+        private const val CURRENT_METADATA_SCHEMA_VERSION = 4
         private const val SQLITE_BIND_CHUNK = 500
     }
 

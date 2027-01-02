@@ -89,7 +89,7 @@ object BackupPayloadCodec {
     const val APP_SIGNATURE: String = "nichee"
     const val CURRENT_SCHEMA_VERSION: Int = 1
 
-    fun encode(payload: NicheeBackupPayload): String {
+    fun encode(payload: NicheeBackupPayload, pretty: Boolean = false): String {
         val root = linkedMapOf<String, JsonValue>(
             "app" to JsonValue.Str(APP_SIGNATURE),
             "schemaVersion" to intNum(payload.schemaVersion),
@@ -102,7 +102,7 @@ object BackupPayloadCodec {
             "playHistory" to JsonValue.Arr(payload.playHistory.map(::encodePlayHistory)),
             "favorites" to JsonValue.Arr(payload.favorites.map(::encodeFavorite)),
         )
-        return MinimalJson.stringify(JsonValue.Obj(root))
+        return MinimalJson.stringify(JsonValue.Obj(root), pretty = pretty)
     }
 
     fun decode(rawJson: String): Result<NicheeBackupPayload> = runCatching {

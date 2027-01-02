@@ -72,6 +72,8 @@ class AudioMetadataReader(private val context: Context) {
         context.contentResolver.openInputStream(contentUri)?.use { raw ->
             FlacHeaderParser.parse(BufferedInputStream(raw, 8192), fileSizeBytes, readLyrics = false)
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Log.w(TAG, "Failed to parse FLAC header for $contentUri", e)
         DiagnosticsLogBuffer.record("METADATA_FLAC", "ext=${safeExt(fileName)} err=${e.javaClass.simpleName}")
@@ -128,7 +130,7 @@ class AudioMetadataReader(private val context: Context) {
     }
 
     private fun safeExt(fileName: String): String {
-        val ext = fileName.substringAfterLast('.', "").lowercase().take(8)
+        val ext = fileName.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT).take(8)
         return if (ext.isNotEmpty() && ext.all { it.isLetterOrDigit() }) ".$ext" else "unknown"
     }
 

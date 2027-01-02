@@ -56,6 +56,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists ORDER BY id ASC")
     suspend fun getAllPlaylistsOnce(): List<PlaylistEntity>
 
+    @Query("SELECT COUNT(*) FROM playlists")
+    suspend fun count(): Int
+
     @Query("SELECT * FROM playlist_tracks ORDER BY playlistId ASC, position ASC, id ASC")
     fun observeAllPlaylistTracks(): Flow<List<PlaylistTrackEntity>>
 

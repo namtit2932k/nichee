@@ -12,6 +12,7 @@ import com.namnh.nichee.data.db.LyricsEntity
 import com.namnh.nichee.data.library.LibraryPreferences
 import com.namnh.nichee.data.scanner.FlacHeaderParser
 import com.namnh.nichee.data.scanner.PathNormalizer
+import com.namnh.nichee.domain.CueSheetParser
 import com.namnh.nichee.domain.LyricsDocument
 import com.namnh.nichee.domain.LyricsParser
 import com.namnh.nichee.domain.LyricsSyncTier
@@ -20,11 +21,16 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -68,9 +74,9 @@ class LyricsRepository internal constructor(
     private val isOnlineEnabled: suspend () -> Boolean,
     private val isNetEaseEnabled: suspend () -> Boolean,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val httpGet: (String, Map<String, String>) -> HttpFetchResult = ::defaultHttpGet,
-    private val lrcLibLookupOverride: ((Track) -> OnlineLyricsResult)? = null,
-    private val netEaseLookupOverride: ((Track) -> OnlineLyricsResult)? = null,
+    private val httpGet: suspend (String, Map<String, String>) -> HttpFetchResult = ::defaultHttpGet,
+    private val lrcLibLookupOverride: (suspend (Track) -> OnlineLyricsResult)? = null,
+    private val netEaseLookupOverride: (suspend (Track) -> OnlineLyricsResult)? = null,
 ) {
     constructor(
         context: Context,
@@ -86,20 +92,63 @@ class LyricsRepository internal constructor(
         ioDispatcher = ioDispatcher,
     )
 
-    private val negativeLookupKeys = Collections.synchronizedSet(HashSet<String>())
+    private val negativeLookupKeys = object : LinkedHashMap<String, Boolean>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean =
+            size > MAX_NEGATIVE_CACHE_SIZE
+    }
+    private val inFlightLoads = ConcurrentHashMap<String, Deferred<LyricsDocument?>>()
+
+    private fun isNegativeCached(key: String): Boolean = synchronized(negativeLookupKeys) {
+        negativeLookupKeys.containsKey(key)
+    }
+
+    private fun markNegativeCached(key: String) {
+        synchronized(negativeLookupKeys) {
+            negativeLookupKeys[key] = true
+        }
+    }
+
+    private fun clearNegativeCache(key: String) {
+        synchronized(negativeLookupKeys) {
+            negativeLookupKeys.remove(key)
+        }
+    }
 
     suspend fun loadLyrics(track: Track, forceRefresh: Boolean = false): LyricsDocument? = withContext(ioDispatcher) {
         val key = track.stableKey
         if (forceRefresh) {
-            negativeLookupKeys.remove(key)
-        } else if (key in negativeLookupKeys) {
+            clearNegativeCache(key)
+            return@withContext loadLyricsInternal(track, forceRefresh = true)
+        }
+        if (isNegativeCached(key)) {
             return@withContext null
         }
+        inFlightLoads[key]?.takeIf { it.isActive }?.let { existing ->
+            return@withContext existing.await()
+        }
+        coroutineScope {
+            val deferred = async { loadLyricsInternal(track, forceRefresh = false) }
+            val prior = inFlightLoads.putIfAbsent(key, deferred)
+            if (prior != null && prior.isActive) {
+                deferred.cancel()
+                prior.await()
+            } else {
+                try {
+                    deferred.await()
+                } finally {
+                    inFlightLoads.remove(key, deferred)
+                }
+            }
+        }
+    }
+
+    private suspend fun loadLyricsInternal(track: Track, forceRefresh: Boolean): LyricsDocument? {
+        val key = track.stableKey
 
         // 1. Room cache (instant & offline, keyed by stableKey so cache survives MediaStore ID changes)
         if (!forceRefresh) {
             lyricsDao.getByStableKey(key)?.let { cached ->
-                LyricsParser.parse(cached.rawContent, cached.source)?.let { return@withContext it }
+                LyricsParser.parse(cached.rawContent, cached.source)?.let { return it }
             }
         }
 
@@ -108,7 +157,7 @@ class LyricsRepository internal constructor(
         readLocalLrc(track)?.let { raw ->
             LyricsParser.parse(raw, "Local .lrc")?.let { doc ->
                 saveToCache(key, doc)
-                return@withContext doc
+                return doc
             }
         }
 
@@ -117,12 +166,12 @@ class LyricsRepository internal constructor(
         readEmbeddedFlac(track)?.let { raw ->
             LyricsParser.parse(raw, "Tag FLAC")?.let { doc ->
                 saveToCache(key, doc)
-                return@withContext doc
+                return doc
             }
         }
 
         // 4. Online lookup (strictly gated by user preference)
-        if (!isOnlineEnabled()) return@withContext null
+        if (!isOnlineEnabled()) return null
 
         val neteaseEnabled = isNetEaseEnabled()
         var bestDoc: LyricsDocument? = null
@@ -156,9 +205,9 @@ class LyricsRepository internal constructor(
             saveToCache(key, bestDoc)
         } else if (!hadNetworkError) {
             // Only cache definitive server-side misses; transient network/timeout failures must stay retryable.
-            negativeLookupKeys.add(key)
+            markNegativeCached(key)
         }
-        bestDoc
+        return bestDoc
     }
 
     suspend fun searchManual(query: String): List<LyricsCandidate> = withContext(ioDispatcher) {
@@ -178,7 +227,7 @@ class LyricsRepository internal constructor(
         withContext(ioDispatcher) {
             val doc = LyricsParser.parse(candidate.rawContent, candidate.source) ?: return@withContext null
             val key = track.stableKey
-            negativeLookupKeys.remove(key)
+            clearNegativeCache(key)
             saveToCache(key, doc)
             doc
         }
@@ -195,30 +244,34 @@ class LyricsRepository internal constructor(
         )
     }
 
-    private fun fetchFromLrcLib(track: Track): OnlineLyricsResult {
+    private suspend fun fetchFromLrcLib(track: Track): OnlineLyricsResult {
         val durationSec = (track.durationMs / 1000L).toInt()
         val artist = track.effectiveArtist.ifBlank { track.artist }
         val cleanTitle = LyricsParser.cleanTrackTitleForSearch(track.title)
         var hadNetworkError = false
 
-        // Attempt 1: exact /api/get
-        val exactParams = buildString {
-            append("track_name=").append(encode(track.title))
-            if (artist.isNotBlank()) append("&artist_name=").append(encode(artist))
-            if (track.album.isNotBlank()) append("&album_name=").append(encode(track.album))
-            if (durationSec > 0) append("&duration=").append(durationSec)
-        }
-        when (val exactResult = httpGet("$LRCLIB_BASE/api/get?$exactParams", emptyMap())) {
-            is HttpFetchResult.Success -> {
-                runCatching { JSONObject(exactResult.body) }.getOrNull()?.let { obj ->
-                    parseLrcLibJsonObject(obj)?.let { return OnlineLyricsResult.Found(it) }
-                }
+        // Attempt 1: exact /api/get (requires both track_name and artist_name; skip if artist is blank)
+        if (artist.isNotBlank()) {
+            coroutineContext.ensureActive()
+            val exactParams = buildString {
+                append("track_name=").append(encode(track.title))
+                append("&artist_name=").append(encode(artist))
+                if (track.album.isNotBlank()) append("&album_name=").append(encode(track.album))
+                if (durationSec > 0) append("&duration=").append(durationSec)
             }
-            HttpFetchResult.NetworkError -> hadNetworkError = true
-            HttpFetchResult.NotFound -> Unit
+            when (val exactResult = httpGet("$LRCLIB_BASE/api/get?$exactParams", emptyMap())) {
+                is HttpFetchResult.Success -> {
+                    runCatching { JSONObject(exactResult.body) }.getOrNull()?.let { obj ->
+                        parseLrcLibJsonObject(obj)?.let { return OnlineLyricsResult.Found(it) }
+                    }
+                }
+                HttpFetchResult.NetworkError -> hadNetworkError = true
+                HttpFetchResult.NotFound -> Unit
+            }
         }
 
         // Attempt 2: fuzzy /api/search with cleaned title (handles Remastered / Remix tags)
+        coroutineContext.ensureActive()
         val searchParams = buildString {
             append("track_name=").append(encode(cleanTitle))
             if (artist.isNotBlank()) append("&artist_name=").append(encode(artist))
@@ -240,7 +293,7 @@ class LyricsRepository internal constructor(
         }
     }
 
-    private fun searchLrcLibCandidates(query: String): List<LyricsCandidate> {
+    private suspend fun searchLrcLibCandidates(query: String): List<LyricsCandidate> {
         val array = httpGetJsonArray("$LRCLIB_BASE/api/search?q=${encode(query)}") ?: return emptyList()
         val out = ArrayList<LyricsCandidate>()
         val limit = minOf(array.length(), 10)
@@ -297,12 +350,13 @@ class LyricsRepository internal constructor(
         return bestDoc
     }
 
-    private fun fetchFromNetEase(track: Track): OnlineLyricsResult {
+    private suspend fun fetchFromNetEase(track: Track): OnlineLyricsResult {
         val cleanTitle = LyricsParser.cleanTrackTitleForSearch(track.title)
         val artist = track.effectiveArtist.ifBlank { track.artist }
         val query = listOf(artist, cleanTitle).filter { it.isNotBlank() }.joinToString(" ")
         val targetDurationSec = (track.durationMs / 1000L).toInt()
 
+        coroutineContext.ensureActive()
         val searchResult = httpGet(
             buildNetEaseSearchUrl(encode(query), limit = 5),
             NETEASE_HEADERS,
@@ -319,6 +373,7 @@ class LyricsRepository internal constructor(
         var bestDoc: LyricsDocument? = null
         var hadNetworkError = false
         for (i in 0 until minOf(songs.length(), 3)) {
+            coroutineContext.ensureActive()
             val song = songs.optJSONObject(i) ?: continue
             val songId = song.optLong("id", 0L)
             if (songId <= 0L) continue
@@ -344,7 +399,8 @@ class LyricsRepository internal constructor(
         }
     }
 
-    private fun searchNetEaseCandidates(query: String): List<LyricsCandidate> {
+    private suspend fun searchNetEaseCandidates(query: String): List<LyricsCandidate> {
+        coroutineContext.ensureActive()
         val searchJson = httpGetJsonObject(
             buildNetEaseSearchUrl(encode(query), limit = 4),
             extraHeaders = NETEASE_HEADERS,
@@ -352,6 +408,7 @@ class LyricsRepository internal constructor(
         val songs = searchJson.optJSONObject("result")?.optJSONArray("songs") ?: return emptyList()
         val out = ArrayList<LyricsCandidate>()
         for (i in 0 until minOf(songs.length(), 4)) {
+            coroutineContext.ensureActive()
             val song = songs.optJSONObject(i) ?: continue
             val songId = song.optLong("id", 0L)
             if (songId <= 0L) continue
@@ -375,7 +432,8 @@ class LyricsRepository internal constructor(
         return out
     }
 
-    private fun fetchNetEaseLyricsById(songId: Long): OnlineLyricsResult {
+    private suspend fun fetchNetEaseLyricsById(songId: Long): OnlineLyricsResult {
+        coroutineContext.ensureActive()
         val fetchResult = httpGet(
             buildNetEaseLyricUrl(songId),
             NETEASE_HEADERS,
@@ -400,12 +458,12 @@ class LyricsRepository internal constructor(
 
     private fun JSONObject.optNonNullString(key: String): String = if (isNull(key)) "" else optString(key, "")
 
-    private fun httpGetJsonObject(urlStr: String, extraHeaders: Map<String, String> = emptyMap()): JSONObject? =
+    private suspend fun httpGetJsonObject(urlStr: String, extraHeaders: Map<String, String> = emptyMap()): JSONObject? =
         (httpGet(urlStr, extraHeaders) as? HttpFetchResult.Success)?.body?.let {
             runCatching { JSONObject(it) }.getOrNull()
         }
 
-    private fun httpGetJsonArray(urlStr: String, extraHeaders: Map<String, String> = emptyMap()): JSONArray? =
+    private suspend fun httpGetJsonArray(urlStr: String, extraHeaders: Map<String, String> = emptyMap()): JSONArray? =
         (httpGet(urlStr, extraHeaders) as? HttpFetchResult.Success)?.body?.let {
             runCatching { JSONArray(it) }.getOrNull()
         }
@@ -415,8 +473,10 @@ class LyricsRepository internal constructor(
     companion object {
         private const val TAG = "LyricsRepository"
         private const val MAX_HTTP_RESPONSE_BYTES = 512 * 1024
+        private const val MAX_LOCAL_LRC_BYTES = 512 * 1024
+        private const val MAX_NEGATIVE_CACHE_SIZE = 2_000
         private const val LRCLIB_BASE = "https://lrclib.net"
-        private const val USER_AGENT = "nichee/1.0.0 (https://github.com/namtit2932k/nichee)"
+        private const val USER_AGENT = "nichee/2.1.0 (https://github.com/namtit2932k/nichee)"
         private val NETEASE_HEADERS = mapOf(
             "Referer" to "https://music.163.com/",
             "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -433,8 +493,21 @@ class LyricsRepository internal constructor(
             else -> HttpFetchResult.NotFound
         }
 
-        private fun defaultHttpGet(urlStr: String, extraHeaders: Map<String, String> = emptyMap()): HttpFetchResult {
+        private suspend fun defaultHttpGet(
+            urlStr: String,
+            extraHeaders: Map<String, String> = emptyMap(),
+        ): HttpFetchResult {
+            coroutineContext.ensureActive()
             var conn: HttpURLConnection? = null
+            val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+                if (cause is CancellationException) {
+                    try {
+                        conn?.disconnect()
+                    } catch (_: Exception) {
+                        // Ignore disconnect errors on cancellation
+                    }
+                }
+            }
             return try {
                 conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
@@ -452,15 +525,19 @@ class LyricsRepository internal constructor(
                     conn.errorStream?.close()
                     classifyHttpErrorCode(code)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                coroutineContext.ensureActive()
                 Log.w(TAG, "HTTP lyrics fetch failed: ${e.message}")
                 HttpFetchResult.NetworkError
             } finally {
+                cancelHandle?.dispose()
                 conn?.disconnect()
             }
         }
 
-        private fun readBoundedUtf8(stream: java.io.InputStream, maxBytes: Int): String {
+        internal fun readBoundedBytes(stream: java.io.InputStream, maxBytes: Int): ByteArray {
             val out = ByteArrayOutputStream()
             val buf = ByteArray(4096)
             var total = 0
@@ -470,25 +547,30 @@ class LyricsRepository internal constructor(
                 out.write(buf, 0, read)
                 total += read
             }
-            return out.toString("UTF-8")
+            return out.toByteArray()
         }
+
+        private fun readBoundedUtf8(stream: java.io.InputStream, maxBytes: Int): String =
+            String(readBoundedBytes(stream, maxBytes), Charsets.UTF_8)
 
         private fun readLocalSidecarLrc(context: Context, track: Track): String? {
             if (track.isCueTrack) return null
             val baseName = track.fileName.substringBeforeLast('.')
             if (baseName.isBlank()) return null
             val targetName = "$baseName.lrc"
+            val normFolder = PathNormalizer.normalizeRelativePath(track.relativeFolderPath)
+            val targetVolume = PathNormalizer.normalizeVolumeName(track.volumeName)
 
             return runCatching {
                 val filesUri = MediaStore.Files.getContentUri("external")
                 val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    arrayOf(MediaStore.Files.FileColumns._ID)
+                    arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.VOLUME_NAME)
                 } else {
                     @Suppress("DEPRECATION")
                     arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DATA)
                 }
                 val (selection, args) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val relWithSlash = track.relativeFolderPath.trimEnd('/') + "/"
+                    val relWithSlash = if (normFolder.isEmpty()) "" else "$normFolder/"
                     val displayCol = MediaStore.Files.FileColumns.DISPLAY_NAME
                     val relCol = MediaStore.Files.FileColumns.RELATIVE_PATH
                     "$displayCol = ? AND $relCol = ?" to arrayOf(targetName, relWithSlash)
@@ -498,18 +580,22 @@ class LyricsRepository internal constructor(
 
                 context.contentResolver.query(filesUri, projection, selection, args, null)?.use { cursor ->
                     while (cursor.moveToNext()) {
-                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            val rowVol = PathNormalizer.normalizeVolumeName(cursor.getString(1))
+                            if (rowVol != targetVolume) continue
+                        } else {
                             val legacyPath = cursor.getString(1)
                             val (folder, _) = PathNormalizer.parseLegacyFilePath(legacyPath)
-                            if (!folder.equals(track.relativeFolderPath, ignoreCase = true)) {
+                            val legacyVol = PathNormalizer.extractLegacyVolumeId(legacyPath)
+                            if (!folder.equals(normFolder, ignoreCase = true) || legacyVol != targetVolume) {
                                 continue
                             }
                         }
                         val id = cursor.getLong(0)
                         val lrcUri = ContentUris.withAppendedId(filesUri, id)
-                        val content = context.contentResolver.openInputStream(lrcUri)
-                            ?.bufferedReader()
-                            ?.use { it.readText() }
+                        val bytes = context.contentResolver.openInputStream(lrcUri)
+                            ?.use { readBoundedBytes(it, MAX_LOCAL_LRC_BYTES) }
+                        val content = bytes?.let { CueSheetParser.decodeCueBytes(it) }
                         if (!content.isNullOrBlank()) return@use content
                     }
                     null

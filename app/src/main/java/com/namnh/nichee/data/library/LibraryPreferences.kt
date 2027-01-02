@@ -119,9 +119,21 @@ class LibraryPreferences(private val context: Context) {
         .map { it[KEY_HAPTIC_FEEDBACK] ?: true }
         .distinctUntilChanged()
 
-    val sortModesByScope: Flow<Map<LibrarySortScope, LibrarySortMode>> = dataStore.data.map { prefs ->
+    val sortModesByScope: Flow<Map<LibrarySortScope, LibrarySortMode>> = dataStore.data
+        .map(::decodeSortModesByScope)
+        .distinctUntilChanged()
+
+    val equalizerConfig: Flow<EqualizerConfig> = dataStore.data
+        .map(::decodeEqualizerConfig)
+        .distinctUntilChanged()
+
+    val customEqualizerPresets: Flow<List<EqualizerPreset>> = dataStore.data
+        .map(::decodeCustomPresets)
+        .distinctUntilChanged()
+
+    private fun decodeSortModesByScope(prefs: Preferences): Map<LibrarySortScope, LibrarySortMode> {
         val entries = prefs[KEY_SORT_MODES_BY_BROWSE].orEmpty()
-        buildMap {
+        return buildMap {
             entries.forEach { raw ->
                 val idx = raw.indexOf('=')
                 if (idx > 0 && idx < raw.lastIndex) {
@@ -133,9 +145,9 @@ class LibraryPreferences(private val context: Context) {
                 }
             }
         }
-    }.distinctUntilChanged()
+    }
 
-    val equalizerConfig: Flow<EqualizerConfig> = dataStore.data.map { prefs ->
+    private fun decodeEqualizerConfig(prefs: Preferences): EqualizerConfig {
         val enabled = prefs[KEY_EQ_ENABLED] ?: false
         val mode = EqualizerMode.entries.firstOrNull { it.name == prefs[KEY_EQ_MODE] }
             ?: EqualizerMode.GRAPHIC_10_BAND
@@ -157,7 +169,7 @@ class LibraryPreferences(private val context: Context) {
         val parametricBands = decodeParametricBands(prefs[KEY_EQ_PARAMETRIC_BANDS].orEmpty())
         val balance = ((prefs[KEY_EQ_BALANCE_X100] ?: 0) / 100f).coerceIn(-1f, 1f)
         val monoEnabled = prefs[KEY_EQ_MONO] ?: false
-        EqualizerConfig(
+        return EqualizerConfig(
             enabled = enabled,
             mode = mode,
             preampDb = preampDb,
@@ -169,13 +181,11 @@ class LibraryPreferences(private val context: Context) {
             balance = balance,
             monoEnabled = monoEnabled,
         )
-    }.distinctUntilChanged()
+    }
 
-    val customEqualizerPresets: Flow<List<EqualizerPreset>> = dataStore.data.map { prefs ->
-        prefs[KEY_EQ_CUSTOM_PRESETS].orEmpty()
-            .mapNotNull(::decodeCustomPreset)
-            .sortedBy { it.name.lowercase() }
-    }.distinctUntilChanged()
+    private fun decodeCustomPresets(prefs: Preferences): List<EqualizerPreset> = prefs[KEY_EQ_CUSTOM_PRESETS].orEmpty()
+        .mapNotNull(::decodeCustomPreset)
+        .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
 
     val excludedFolders: Flow<Set<String>> = dataStore.data.map { prefs ->
         prefs[KEY_EXCLUDED_FOLDERS].orEmpty()
@@ -359,24 +369,27 @@ class LibraryPreferences(private val context: Context) {
     }
 
     suspend fun readBackupSettingsAndEqualizer(): Pair<BackupSettings, BackupEqualizer> {
+        val prefs = dataStore.data.first()
         val settings = BackupSettings(
-            rootFolder = rootFolderPath.first(),
-            excludedFolders = excludedFolders.first(),
-            replayGainMode = replayGainMode.first(),
-            crossfadeSeconds = crossfadeSeconds.first(),
-            bitPerfectEnabled = bitPerfectEnabled.first(),
-            bluetoothAutoResumeEnabled = bluetoothAutoResumeEnabled.first(),
-            onlineLyricsEnabled = onlineLyricsEnabled.first(),
-            neteaseLyricsEnabled = neteaseLyricsEnabled.first(),
-            themeMode = themeMode.first(),
-            dynamicAmbientColorEnabled = dynamicAmbientColorEnabled.first(),
-            groupSubfoldersAsAlbums = groupSubfoldersAsAlbums.first(),
-            hapticFeedbackEnabled = hapticFeedbackEnabled.first(),
-            sortModesByScope = sortModesByScope.first(),
+            rootFolder = prefs[KEY_ROOT_FOLDER] ?: DEFAULT_ROOT_FOLDER,
+            excludedFolders = prefs[KEY_EXCLUDED_FOLDERS].orEmpty(),
+            replayGainMode = ReplayGainMode.entries.firstOrNull { it.name == prefs[KEY_REPLAY_GAIN_MODE] }
+                ?: ReplayGainMode.OFF,
+            crossfadeSeconds = CrossfadeEngine.clampSeconds(prefs[KEY_CROSSFADE_SECONDS] ?: 0),
+            bitPerfectEnabled = prefs[KEY_BIT_PERFECT] ?: false,
+            bluetoothAutoResumeEnabled = prefs[KEY_BLUETOOTH_AUTO_RESUME] ?: false,
+            onlineLyricsEnabled = prefs[KEY_ONLINE_LYRICS] ?: true,
+            neteaseLyricsEnabled = prefs[KEY_NETEASE_LYRICS] ?: false,
+            themeMode = AppThemeMode.entries.firstOrNull { it.name == prefs[KEY_THEME_MODE] }
+                ?: AppThemeMode.ORANGE_DARK,
+            dynamicAmbientColorEnabled = prefs[KEY_DYNAMIC_AMBIENT_COLOR] ?: true,
+            groupSubfoldersAsAlbums = prefs[KEY_GROUP_SUBFOLDERS_AS_ALBUMS] ?: true,
+            hapticFeedbackEnabled = prefs[KEY_HAPTIC_FEEDBACK] ?: true,
+            sortModesByScope = decodeSortModesByScope(prefs),
         )
         val eq = BackupEqualizer(
-            config = equalizerConfig.first(),
-            customPresets = customEqualizerPresets.first(),
+            config = decodeEqualizerConfig(prefs),
+            customPresets = decodeCustomPresets(prefs),
         )
         return settings to eq
     }
@@ -489,7 +502,7 @@ class LibraryPreferences(private val context: Context) {
         private val KEY_EQ_BALANCE_X100 = intPreferencesKey("eq_balance_x100")
         private val KEY_EQ_MONO = booleanPreferencesKey("eq_mono_enabled")
 
-        private fun encodeParametricBands(bands: List<EqualizerBand>): String = bands.joinToString(";") { b ->
+        internal fun encodeParametricBands(bands: List<EqualizerBand>): String = bands.joinToString(";") { b ->
             String.format(
                 java.util.Locale.US,
                 "%s:%.2f:%.2f:%.3f",
@@ -500,7 +513,7 @@ class LibraryPreferences(private val context: Context) {
             )
         }
 
-        private fun decodeParametricBands(raw: String): List<EqualizerBand> {
+        internal fun decodeParametricBands(raw: String): List<EqualizerBand> {
             if (raw.isBlank()) return emptyList()
             return raw.split(';').mapNotNull { token ->
                 val parts = token.split(':')
@@ -513,7 +526,7 @@ class LibraryPreferences(private val context: Context) {
             }
         }
 
-        private fun encodeCustomPreset(preset: EqualizerPreset): String {
+        internal fun encodeCustomPreset(preset: EqualizerPreset): String {
             val safeName = preset.name.replace("|", " ").trim().ifBlank { "Custom" }
             val gains = preset.bandGainsDb.joinToString(",") {
                 String.format(java.util.Locale.US, "%.1f", it)
@@ -528,7 +541,7 @@ class LibraryPreferences(private val context: Context) {
             )
         }
 
-        private fun decodeCustomPreset(raw: String): EqualizerPreset? {
+        internal fun decodeCustomPreset(raw: String): EqualizerPreset? {
             val parts = raw.split('|')
             if (parts.size != 4) return null
             val id = parts[0].ifBlank { return null }

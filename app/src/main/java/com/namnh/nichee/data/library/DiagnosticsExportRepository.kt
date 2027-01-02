@@ -47,8 +47,8 @@ class DiagnosticsExportRepository(
         val (versionName, versionCode) = readAppVersion()
         val (settings, equalizer) = preferences.readBackupSettingsAndEqualizer()
         val trackCount = database.trackDao().count()
-        val playlistCount = database.playlistDao().getAllPlaylistsOnce().size
-        val favoriteCount = database.favoriteDao().getAllOnce().size
+        val playlistCount = database.playlistDao().count()
+        val favoriteCount = database.favoriteDao().count()
         val audioInfo = PlaybackDiagnosticsStore.audioOutputInfo.value
         val eqSnapshot = equalizerSinkController.snapshot
         val activeEqConfig = if (eqSnapshot.configInitialized) eqSnapshot.config else equalizer.config

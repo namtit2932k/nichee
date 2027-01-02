@@ -81,6 +81,26 @@ class M3uPlaylistParserTest {
         assertEquals(listOf(12L), ansiMatch.matchedTracks.map { it.id })
     }
 
+    @Test
+    fun `matchEntries matches PC and root-relative M3U paths against removable SD-card tracks`() {
+        val sdTrack = sampleTrack(77L, "Music/Prog/King Crimson", "01 - 21st Century Schizoid Man.flac").copy(
+            volumeName = "1234-5678",
+            stableKey = "vol:1234-5678://music/prog/king crimson/01 - 21st century schizoid man.flac",
+        )
+        val m3u = """
+            #EXTM3U
+            Prog/King Crimson/01 - 21st Century Schizoid Man.flac
+            D:\Audio\Music\Prog\King Crimson\01 - 21st Century Schizoid Man.flac
+        """.trimIndent()
+        val result = M3uPlaylistParser.matchEntries(
+            entries = M3uPlaylistParser.parse(m3u),
+            tracks = listOf(sdTrack),
+            rootFolder = "Music",
+        )
+        assertEquals(listOf(77L, 77L), result.matchedTracks.map { it.id })
+        assertTrue(result.missingEntries.isEmpty())
+    }
+
     private fun sampleTrack(id: Long, folder: String, file: String): Track = Track(
         id = id,
         contentUri = "content://media/$id",
