@@ -15,7 +15,7 @@
 <p>
   <a href="https://github.com/namtit2932k/nichee/releases/latest"><img src="https://img.shields.io/github/v/release/namtit2932k/nichee?style=flat-square&color=D9A690&labelColor=221916&label=Download" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024--37)-EFE0D8?style=flat-square&labelColor=221916" alt="Android 7.0+" />
-  <img src="https://img.shields.io/badge/APK-~3.4%20MB-D9A690?style=flat-square&labelColor=221916" alt="APK ~3.4 MB" />
+  <img src="https://img.shields.io/badge/APK-~3.5%20MB-D9A690?style=flat-square&labelColor=221916" alt="APK ~3.5 MB" />
   <img src="https://img.shields.io/badge/Audio-FLAC%20%7C%20USB%20DAC%20%7C%2064--bit%20EQ-EFE0D8?style=flat-square&labelColor=221916" alt="Lossless FLAC Audio" />
   <a href="https://github.com/namtit2932k/nichee/actions"><img src="https://img.shields.io/github/actions/workflow/status/namtit2932k/nichee/ci.yml?style=flat-square&label=CI&labelColor=221916" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-D9A690?style=flat-square&labelColor=221916" alt="MIT License" /></a>
@@ -37,26 +37,30 @@
 
 If you organize your own **FLAC, MP3, M4A, or WAV** music in folders on Android, **nichee** plays your library cleanly without ads, accounts, or background clutter.
 
-It cold-starts a 3,500+ track library in **~135 ms**, runs at your display's **native peak refresh rate** with zero dropped frames, ships in a **~3.4 MB** minified APK, and enforces a strict **read-only guarantee** — your original music files and folders are never modified, renamed, moved, or deleted.
+It cold-starts a 3,500+ track library in **~135 ms**, runs at your display's **native peak refresh rate** with zero dropped frames, ships in a **~3.5 MB** minified APK, and enforces a strict **read-only guarantee** — your original music files and folders are never modified, renamed, moved, or deleted.
 
 ---
 
 ## ✨ What it does
 
-### 🗂️ Folder-first library, Albums, Playlists & CUE sheets
-- Keeps your exact folder hierarchy intact, groups albums cleanly inside folders, and merges multi-disc releases (`CD1/CD2`, `Part 1/2`, `Side A/B`, `(One)/(Two)`) automatically.
-- Browse by **Folders**, **Playlists**, **All tracks**, **Albums**, **Artists**, **Genres**, **Years**, and **History**, with instant diacritic-insensitive search and per-view saved sort order.
+### 🗂️ Folder-first library, Favorites, Queue, Playlists & CUE sheets
+- Keeps your exact folder hierarchy intact, groups albums cleanly inside folders, and merges multi-disc releases (`CD1/CD2`, `Part 1/2`, `Side A/B`, `(One)/(Two)`) automatically — with **multi-volume SD card support** (volume-scoped `stableKey`).
+- Browse by **Folders**, **Favorites ❤️**, **Playlists**, **All tracks**, **Albums**, **Artists**, **Genres**, **Years**, and **History**, with instant diacritic-insensitive search, per-view saved sort order, and a **120 fps `A–Z` Fast Scroller** (`All tracks`, `Albums`, `Artists`) that adapts cleanly to landscape and multi-column tablet grids.
+- **Flexible Queue (`Play next` / `Add to queue`):** long-press any song, album, folder, or playlist to queue tracks immediately after the current song or append to the end without interrupting playback.
 - **Internal Playlists & `.m3u/.m3u8` import:** create/reorder playlists, append tracks live into the active queue, and import multi-encoding `.m3u` files with missing-track resilience.
 - **CUE sheet support (`.cue`):** splits single-file album rips into virtual tracks with multi-encoding decoding (UTF-8, UTF-16, Shift-JIS, Windows-1252) without touching the source audio file.
 - **Smart Folder Cover Art:** reads embedded tags, system thumbnails, and album folder art (`cover.*`, `folder.*`, `front.*`) without requesting `READ_MEDIA_IMAGES`.
 - Pick exactly which subfolders to show or hide in **Settings > Music library**.
 
-### ✏️ Non-destructive metadata editing & Offline Backup
+### ✏️ Non-destructive metadata editing, Offline Backup & Diagnostics
 - Long-press any **folder**, **album**, or **song** to edit display titles, artists, years, genres, or album order inside nichee only — original files remain 100% untouched.
-- **JSON Backup & Restore:** export and restore playlists, folder aliases, track metadata edits, listening history, EQ presets, and app settings to a local JSON file (100% offline).
+- **JSON Backup & Restore:** export and restore playlists, favorites, folder aliases, track metadata edits, listening history, EQ presets, crossfade, and app settings to a local JSON file (100% offline).
+- **Local Diagnostics Export (`.txt`):** export audio routing, USB DAC mixer status, DSP settings, and recent sanitized error events via SAF with zero device models, serials, or personal file paths.
 
-### 🎵 Signature themes, Listening History, Sleep Timer & Widget
-- Switch between **nichee (Orange)**, pure black **Dark**, **Light**, or **System**, and toggle **English** / **Tiếng Việt** directly in Settings.
+### 🎵 Themes, Dynamic Ambient Glow, Crossfade, History & Widget
+- Choose from **nichee (Orange)**, **Blue**, **Green**, Android 12+ **Dynamic** (wallpaper-synced), **Dark**, **Light**, or **System**, and toggle **English** / **Tiếng Việt** directly in Settings.
+- **Album Ambient Glow:** pure-Kotlin palette extractor subtly tints **Now Playing** and **Lyrics** from the active album cover with zero theme-color flash (toggleable in Settings).
+- **Dual-Deck 64-bit Crossfade (`1–8s`):** sample-accurate audio-thread transitions with an asymmetric perceptual fade curve, automatically bypassed when **USB-C DAC original quality** is active.
 - **Listening History & Live Stats:** tracks plays (`≥ 15s`), **Recently played**, **Most played**, **Recently added**, and a live-syncing **Listening time** counter.
 - **Sleep Timer:** presets, end-of-track stop, or a custom haptic **H:M:S** wheel picker, with smooth 5-second fade-out (automatically bypassed for bit-exact USB-C DAC playback).
 - **Home Screen Widget** (`RemoteViews`) with album art and instant playback controls.
@@ -64,15 +68,16 @@ It cold-starts a 3,500+ track library in **~135 ms**, runs at your display's **n
 ### 📱 Adaptive Phone, Tablet & Android Auto Experience
 - **Phone:** one-handed bottom bar, full-bleed waveform seek bar, swipeable album cover carousel, and collapsible parallax header.
 - **Tablet (Portrait & Landscape):** 4–6 column square **Album Grid Cards**, centered floating MiniPlayer with Previous/Play/Next, **2-column balanced Settings** in landscape, **2-column split Lyrics** (artwork + controls on the left, large synced lyrics on the right), and side `NavigationRail`.
-- **Android Auto (`MediaLibraryService`):** exposes **Recent**, **Folders**, **Albums**, and **Playlists** plus offline voice/text search with diacritic-insensitive matching.
+- **Android Auto (`MediaLibraryService`):** exposes **Recent**, **Favorites**, **Folders**, **Albums**, and **Playlists** plus offline voice/text search with diacritic-insensitive matching.
 
 ### 🎤 Synced & Word-by-Word Lyrics
 - Prioritizes local `.lrc` sidecar files and embedded FLAC lyrics first (100% offline).
-- Optionally fetches synced lyrics from **LRCLIB** (on by default) and caches them locally in Room. Opt in to **NetEase** in Settings for word-by-word karaoke lyrics on Japanese, Anime, and Game soundtracks.
+- Optionally fetches synced lyrics from **LRCLIB** (on by default) and caches them locally in Room. Opt in to an additional word-by-word karaoke lyrics source in Settings when needed.
 - **Privacy disclosure:** Only the current track's title, artist, album name, and duration are sent when local lyrics are missing. No audio files, device IDs, or listening history ever leave your device. Toggle **Auto-find synced lyrics online** off anytime for 100% offline use.
 
-### 🎛️ 64-bit Hi-Res Equalizer & AutoEQ
+### 🎛️ 64-bit Hi-Res Equalizer, AutoEQ, Balance & Mono
 - **10-band Graphic EQ** and dedicated **AutoEQ Parametric** tab supporting standard AutoEQ `.txt` headphone profiles (`10 Hz – 24 kHz`, `-20 to +12 dB` preamp).
+- **L/R Channel Balance & Mono Downmix:** processed directly in 64-bit `Double` precision on the audio thread alongside EQ, available even when EQ is off and automatically bypassed bit-exact on USB-C DACs.
 - Real-time frequency response graph, `0.1 dB` haptic faders, tap-to-type exact dB entry, and custom saved presets.
 - Turning EQ off (or enabling Original quality on a USB-C DAC) engages a **bit-exact zero-overhead bypass**.
 
@@ -114,14 +119,14 @@ It cold-starts a 3,500+ track library in **~135 ms**, runs at your display's **n
 ### Tech Stack & Modularity
 - **Language & UI:** 100% Kotlin · Jetpack Compose (Material 3) · single-module feature-sliced architecture (`app/`, `core/`, `data/`, `domain/`, `feature/`, `playback/`, `widget/`) with zero cross-feature imports.
 - **Audio & Media:** AndroidX Media3 ExoPlayer (`MediaLibraryService`), custom `ForwardingAudioSink` DSP wrapper, ReplayGain via player gain, `AudioOutputInspector` for real-time USB DAC & Bluetooth route inspection.
-- **Persistence & Imaging:** Room `v8` (exported schemas + tested sequential migrations + atomic `@Transaction` writes), split Preferences DataStore (isolating frequent playback snapshots from settings flows), Coil 3 with custom 3-tier read-only cover fetcher (`EmbeddedCoverArtFetcher`).
-- **Footprint:** Zero ad/analytics/network SDKs (uses standard `HttpURLConnection` for opt-in lyrics only); release R8 + resource shrinking builds to **`3.41 MB`**.
+- **Persistence & Imaging:** Room `v9` (exported schemas + tested sequential migrations + multi-volume `stableKey` + atomic `@Transaction` writes), split Preferences DataStore (isolating frequent playback snapshots from settings flows), Coil 3 with custom 3-tier read-only cover fetcher (`EmbeddedCoverArtFetcher`) and pure-Kotlin 36×36 `AlbumAmbientColorExtractor`.
+- **Footprint:** Zero ad/analytics/network SDKs (uses standard `HttpURLConnection` for opt-in lyrics only); release R8 + resource shrinking builds to **`3.50 MB`**.
 
 ### Key Technical Highlights
 
 | Area | Engineering Challenge & Implemented Solution |
 |---|---|
-| **64-bit Hi-Res DSP on Float PCM** | Bytecode inspection of Media3's `DefaultAudioSink.configure()` revealed that enabling `PCM_FLOAT` output skips `AudioProcessor` chains. Built `EqualizerAudioSink` as a `ForwardingAudioSink` running a lock-free, pure-Kotlin **64-bit `Double` Direct Form II Transposed Biquad IIR** filter bank across `16/24/32-bit` and `PCM_FLOAT` (`44.1–192 kHz`), with 5 ms linear ramp anti-click smoothing, gapless state retention across track transitions, and bit-exact passthrough when bypassed. |
+| **64-bit Hi-Res DSP & Audio-Thread Crossfade** | Bytecode inspection of Media3's `DefaultAudioSink.configure()` revealed that enabling `PCM_FLOAT` output skips `AudioProcessor` chains. Built `EqualizerAudioSink` as a `ForwardingAudioSink` running a lock-free, pure-Kotlin **64-bit `Double` Direct Form II Transposed Biquad IIR** filter bank, unity-gain Mono downmix, L/R Balance, and **sample-accurate per-frame dual-deck Crossfade ramps** across `16/24/32-bit` and `PCM_FLOAT` (`44.1–192 kHz`), with 5 ms anti-click smoothing, gapless state retention, and bit-exact passthrough when bypassed. |
 | **Android 14+ USB-C DAC Routing** | Implemented `AudioOutputInspector`, `UsbMixerFormatSelector`, and `PlayerRecreateCoordinator` to align `AudioMixerAttributes` with native file sample rates (`44.1–192 kHz`), automatically switching between `PCM_FLOAT` (`24/32-bit`) and integer PCM (`16-bit` bit-perfect) with safe fallback if integer output fails. |
 | **High-Refresh-Rate Zero-Recomposition Motion** | Dynamically requests the display's highest native refresh rate via `preferredDisplayModeId` (no frame-rate cap). All scroll-linked parallax (`BrowserHeader`), cover carousel scaling (`NowPlayingScreen`), waveform scrubbing (`WaveformSeekBar`), and progress bar drawing (`MiniPlayerBar`) execute strictly in **Layout / Draw / RenderThread (`graphicsLayer`, `layout`, `drawWithCache`)**. Compose Compiler metrics verified **`0` non-skippable restartable composables** (`544` total) and **`100%` memoized lambdas (`719/719`)**. |
 | **Screen-Off Battery & Memory Discipline** | Gated every UI ticker (`WaveformSeekBar`, `MiniPlayerProgressBar`, `LiveListeningTimeColumn`, `SleepTimerSheet`) with `repeatOnLifecycle(Lifecycle.State.STARTED)` (eliminating ~14,400 Binder IPC wakeups/hr while screen is off). Rewrote `PlaybackSleepTimerBridge` to suspend directly until the 5-second fade window (0 periodic wakeups). Bounded artwork decode sizes and scroll caches. |
@@ -136,7 +141,7 @@ Measured on a physical **Android API 37** device (**120 Hz**, minified release b
 - **120 Hz Scroll Jank (`gfxinfo`):** **`0.00%`** janky frames on warm Albums (`0/3,886`, GPU p99 `4 ms`) and All Tracks (`0/4,252`), `0` Missed Vsync, `0` Slow bitmap uploads.
 - **Scroll Memory (`meminfo` Total PSS, single-pass before/after M15 audit):** Peak Folders+Albums dropped **`269.9 → 177.3 MB` (`-34.3%`)**; All Tracks dropped **`255.7 → 195.6 MB` (`-23.5%`, Graphics `-35.6%`)**.
 - **20,000-track JVM Pipelines:** Android Auto album lookup **`1.49 ms`** (`-82.3%`, 5.7× faster), cold search **`8.50 ms`** (`-53.3%`), search index build **`12.79 ms`** (`-32.4%`).
-- **Automated Verification & CI:** **194 JVM unit tests** (DSP math, click/bypass verification, Room migrations, CUE/M3U/LRC parsers, access policy, coroutine bridges) + **8 multi-viewport Compose UI Tests** (phone portrait, split-screen, landscape, tablet) + GitHub Actions CI enforcing `ktlintCheck`, `testDebugUnitTest`, `lintDebug` (`UnusedResources`), `lintVitalRelease`, and `assembleRelease`.
+- **Automated Verification & CI:** **222 JVM unit tests** (DSP math, click/bypass verification, audio-thread crossfade, Room `v1→v9` migrations, CUE/M3U/LRC parsers, access policy, privacy-safe diagnostics, coroutine bridges) + **9 multi-viewport Compose UI Tests** (phone portrait, split-screen, compact landscape + A–Z scroller, tablet) + GitHub Actions CI enforcing `ktlintCheck`, `testDebugUnitTest`, `lintDebug` (`UnusedResources`), `lintVitalRelease`, and `assembleRelease`.
 
 Full engineering records: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [DECISIONS.md](docs/DECISIONS.md) · [PERF_BASELINE.md](docs/PERF_BASELINE.md)
 
@@ -157,7 +162,7 @@ Full engineering records: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [DECISIONS.
 Requires JDK 17+ and Android SDK (`compileSdk = 37.2`, `minSdk = 24`, `targetSdk = 37`).
 
 ```bash
-# Style check, 194 unit tests, Android Lint (including UnusedResources), and release R8 build
+# Style check, 222 unit tests, Android Lint (including UnusedResources), and release R8 build
 ./gradlew ktlintCheck testDebugUnitTest lintDebug lintVitalRelease assembleRelease
 
 # Multi-viewport Compose UI Tests (on connected emulator / debug device)
